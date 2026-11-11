@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #pragma once
+#include <array>
+#include <optional>
 
 #include <functional>
 #include <unordered_map>
@@ -56,6 +58,8 @@ struct Program {
     Shader::Info info;
     ModuleList modules{};
     size_t last_used = 0; ///< gow3: permutation of the previous lookup, compared first
+    /// gow3: permutations matched before last_used, newest first (GOW3_PERM_MRU).
+    std::array<u16, 6> recent{0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff};
     /// gow3: `info` as translated, for draw-preparation workers (they must not read `info`,
     /// whose user data the GPU thread rewrites every draw). Guarded by programs_mutex.
     std::unique_ptr<Shader::Info> info_template;
