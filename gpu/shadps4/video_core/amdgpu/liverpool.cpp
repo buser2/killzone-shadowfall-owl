@@ -23,6 +23,7 @@
 #include "core/memory.h"
 #include "core/platform.h"
 #include "video_core/amdgpu/liverpool.h"
+#include "video_core/renderer_vulkan/vk_frame_capture.h"
 #include "gow3_write_log.h"
 #include "video_core/amdgpu/pm4_cmds.h"
 #include "video_core/renderdoc.h"
@@ -30,6 +31,27 @@
 #include "video_core/renderer_vulkan/vk_streamout_diag.h"
 
 namespace AmdGpu {
+
+namespace {
+/// gow3: predication is not implemented (predicated draws always run). The first packets go to
+/// the log, and every one to an active frame capture's event list, to see whether a frame's
+/// output depends on it.
+void NotePredication(const u32* words, u32 num_words, bool predicated_packet, u32 opcode) {
+    char text[200];
+    int len = std::snprintf(text, sizeof(text), "%s opcode %#x words",
+                            predicated_packet ? "PREDICATED packet" : "SET_PREDICATION", opcode);
+    for (u32 i = 1; i <= std::min<u32>(num_words, 5) && len > 0 && len < int(sizeof(text)); ++i) {
+        len += std::snprintf(text + len, sizeof(text) - len, " %08x", words[i]);
+    }
+    static std::atomic<u32> printed{0};
+    if (printed.fetch_add(1, std::memory_order_relaxed) < 12) {
+        std::printf("Predication: %s\n", text);
+    }
+    if (Vulkan::FrameCapture::Active()) {
+        Vulkan::FrameCapture::Event(text);
+    }
+}
+} // namespace
 
 static const char* dcb_task_name{"DCB_TASK"};
 static const char* ccb_task_name{"CCB_TASK"};
@@ -767,6 +789,10 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
         case 3:
             const u32 count = header->type3.NumWords();
             const PM4ItOpcode opcode = header->type3.opcode;
+            if (header->type3.predicate || opcode == PM4ItOpcode::SetPredication) [[unlikely]] {
+                NotePredication(reinterpret_cast<const u32*>(header), count,
+                                header->type3.predicate != 0, u32(opcode));
+            }
             ApplyGraphicsRegisterPacket(regs, header, gfx_reg_checksum, &pipe_dirty);
             // DmaData to 0x3022C does nothing here (skipped below): no need to wait.
             if (rasterizer && !PipelinedOpcode(opcode) &&
