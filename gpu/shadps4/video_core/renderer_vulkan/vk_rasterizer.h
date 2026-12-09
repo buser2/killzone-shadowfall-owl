@@ -400,6 +400,9 @@ private:
     std::array<VAddr, 8> diag_addresses{};
     boost::container::static_vector<VideoCore::ImageId, 8> diag_targets;
     u32 diag_pass{};
+    /// Sampled images of capture-detail draws (GOW3_CAPTURE_DETAIL_PS), dumped at the next pass
+    /// boundary with GOW3_DIAG_INPUTS=1: what the pass read, at the time it read it.
+    boost::container::static_vector<VideoCore::ImageId, 32> diag_inputs;
     struct BoundBuffer {
         const VideoCore::Buffer* buffer;
         u64 offset;

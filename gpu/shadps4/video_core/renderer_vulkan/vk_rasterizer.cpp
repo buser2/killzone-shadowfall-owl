@@ -1272,6 +1272,17 @@ void Rasterizer::DiagPassBoundary(bool force) {
             }
         }
     }
+    if (!diag_inputs.empty()) {
+        if (FrameCapture::IsRecording()) {
+            char tag[16];
+            std::snprintf(tag, sizeof(tag), "in%03u", diag_pass);
+            const auto inputs = diag_inputs;
+            for (const auto image_id : inputs) {
+                texture_cache.DiagDumpImage(image_id, tag);
+            }
+        }
+        diag_inputs.clear();
+    }
     diag_targets.clear();
     diag_addresses = force ? std::array<VAddr, 8>{} : addresses;
 }
@@ -1358,6 +1369,20 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         capture_detail = std::ranges::find(detail_ps, u32(taa_ps->pgm_hash)) != detail_ps.end();
     }
     const bool bound = BindResources(pipeline);
+    if (capture_detail && bound && FrameCapture::IsRecording()) {
+        static const bool diag_inputs_on = [] {
+            const char* env = std::getenv("GOW3_DIAG_INPUTS");
+            return env && *env == '1';
+        }();
+        if (diag_inputs_on) {
+            for (const auto image_id : bound_images) {
+                if (diag_inputs.size() < diag_inputs.capacity() &&
+                    std::ranges::find(diag_inputs, image_id) == diag_inputs.end()) {
+                    diag_inputs.push_back(image_id);
+                }
+            }
+        }
+    }
     bind_prepared = nullptr; // indirect draws and dispatches bind without prepared sharps
     const bool inputs_resolved = draw_inputs.resolved;
     draw_inputs.pending = false;
