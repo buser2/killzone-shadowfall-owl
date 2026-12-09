@@ -198,6 +198,7 @@ public:
     boost::container::static_vector<u64, 16> mip_hashes{};
     u64 lru_id{};
     u64 hash{};
+    u64 sample_hash{}; ///< gow3: hash of the first 8x8 texels at the last MaybeCpuDirty check
 
 private:
     static Common::IncrementalIdProvider<u64> global_image_uid;

@@ -1455,12 +1455,32 @@ void TextureCache::RefreshImage(Image& image) {
         const u32 s_h = image.info.props.is_block ? Common::DivCeil(h, 4u) : h;
         const u32 size = s_w * s_h * (image.info.num_bits / 8);
         const u64 hash = XXH3_64bits(addr, size);
-        if (image.hash == hash) {
+        // gow3: hash every byte too (these images are under a page). The 8x8 sample alone kept
+        // stale contents when only later texels changed (Killzone's lighting flashes).
+        const u64 full_hash =
+            XXH3_64bits(addr, std::min<u64>(image.info.guest_size, u64(64) * 1024));
+        const bool sample_same = image.sample_hash == hash;
+        const bool full_same = image.hash == full_hash;
+        if (sample_same && !full_same) {
+            static std::atomic<u32> reported{0};
+            if (reported.fetch_add(1, std::memory_order_relaxed) < 30) {
+                std::printf("Stale 8x8 hash: image %#llx %ux%u size %#llx changed beyond its first texels%s\n",
+                            static_cast<unsigned long long>(image.info.guest_address),
+                            unsigned(image.info.size.width), unsigned(image.info.size.height),
+                            static_cast<unsigned long long>(image.info.guest_size),
+                            Gow3Toggle::Disabled(Gow3Toggle::FullMaybeWriteHash)
+                                ? " (kept: upstream check)"
+                                : " (re-uploaded)");
+            }
+            CaptureEvent("STALE 8x8 hash (contents changed past the sample)", image);
+        }
+        image.sample_hash = hash;
+        image.hash = full_hash;
+        if (Gow3Toggle::Disabled(Gow3Toggle::FullMaybeWriteHash) ? sample_same : full_same) {
             CaptureEvent("maybe-write unchanged (8x8 hash)", image);
             image.flags &= ~ImageFlagBits::MaybeCpuDirty;
             return;
         }
-        image.hash = hash;
     }
 
     const u32 num_layers = image.info.resources.layers;

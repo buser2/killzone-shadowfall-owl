@@ -74,6 +74,12 @@ enum : std::uint64_t {
     /// A texture/storage request for the top rows of a cached image (same address and layout)
     /// uses that image, instead of creating and uploading a new one (texture_cache.cpp).
     PartialHeightViews = 1ull << 58,
+    /// Lighting flicker fix (2026-12-09): an image the CPU may have written (smaller than a page)
+    /// is compared by a hash of all its bytes. Upstream hashed only its first 8x8 texels: for
+    /// Killzone's 128x1 tables (the SSAO pass reads one) that is 32 of 512 bytes, so a table
+    /// written over another one with the same first texels kept the old contents and the AO went
+    /// to 1.0 for a frame (a lighting flash). Set the bit for the upstream 8x8 check.
+    FullMaybeWriteHash = 1ull << 59,
     // Bits 20-29 are used as raw debug toggles by the camera/object motion and the upscaler.
 };
 inline bool Disabled(std::uint64_t bit) {
