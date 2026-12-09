@@ -42,6 +42,7 @@ PORT_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).r
 sys.path.insert(0, str(PORT_DIR / 'scripts'))
 
 VERSION = '0.8.1'
+UPDATES_ENABLED = False  # OWL fork: upstream releases would overwrite it
 TITLE_ID = 'CUSA00190'
 # Other releases of the game players run (their languages), accepted untested: the port was built and
 # tested on CUSA00190. Every one must be at version 01.81.
@@ -1248,7 +1249,7 @@ class Launcher:
         self.capturing = None
         self.images = {}
         self.scale = max(1.0, root.winfo_fpixels('1i') / 96.0)
-        root.title('Killzone Shadow Fall')
+        root.title('Killzone Shadow Fall OWL')
         root.configure(bg=BG)
         root.minsize(self.px(900), self.px(780))
         root.geometry(f'{self.px(980)}x{self.px(840)}')
@@ -1459,7 +1460,7 @@ class Launcher:
         c.create_text(x + self.px(3), self.px(96), text='S H A D O W   F A L L', anchor='w', fill=TEXT,
                       font=self.font(19, 'normal', 'Segoe UI Light'))
         c.create_rectangle(x, self.px(120), x + self.px(64), self.px(123), fill=ACCENT, width=0)
-        c.create_text(x, self.px(140), text='PC', anchor='w', fill=ACCENT, font=self.font(10, 'bold'))
+        c.create_text(x, self.px(140), text='OWL FORK  ·  PC port by Lesca', anchor='w', fill=ACCENT, font=self.font(10, 'bold'))
         c.create_line(0, height - 1, width, height - 1, fill=LINE)
 
     # -- helpers ----------------------------------------------------------------------------
@@ -2254,14 +2255,16 @@ class Launcher:
         self.choice(parent, tr('frames_queued'), FRAMES_QUEUED, [tr('queued_1'), tr('queued_2'), tr('queued_0')],
                     self.graphics['frames_queued'], lambda v: self.set_graphic('frames_queued', v))
         self.tk.Frame(parent, bg=LINE, height=1).pack(fill='x', pady=self.px(14))
-        self.heading(parent, tr('updates'))
+        if UPDATES_ENABLED:
+            self.heading(parent, tr('updates'))
         var = self.tk.BooleanVar(value=bool(self.settings.get('check_updates', True)))
 
         def changed():
             self.settings['check_updates'] = var.get()
             save_launcher(self.settings)
         row = self.tk.Frame(parent, bg=PANEL)
-        row.pack(fill='x', pady=self.px(4))
+        if UPDATES_ENABLED:
+            row.pack(fill='x', pady=self.px(4))
         self.ttk.Checkbutton(row, text=tr('check_updates'), variable=var, command=changed).pack(side='left')
         self.button(row, tr('check_updates_now'), lambda: self.check_updates(quiet=False)).pack(
             side='left', padx=self.px(16))
@@ -2297,6 +2300,8 @@ class Launcher:
 
     def check_updates(self, quiet):
         """Asks GitHub for a newer release in the background; quiet: no message when none or offline."""
+        if not UPDATES_ENABLED:
+            return
         def work():
             try:
                 # KZSF_UPDATE_AS_VERSION: test the update flow from an older version number.
@@ -2483,7 +2488,7 @@ def main():
         except (AttributeError, OSError):
             pass
         try:  # its own taskbar button and icon, not Python's
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Lesca.KillzoneShadowFall')
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('OWL.KillzoneShadowFall')
         except (AttributeError, OSError):
             pass
     # The new window (kzsf_web.py: HTML in Edge WebView2, part of Windows 10 and 11). Without

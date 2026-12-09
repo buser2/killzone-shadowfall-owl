@@ -49,7 +49,8 @@ class Instance;
 class Runtime;
 class Scheduler;
 
-/// GOW3_STREAMOUT, read once: default on, 0 turns the capture off.
+/// GOW3_STREAMOUT, read once: OWL fork default OFF, 1 turns the capture on (it did not
+/// restore the decals in testing on an RTX 4090).
 ///
 /// gow3: Killzone clips the geometry around a bullet impact on the GPU (its one stream-out
 /// pipeline) and its CPU reads the triangles back to build the decal (image+0x3aeda0). Without
@@ -59,7 +60,7 @@ class Scheduler;
 inline bool StreamOutWanted() {
     static const bool wanted = [] {
         const char* env = std::getenv("GOW3_STREAMOUT");
-        return !(env && env[0] == '0');
+        return env && env[0] == '1';
     }();
     return wanted;
 }

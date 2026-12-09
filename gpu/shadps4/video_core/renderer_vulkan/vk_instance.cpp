@@ -400,7 +400,7 @@ bool Instance::CreateDevice() {
     }
     std::printf("Stream-out: %s\n",
                 transform_feedback ? "on (VK_EXT_transform_feedback)"
-                : !StreamOutWanted() ? "off (GOW3_STREAMOUT=0): such draws are skipped"
+                : !StreamOutWanted() ? "off (GOW3_STREAMOUT=1 turns it on): such draws are skipped"
                                      : "unavailable (no VK_EXT_transform_feedback): such draws "
                                        "are skipped");
     // gow3: what the driver knows about a lost device (vk_scheduler.cpp prints it).

@@ -11,7 +11,7 @@ source ./msys2-env.sh
 [[ -f out/gow3-probe.exe ]] || { echo 'Build first: bash build.sh' >&2; exit 1; }
 [[ -f launcher/kzsf.ico ]] || { echo 'launcher/kzsf.ico is missing: packaging/windows/make_kzsf_icon.py <icon0.png> launcher/kzsf.ico' >&2; exit 1; }
 version=$(sed -n "s/^VERSION = '\(.*\)'/\1/p" launcher/kzsf_launcher.py)
-name='Killzone Shadow Fall'
+name='Killzone Shadow Fall OWL'
 
 python=${WINPYTHON:-}
 if [[ -z $python ]]; then

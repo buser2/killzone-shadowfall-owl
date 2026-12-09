@@ -326,8 +326,6 @@ class Api:
                        [t('queued_1'), t('queued_2'), t('queued_0')]),
             ]},
             {'title': t('sec_launcher'), 'items': [
-                toggle('check_updates', 'check_updates',
-                       action={'id': 'check_updates_now', 'label': t('check_updates_now')}),
                 toggle('discord_rpc', 'discord_rpc', 'discord_rpc_help'),
                 {'type': 'button', 'label': t('reshade'), 'id': 'open_bin', 'button': t('open_bin'), 'icon': 'folder',
                  'help': t('reshade_help') + ' ' + t('reshade_found' if any(
@@ -601,6 +599,8 @@ class Api:
 
     def check_updates(self, quiet=False):
         c = self._core
+        if not c.UPDATES_ENABLED:
+            return
 
         def work():
             try:
@@ -867,7 +867,7 @@ def run(core):
         scale = max(1.0, ctypes.windll.user32.GetDpiForSystem() / 96.0)
     except (AttributeError, OSError):
         pass
-    window = webview.create_window('Killzone Shadow Fall', html=page_html(), js_api=api,
+    window = webview.create_window('Killzone Shadow Fall OWL', html=page_html(), js_api=api,
                                    width=int(1180 * scale), height=int(780 * scale),
                                    min_size=(int(960 * scale), int(640 * scale)),
                                    background_color=THEMES.get(api._settings.get('launcher_theme'), THEMES['vektan']))

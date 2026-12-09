@@ -32,12 +32,20 @@ figures have not been reproduced here.
 ### Stream-out (from [BlackPope215's fork](https://github.com/BlackPope215/killzone-shadowfall-pc), after arshkumarsingh's work)
 - The geometry-shader stream-out draw the port used to skip now runs through
   `VK_EXT_transform_feedback`, with captures copied back for the CPU. The fork reports this restores
-  bullet-impact decals; **not yet confirmed here**. On by default; `GOW3_STREAMOUT=0` turns it off.
+  bullet-impact decals. **They did not appear in testing here (RTX 4090), so it is OFF by default** in
+  OWL; `GOW3_STREAMOUT=1` turns it on.
 - 20 commits cherry-picked with `-x` (original hashes recorded). Left out: two logging-only commits
   (8727554, 45c8fbe), unrelated hunks from the fork's other features, and its report document.
 - Checked on RTX 4090: builds, loads chapter 2, no "Geometry shaders:" skips, no errors in a short run.
 - `tests/test_copy_shader_streamout.cpp` is NOT run: its shared stubs do not compile on Windows
   (`sigjmp_buf`).
+
+### Launcher
+- Branded as OWL (window title, header, footer; Lesca credited) and the program is now
+  `Killzone Shadow Fall OWL.exe`. Update check disabled (`UPDATES_ENABLED = False`), so upstream
+  releases cannot overwrite the fork.
+- Before publishing: the PayPal/Discord buttons and "report on GitHub" texts still point to the
+  original author; `LEEME-README.txt` still uses the old program name.
 
 ## Building (Windows)
 MSYS2 CLANG64 with the packages in `packaging/windows/README.md`, then `bash build.sh`.

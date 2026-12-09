@@ -385,7 +385,7 @@ function onlinePage() {
 function homePage() {
   const g = S.game;
   const hero = h('div.hero', S.art ? h('div.hero-img', { style: `background-image:url(${S.art})` }) : null,
-    h('div.hero-text', h('h1.hero-title', 'KILLZONE'), h('div.hero-sub', 'SHADOW FALL'),
+    h('div.hero-text', h('h1.hero-title', 'KILLZONE'), h('div.hero-sub', 'SHADOW FALL · OWL'),
       h('div.hero-tag', h('b', 'PC'), T('home_sub'))));
   const stateIcon = { ok: 'check', warn: 'alert', error: 'x' }[g.level];
   const folder = h('section.card', h('div.card-head', h('div.card-title', T('game_folder'))),
@@ -476,7 +476,7 @@ function render() {
     icon(p.icon), p.title, p.badge ? h('span.nav-badge', p.badge) : null)));
   const side = h('aside.sidebar',
     h('div.brand', h('div.brand-icon', { style: S.icon ? `background-image:url(${S.icon})` : '' }),
-      h('div.brand-name', 'KILLZONE', h('small', 'SHADOW FALL'))),
+      h('div.brand-name', 'KILLZONE', h('small', 'SHADOW FALL · OWL'))),
     nav,
     h('div.sidebar-foot',
       h('div.foot-label', T('theme')),
@@ -488,7 +488,7 @@ function render() {
       h('div.links',
         h('button.link-btn.paypal', { title: T('donate'), onclick: () => api().open_url('donate') }, icon('heart'), 'PayPal'),
         h('button.link-btn.discord', { title: T('discord_join'), onclick: () => api().open_url('discord') }, icon('chat'), 'Discord')),
-      h('div.version', h('b', 'Lesca'), ` · v${S.version}`)));
+      h('div.version', h('b', 'OWL'), ` fork of Lesca · v${S.version}`)));
   const main = h('main.main', h('div.scroll'), h('footer.actionbar'));
   app.replaceChildren(side, main);
   renderPage();
