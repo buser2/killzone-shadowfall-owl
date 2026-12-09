@@ -1512,10 +1512,6 @@ void TextureCache::RefreshImage(Image& image) {
     CaptureEvent(is_gpu_modified ? "UPLOAD over GPU data" : "upload", image);
 
     scheduler.EndRendering();
-    if (is_gpu_dirty && !Gow3Toggle::Disabled(Gow3Toggle::GpuDirtyUploadBarrier)) {
-        scheduler.Record(
-            [](vk::CommandBuffer cmdbuf) { Vulkan::Scheduler::RecordFullBarrier(cmdbuf); });
-    }
 
     const auto [in_buffer, in_offset] =
         buffer_cache.ObtainBufferForImage(image.info.guest_address, image.info.guest_size);
