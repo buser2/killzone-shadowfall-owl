@@ -6,7 +6,7 @@ to build.
 
 ## Unreleased
 
-### Lighting flicker fix candidate (UNVERIFIED in game)
+### Lighting flicker fix candidate (tested 2026-12-09: no effect on the flicker)
 - A pass that samples its own color target now reads a copy of that target taken just before the
   draw, and draws into the target as a plain attachment instead of a Vulkan feedback loop
   (PS4 semantics: texture reads do not see the draw's own color writes until a flush). Aimed at
@@ -77,7 +77,7 @@ Tested with clang 23.1.7 and CMake 4.5.1.
   draws into); shadow maps, lights, SSAO inputs and texture uploads are identical in flash frames,
   and full GPU barriers do not help. Suspected: reads of neighbouring texels of its own target
   within the one draw. Fix candidate added (copy of the target before such passes, toggle bit
-  59), NOT yet verified by an A/B recording.
+  59): tested, the flashes stay (4.9/s with it on), so the feedback-loop race is not the cause.
 - The 120 FPS patch is not found in CUSA00190 01.81.
 
 ## Before publishing
