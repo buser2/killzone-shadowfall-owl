@@ -1,0 +1,48 @@
+# OWL fork changelog
+
+OWL is a fork of [lesca-191204/killzone-shadowfall-pc](https://github.com/lesca-191204/killzone-shadowfall-pc)
+v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
+to build.
+
+## Unreleased
+
+### Performance (from upstream pull request #119 by Arsh Kumar Singh, not merged upstream)
+- Kernel semaphores without per-call logging or condition variables.
+- Direct memory allocation in one sorted pass; far fewer log lines from the game threads.
+- Mutex statistics counted per thread in batches.
+- Large stream copies split across the copy threads (`GOW3_KZ_COPY_PARALLEL=0` restores one copy).
+- Diagnostics: counts the geometry-shader draws the port cannot do ("Geometry shaders:" log lines).
+
+Each commit keeps its author and records the original commit hash.
+`tests/test_sema_stress.c` passed 20 of 20 runs on Windows (Ryzen 7 5800X3D). The PR author's speed
+figures have not been reproduced here.
+
+### DLSS
+- Render preset selector: Driver default, J, K, L, M. Menu Image > DLSS preset, settings key
+  `dlss_preset` (0, 10-13), environment `GOW3_DLSS_PRESET`. Default is unchanged behaviour.
+
+### DualSense
+- Optional adaptive triggers (break point on R2, resistance on L2), the same for every weapon.
+  Menu Controls > Adaptive triggers, key `adaptive_triggers` (0 off .. 3 strong), default off.
+  Released while the menu is open and when the window is closed.
+  Packet layout after [SpartanPort](https://github.com/FelipePrado0/SpartanPort) `src/dualsense.h`
+  (GPL-2.0-or-later). Unit test `tests/test_pad_dualsense.c`.
+- The game's light bar colour now reaches the controller (the call was accepted and ignored).
+
+## Building (Windows)
+MSYS2 CLANG64 with the packages in `packaging/windows/README.md`, then `bash build.sh`.
+- Check out submodules with `core.autocrlf=false`, or the FSR patches do not apply.
+- `launcher/kzsf.ico` must exist (made from your own game's icon; never commit it).
+- Visual Studio is only needed to rebuild the DLSS bridge.
+Tested with clang 23.1.7 and CMake 4.5.1.
+
+## Known issues
+- `tests/test_pad.c` and `tests/test_pad_map.c` do not link (missing stubs; already so upstream
+  for most symbols, `gow3gpu_adaptive_triggers` added by OWL).
+- Flashing light haze and speckled particles near lamps (seen on v0.8.1 before any OWL change).
+- The 120 FPS patch is not found in CUSA00190 01.81.
+
+## Before publishing
+- Commits made on this PC use the neutral identity "OWL fork <owl@localhost>".
+- Re-check every borrowed file's licence and credit.
+- Do not publish `launcher/kzsf.ico`, NVIDIA DLLs outside their licence terms, or any game data.
