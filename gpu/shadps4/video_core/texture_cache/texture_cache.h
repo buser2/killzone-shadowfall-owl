@@ -180,6 +180,7 @@ public:
 
     /// Updates image contents if it was modified by CPU.
     void UpdateImage(ImageId image_id) {
+        VerifySmallImage(image_id);
         // gow3: a clean image already tracked and touched in this GC period needs nothing.
         // Every texture binding comes here; the mutex (shared with the fault handlers of the
         // guest threads) was ~3% of the GPU thread. Flags are read atomically: an invalidation
@@ -229,6 +230,9 @@ public:
 
     /// Reuploads image contents.
     void RefreshImage(Image& image);
+    /// gow3: re-uploads an image under 4 KiB whose guest bytes no longer match its last upload,
+    /// whether or not a write was seen (toggle SmallImageContentCheck).
+    void VerifySmallImage(ImageId image_id);
 
     /// Retrieves the sampler that matches the provided S# descriptor.
     /// extra_lod_bias: gow3, added to the S#'s bias (reduced scene rendering).

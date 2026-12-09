@@ -80,6 +80,11 @@ enum : std::uint64_t {
     /// written over another one with the same first texels kept the old contents and the AO went
     /// to 1.0 for a frame (a lighting flash). Set the bit for the upstream 8x8 check.
     FullMaybeWriteHash = 1ull << 59,
+    /// Lighting flicker fix (2026-12-09): every bind of an image under 4 KiB hashes its guest
+    /// memory and re-uploads when it differs from the last upload. Killzone's SSAO reads a 128x1
+    /// table that the cache sometimes held as zeros after a write it did not see; the AO went to
+    /// 1.0 for that frame (the lighting flash). Set the bit to skip the check.
+    SmallImageContentCheck = 1ull << 60,
     // Bits 20-29 are used as raw debug toggles by the camera/object motion and the upscaler.
 };
 inline bool Disabled(std::uint64_t bit) {

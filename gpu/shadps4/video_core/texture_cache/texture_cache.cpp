@@ -1431,6 +1431,37 @@ ImageView& TextureCache::FindDepthTarget(ImageId image_id, const ImageDesc& desc
     return image.FindView(desc.view_info, false);
 }
 
+void TextureCache::VerifySmallImage(ImageId image_id) {
+    if (Gow3Toggle::Disabled(Gow3Toggle::SmallImageContentCheck)) {
+        return;
+    }
+    Image& image = slot_images[image_id];
+    if (image.upload_hash == 0 || image.info.guest_size > 4096 || image.info.guest_samples > 1) {
+        return;
+    }
+    const u32 flags = std::atomic_ref<u32>(reinterpret_cast<u32&>(image.flags))
+                          .load(std::memory_order_acquire);
+    if (flags & static_cast<u32>(ImageFlagBits::GpuModified | ImageFlagBits::Dirty)) {
+        return;
+    }
+    const u64 hash = XXH3_64bits(std::bit_cast<const u8*>(image.info.guest_address),
+                                 image.info.guest_size);
+    if (hash == image.upload_hash) {
+        return;
+    }
+    std::scoped_lock lock{mutex};
+    image.flags |= ImageFlagBits::CpuDirty;
+    static std::atomic<u32> reported{0};
+    const u32 n = reported.fetch_add(1, std::memory_order_relaxed);
+    if (n < 20 || (n & (n - 1)) == 0) {
+        std::printf("Small image changed without a seen write (#%u): %#llx %ux%u size %#llx\n", n + 1,
+                    static_cast<unsigned long long>(image.info.guest_address),
+                    unsigned(image.info.size.width), unsigned(image.info.size.height),
+                    static_cast<unsigned long long>(image.info.guest_size));
+    }
+    CaptureEvent("SMALL IMAGE changed without a seen write", image);
+}
+
 void TextureCache::RefreshImage(Image& image) {
     if (False(image.flags & ImageFlagBits::Dirty) || image.info.guest_samples > 1) {
         return;
@@ -1533,6 +1564,10 @@ void TextureCache::RefreshImage(Image& image) {
 
     scheduler.EndRendering();
 
+    image.upload_hash =
+        !is_gpu_modified && image.info.guest_size <= 4096
+            ? XXH3_64bits(std::bit_cast<const u8*>(image.info.guest_address), image.info.guest_size)
+            : 0;
     const auto [in_buffer, in_offset] =
         buffer_cache.ObtainBufferForImage(image.info.guest_address, image.info.guest_size);
     const auto [buffer, offset] = tile_manager.DetileImage(in_buffer, in_offset, image.info);
