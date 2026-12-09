@@ -789,9 +789,10 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
         case 3:
             const u32 count = header->type3.NumWords();
             const PM4ItOpcode opcode = header->type3.opcode;
-            if (header->type3.predicate || opcode == PM4ItOpcode::SetPredication) [[unlikely]] {
-                NotePredication(reinterpret_cast<const u32*>(header), count,
-                                header->type3.predicate != 0, u32(opcode));
+            const bool predicated = header->type3.predicate.Value() != PM4Predicate::PredDisable;
+            if (predicated || opcode == PM4ItOpcode::SetPredication) [[unlikely]] {
+                NotePredication(reinterpret_cast<const u32*>(header), count, predicated,
+                                u32(opcode));
             }
             ApplyGraphicsRegisterPacket(regs, header, gfx_reg_checksum, &pipe_dirty);
             // DmaData to 0x3022C does nothing here (skipped below): no need to wait.
