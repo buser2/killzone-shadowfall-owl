@@ -1341,6 +1341,22 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     // gow3: vertex and index buffers are resolved while the helper binds textures (their
     // commands are recorded after BeginRendering, as before).
     draw_inputs = {pipeline, draw_prepared, index_offset, is_indexed, true, false};
+    capture_detail_note.clear();
+    capture_detail = false;
+    if (FrameCapture::Active() && taa_ps) {
+        static const std::vector<u32> detail_ps = [] {
+            std::vector<u32> list;
+            const char* env = std::getenv("GOW3_CAPTURE_DETAIL_PS");
+            std::string text = env ? env : "f72bb4cb,e45eaafe,12aa4f1e";
+            for (size_t pos = 0; pos < text.size();) {
+                const size_t end = std::min(text.find(',', pos), text.size());
+                list.push_back(u32(std::strtoul(text.substr(pos, end - pos).c_str(), nullptr, 16)));
+                pos = end + 1;
+            }
+            return list;
+        }();
+        capture_detail = std::ranges::find(detail_ps, u32(taa_ps->pgm_hash)) != detail_ps.end();
+    }
     const bool bound = BindResources(pipeline);
     bind_prepared = nullptr; // indirect draws and dispatches bind without prepared sharps
     const bool inputs_resolved = draw_inputs.resolved;
@@ -1507,6 +1523,14 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     if (FrameCapture::Active()) {
         const auto* ps = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
         FrameCapture::Draw(vs_info.pgm_hash, ps ? ps->pgm_hash : 0, num_indices, num_instances);
+        if (!capture_detail_note.empty()) {
+            capture_detail_note += fmt::format("{}  push xs {} xo {} ys {} yo {} scene {:#x}",
+                                               "\n", push_data.xscale, push_data.xoffset,
+                                               push_data.yscale, push_data.yoffset,
+                                               u32(push_data.scene_size));
+            FrameCapture::Note(capture_detail_note.c_str());
+            capture_detail_note.clear();
+        }
         if (const auto& bc = regs.blend_control[0]; bc.enable && regs.color_buffers[0]) {
             char note[128];
             std::snprintf(note, sizeof(note), "\n  blend ps %08x idx %u: src %u dst %u func %u z %u%u",
@@ -2966,6 +2990,19 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
             if (FrameCapture::Active()) {
                 FrameCapture::Sampled(image.info, is_storage, image_id.index,
                                       static_cast<u32>(image.flags));
+                if (capture_detail) {
+                    const auto& vi = image_view.info;
+                    capture_detail_note += fmt::format(
+                        "{}  view b{} img {} {:#x} {} type {} lv {}+{} ly {}+{} swz {}{}{}{} minlod {} "
+                        "vk {:#x} layout {}",
+                        "\n", binding_index, image_id.index, image.info.guest_address,
+                        vk::to_string(vi.format), u32(vi.type), vi.range.base.level,
+                        vi.range.extent.levels, vi.range.base.layer, vi.range.extent.layers,
+                        u32(vi.mapping.r), u32(vi.mapping.g), u32(vi.mapping.b), u32(vi.mapping.a),
+                        vi.min_lod,
+                        u64(reinterpret_cast<uintptr_t>(static_cast<VkImageView>(*image_view.image_view))),
+                        vk::to_string(image.backing->state.layout));
+                }
             }
 
             vk::ImageView view = *image_view.image_view;
@@ -3075,6 +3112,14 @@ void Rasterizer::BindSamplers(const Shader::Info& stage, const PreparedStage* pr
             }
         }
         image_infos.emplace_back(vk_sampler, VK_NULL_HANDLE, vk::ImageLayout::eGeneral);
+        if (capture_detail) {
+            const auto ssharp =
+                prepared ? prepared->sampler_sharps[sampler_index] : sampler.GetSharp(stage);
+            capture_detail_note += fmt::format(
+                "{}  sampler {} S# {:016x} {:016x} memo {} bias {} vk {:#x}", "\n", sampler_index,
+                ssharp.raw0, ssharp.raw1, int(memo), sampler_lod_bias,
+                u64(reinterpret_cast<uintptr_t>(static_cast<VkSampler>(vk_sampler))));
+        }
         auto& set_write = set_writes[write_index++];
         set_write.dstSet = VK_NULL_HANDLE;
         set_write.dstBinding = binding.unified++;

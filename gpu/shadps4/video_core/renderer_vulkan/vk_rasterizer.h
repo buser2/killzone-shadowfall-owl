@@ -531,6 +531,10 @@ private:
         image_binding_entries;
     bool fault_process_pending{};
     bool attachment_feedback_loop{};
+    /// gow3 capture detail (GOW3_CAPTURE_DETAIL_PS): views and samplers of chosen pixel shaders'
+    /// draws, attached to the pass in the frame capture.
+    bool capture_detail = false;
+    std::string capture_detail_note;
     bool needs_barrier{};
     // gow3: two-stage draw pipeline (stage B state; the thread is the last member so it
     // stops first).
