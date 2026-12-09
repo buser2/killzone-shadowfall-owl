@@ -47,6 +47,9 @@ public:
         u32 input_width, input_height, output_width, output_height;
         int quality;
         bool hdr;
+        /// OWL: NVSDK_NGX_DLSS_Hint_Render_Preset, 0 = driver default. A change recreates the
+        /// feature (HasFeature compares it).
+        u32 preset = 0;
         bool operator==(const FeatureDesc&) const = default;
     };
     struct Frame {

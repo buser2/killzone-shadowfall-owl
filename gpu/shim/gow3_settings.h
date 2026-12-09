@@ -32,6 +32,9 @@ inline constexpr int OutputDefault = 1; ///< 1920x1080, the game's own size
 struct Values {
     std::atomic<int> upscaler{UpscalerFsr3};
     std::atomic<int> preset{NativeAA};
+    /// OWL: DLSS model hint (NVSDK_NGX_DLSS_Hint_Render_Preset): 0 driver default, 10 J,
+    /// 11 K, 12 L, 13 M. Live. Ignored by FSR.
+    std::atomic<int> dlss_preset{0};
     std::atomic<bool> sharpen{true};
     std::atomic<float> sharpness{0.3f};
     std::atomic<bool> jitter{true};

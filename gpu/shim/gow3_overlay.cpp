@@ -628,6 +628,13 @@ void UpscalingSection() {
         if (const char* problem = s.fsr4_problem.load()) {
             InfoRow("", problem);
         }
+        if (dlss && s.upscaler == Gow3Settings::UpscalerDlss) {
+            static const char* const preset_labels[] = {"Driver default", "J", "K", "L", "M"};
+            static const int preset_values[] = {0, 10, 11, 12, 13};
+            ChoiceRow("DLSS preset", s.dlss_preset, preset_labels, preset_values, 5,
+                      "OWL: which DLSS model to use. K: sharpest detail, costs more. J: like K, "
+                      "can flicker more. L and M: newest models. Switches at once.");
+        }
         QualityRow();
     } else {
         InfoRow("Upscaler", "Off (1080p): choose FSR or DLSS in the launcher");
