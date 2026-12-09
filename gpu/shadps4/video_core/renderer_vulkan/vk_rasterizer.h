@@ -531,22 +531,6 @@ private:
         image_binding_entries;
     bool fault_process_pending{};
     bool attachment_feedback_loop{};
-    /// gow3 (FeedbackSnapshot): copies of color targets a pass samples, taken before the draw.
-    /// The scratch images keep their views in their own slot vector (declared first: the
-    /// images go first). Ids snapshotted in the current draw, and the color slots it binds.
-    Common::SlotVector<VideoCore::ImageView> snapshot_views;
-    std::vector<std::unique_ptr<VideoCore::Image>> snapshot_images;
-    boost::container::static_vector<std::pair<VideoCore::ImageId, VideoCore::Image*>, 8>
-        snapshot_ids;
-    u32 snapshot_cbs = 0;
-    VideoCore::Image* SnapshotTarget(VideoCore::ImageId id, VideoCore::Image& image,
-                                     const VideoCore::ImageViewInfo& view);
-    bool Snapshotted(VideoCore::ImageId id) const {
-        for (const auto& entry : snapshot_ids) {
-            if (entry.first == id) return true;
-        }
-        return false;
-    }
     bool needs_barrier{};
     // gow3: two-stage draw pipeline (stage B state; the thread is the last member so it
     // stops first).
