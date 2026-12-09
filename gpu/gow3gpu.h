@@ -56,6 +56,8 @@ typedef struct {
 void gow3gpu_input_settings(Gow3InputSettings *out);
 /* Controller speaker sounds, 0..100 percent (live). */
 int gow3gpu_pad_speaker_percent(void);
+/* OWL: DualSense adaptive triggers, 0 off .. 3 strong (live). */
+int gow3gpu_adaptive_triggers(void);
 /* Opens the quick menu (Resume / Settings / Exit game) over the game. */
 void gow3gpu_quick_menu_open(void);
 /* The FOV hook's float (pi/180 times the FOV scale) that the menu rewrites when the FOV changes. */

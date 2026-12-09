@@ -513,6 +513,10 @@ void ControlsTab() {
                   "Raise it if the camera or character moves on its own (worn stick).");
         SliderRow("Controller speaker", s.pad_speaker, 0, 100, "%d%%",
                   "Sounds the PS4 sends to the controller's speaker; here they play on your speakers.");
+        static const char* const trigger_labels[] = {"Off", "Light", "Medium", "Strong"};
+        ChoiceRow("Adaptive triggers", s.adaptive_triggers, trigger_labels, nullptr, 4,
+                  "OWL, DualSense: a break point on R2 and a firm pull on L2. The same for every "
+                  "weapon. Best over USB.");
         CheckRow(PadText("Hold Share for the quick menu", "Hold View for the quick menu",
                          "Hold - for the quick menu"),
                  s.quick_menu,

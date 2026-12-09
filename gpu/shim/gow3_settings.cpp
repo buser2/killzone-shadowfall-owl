@@ -150,6 +150,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.pad_dead_zone = std::clamp(i, 0, 30);
     } else if (key == "pad_speaker") {
         v.pad_speaker = value.empty() ? 100 : std::clamp(i, 0, 100);
+    } else if (key == "adaptive_triggers") {
+        v.adaptive_triggers = std::clamp(i, 0, 3);
     } else if (key == "prompt_style") {
         v.prompt_style = std::clamp(i, 0, 3);
     } else if (key == "quick_menu") {
@@ -251,6 +253,7 @@ void Load() {
         {"GOW3_MOUSE_INVERT_Y", "mouse_invert"},      {"GOW3_FOV", "fov"}, {"GOW3_LOD_DISTANCE", "lod_distance"},
         {"GOW3_PAD_SPEAKER_VOLUME", "pad_speaker"},   {"GOW3_QUICK_MENU", "quick_menu"},
         {"GOW3_PROMPT_STYLE", "prompt_style"},        {"GOW3_DLSS_PRESET", "dlss_preset"},
+        {"GOW3_ADAPTIVE_TRIGGERS", "adaptive_triggers"},
         {"GOW3_QUICK_MENU_HINT", "quick_menu_hint"},  {"GOW3_MENU_COMBO", "menu_combo"},
         {"GOW3_MOTION_BLUR", "motion_blur"},          {"GOW3_DEPTH_OF_FIELD", "depth_of_field"},
         {"GOW3_BLOOM", "bloom"},                      {"GOW3_FILM_GRAIN", "film_grain"},
@@ -407,6 +410,7 @@ void Save() {
                  int(v.motion_blur.load()), int(v.depth_of_field.load()), int(v.bloom.load()),
                  int(v.film_grain.load()), int(v.camera_shake.load()));
     std::fprintf(file, "dlss_preset=%d\n", v.dlss_preset.load());
+    std::fprintf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());
     std::fprintf(file, "upscale_quality=%s\n",
                  UpscaleQualityKeys[std::clamp(v.upscale_quality.load(), 0, UpscaleQualityCount - 1)]);
     std::fprintf(file, "frame_gen=%s\nframe_gen_multiplier=%d\n", FrameGenName(v.frame_gen),

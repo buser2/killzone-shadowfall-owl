@@ -381,6 +381,10 @@ extern "C" int gow3gpu_pad_speaker_percent(void) {
     return Gow3Settings::Get().pad_speaker.load(std::memory_order_relaxed);
 }
 
+extern "C" int gow3gpu_adaptive_triggers(void) {
+    return Gow3Settings::Get().adaptive_triggers.load(std::memory_order_relaxed);
+}
+
 extern "C" void gow3gpu_quick_menu_open(void) {
     Gow3Overlay::OpenQuickMenu();
 }

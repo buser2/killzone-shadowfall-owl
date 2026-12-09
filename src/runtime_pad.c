@@ -10,6 +10,7 @@
 #define _GNU_SOURCE
 #include "runtime.h"
 #include "gpu/gow3gpu.h"
+#include "pad_dualsense.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -507,6 +508,25 @@ int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size) {
     return 4;
 }
 
+/* OWL: fixed adaptive trigger effects on a DualSense, sent only when the pad or the wanted
+ * level changes. Off while the menu is open, which includes the way out through "Exit game".
+ * Called under lock. */
+static void apply_triggers(SDL_Gamepad *g) {
+    static SDL_JoystickID sent_id;
+    static int sent_level;
+    if (!g || SDL_GetGamepadType(g)!=SDL_GAMEPAD_TYPE_PS5) return;
+    const int level=gow3gpu_overlay_captures_input() ? 0 : gow3gpu_adaptive_triggers();
+    const SDL_JoystickID id=SDL_GetGamepadID(g);
+    if (id!=sent_id) sent_id=id, sent_level=0; /* a new pad starts with free triggers */
+    if (level==sent_level) return;
+    uint8_t packet[DS_EFFECTS_SIZE];
+    ds_trigger_packet(packet,level);
+    if (SDL_SendGamepadEffect(g,packet,sizeof(packet))) {
+        sent_level=level;
+        printf("Runtime: DualSense triggers: level %d\n",level);
+    }
+}
+
 static void sample_host(PadData *d) {
     memset(d,0,sizeof(*d));
     d->left_x=d->left_y=d->right_x=d->right_y=128;
@@ -515,6 +535,7 @@ static void sample_host(PadData *d) {
     d->timestamp=now_us();
     SDL_Gamepad *g=current_gamepad();
     gow3gpu_input_settings(&input);
+    apply_triggers(g);
     if (gow3gpu_overlay_captures_input()) { /* settings menu open: neutral input */
         if (back_hold.since) back_hold.opened=1; /* the press that opened it stays with the menu */
         return;
@@ -891,9 +912,30 @@ static ABI int32_t pad_vibration(int32_t handle, const uint8_t *param) {
 static ABI int32_t pad_ok_handle(int32_t handle) { return handle==PAD_HANDLE && opened ? 0 : ERR_INVALID_HANDLE; }
 static ABI int32_t pad_ok_handle_flag(int32_t handle, uint8_t flag) { (void)flag; return pad_ok_handle(handle); }
 
+/* OWL: the game's light bar colour reaches the controller (it was accepted and ignored).
+ * Sent only when the pad or the colour changes: the game may set it every frame. */
 static ABI int32_t pad_light_bar(int32_t handle, const uint8_t *rgb) {
     if (handle!=PAD_HANDLE || !opened) return ERR_INVALID_HANDLE;
-    (void)rgb; return 0;
+    if (!rgb) return ERR_INVALID_ARG;
+    static SDL_JoystickID sent_id;
+    static uint32_t sent;
+    static int logged;
+    pthread_mutex_lock(&lock);
+    SDL_Gamepad *g=current_gamepad();
+    if (g) {
+        const SDL_JoystickID id=SDL_GetGamepadID(g);
+        const uint32_t colour=0x1000000u|(uint32_t)rgb[0]<<16|(uint32_t)rgb[1]<<8|rgb[2];
+        if (id!=sent_id || colour!=sent) {
+            const bool ok=SDL_SetGamepadLED(g,rgb[0],rgb[1],rgb[2]);
+            sent_id=id; sent=colour;
+            if (logged<8) {
+                ++logged;
+                printf("Runtime: light bar %u %u %u%s\n",rgb[0],rgb[1],rgb[2],ok ? "" : " (not supported)");
+            }
+        }
+    }
+    pthread_mutex_unlock(&lock);
+    return 0;
 }
 static const RuntimeExport exports[]={
     {"scePadSetLightBar",pad_light_bar}, {"scePadResetLightBar",pad_ok_handle},
