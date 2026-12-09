@@ -23,6 +23,7 @@
 #include <vector>
 #include <SDL3/SDL.h>
 #include "../gow3gpu.h"
+#include "../../src/pad_dualsense.h"
 #include "common/elf_info.h"
 #include "common/logging/log.h"
 #include "core/libraries/kernel/orbis_error.h"
@@ -226,6 +227,22 @@ static void StartProfileWriter() {
 }
 #endif
 
+// OWL: a DualSense keeps its trigger effect after the program ends; free the triggers first.
+static void ReleaseAdaptiveTriggers() {
+    if (Gow3Settings::Get().adaptive_triggers.load() <= 0) return;
+    u8 packet[DS_EFFECTS_SIZE];
+    ds_trigger_packet(packet, 0);
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    for (int i = 0; ids && i < count; ++i) {
+        SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
+        if (pad && SDL_GetGamepadType(pad) == SDL_GAMEPAD_TYPE_PS5) {
+            SDL_SendGamepadEffect(pad, packet, sizeof(packet));
+        }
+    }
+    SDL_free(ids);
+}
+
 extern "C" int gow3gpu_init(const Gow3GpuConfig* config) {
     Gow3Settings::Load();
 #ifdef GOW3_PGO_GENERATE
@@ -253,6 +270,7 @@ extern "C" int gow3gpu_init(const Gow3GpuConfig* config) {
             SDL_Delay(2);
         }
         LOG_INFO(Frontend, "Window closed by user");
+        ReleaseAdaptiveTriggers();
         runtime_report();
         std::fflush(stdout);
         std::_Exit(0);
