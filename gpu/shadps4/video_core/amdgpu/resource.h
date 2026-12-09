@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <bit>
 #include "common/alignment.h"
 #include "common/assert.h"
 #include "common/bit_field.h"
@@ -271,7 +272,17 @@ struct Image {
         if (IsGuestMsaa()) {
             return 1;
         }
-        return last_level + 1;
+        // gow3 (upstream shadPS4 PR #5453): guests may declare more levels than the extent's
+        // full mip chain has, which Vulkan does not allow; uploads then ran past the image
+        // (on NVIDIA into a neighbouring allocation).
+        return std::min<u32>(last_level + 1, MaxLevels());
+    }
+    /// Levels of a full mip chain for this extent.
+    u32 MaxLevels() const {
+        const u32 mip_width = width + 1;
+        const u32 mip_height = height + 1;
+        const u32 mip_depth = GetType() == ImageType::Color3D ? depth + 1 : 1;
+        return static_cast<u32>(std::bit_width(std::max(std::max(mip_width, mip_height), mip_depth)));
     }
 
     u32 GuestNumSamples() const {

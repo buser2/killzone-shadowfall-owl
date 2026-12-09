@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <atomic>
+#include <cstdio>
 #include "common/assert.h"
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/videoout/buffer.h"
@@ -135,6 +137,15 @@ ImageInfo::ImageInfo(const AmdGpu::Image& image, const Shader::ImageResource& de
     size.depth = props.is_volume ? image.depth + 1 : 1;
     pitch = image.Pitch();
     resources.levels = image.NumLevels();
+    if (!image.IsGuestMsaa() && u32(image.last_level + 1) > resources.levels) {
+        static std::atomic<u32> reported{0};
+        if (reported.fetch_add(1, std::memory_order_relaxed) < 16) {
+            std::printf("Mip clamp: image %#llx %ux%u declares %u levels, using %u\n",
+                        static_cast<unsigned long long>(image.Address()), unsigned(image.width + 1),
+                        unsigned(image.height + 1), unsigned(image.last_level + 1),
+                        unsigned(resources.levels));
+        }
+    }
     resources.layers = image.NumLayers();
     num_samples = image.NumSamples();
     guest_samples = image.GuestNumSamples();
