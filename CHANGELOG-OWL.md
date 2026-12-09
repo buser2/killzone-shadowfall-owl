@@ -6,6 +6,15 @@ to build.
 
 ## Unreleased
 
+### Lighting flicker fix candidate (UNVERIFIED in game)
+- A pass that samples its own color target now reads a copy of that target taken just before the
+  draw, and draws into the target as a plain attachment instead of a Vulkan feedback loop
+  (PS4 semantics: texture reads do not see the draw's own color writes until a flush). Aimed at
+  the one-frame light flashes on shadowed edges. Only for reads that overlap the drawn mip/layer;
+  MSAA targets, upscaler-redirected images and the texture helper thread keep the old path.
+  Live toggle bit 59 (`576460752303423488` in `GOW3_TOGGLE_FILE`) restores the old behaviour.
+  Log line "Feedback snapshot: copy image N for ..." appears once per scratch image created.
+
 ### Diagnostics (lighting flicker hunt)
 - `GOW3_CAPTURE_FRAMES=N`: one frame-capture trigger records N consecutive frames.
 - Capture files list the host image id and flags of every sampled texture, and a
@@ -67,7 +76,8 @@ Tested with clang 23.1.7 and CMake 4.5.1.
   that adds light into the light buffer after SSAO (vs/ps 3de7685c, samples the light buffer it
   draws into); shadow maps, lights, SSAO inputs and texture uploads are identical in flash frames,
   and full GPU barriers do not help. Suspected: reads of neighbouring texels of its own target
-  within the one draw. Not fixed yet.
+  within the one draw. Fix candidate added (copy of the target before such passes, toggle bit
+  59), NOT yet verified by an A/B recording.
 - The 120 FPS patch is not found in CUSA00190 01.81.
 
 ## Before publishing

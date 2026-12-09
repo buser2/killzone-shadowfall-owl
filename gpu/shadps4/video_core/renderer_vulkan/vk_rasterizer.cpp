@@ -436,6 +436,8 @@ void Rasterizer::PrepareRenderState(const GraphicsPipeline* pipeline) {
 
     const bool skip_cb_binding =
         regs.color_control.mode == AmdGpu::ColorControl::OperationMode::Disable;
+    snapshot_ids.clear();
+    snapshot_cbs = key.num_samples <= 1 ? u32(std::bit_width(key.mrt_mask)) : 0u;
     for (s32 cb = 0; cb < std::bit_width(key.mrt_mask); ++cb) {
         auto& [image_id, desc] = cb_descs[cb];
         const auto& col_buf = regs.color_buffers[cb];
@@ -1929,6 +1931,8 @@ bool Rasterizer::TexturesBindableOnHelper(const Shader::Info& stage,
             image = &texture_cache.GetImage(image_id);
         }
         if (image->binding.needs_rebind || !texture_cache.IsUpToDate(image_id) ||
+            (image->binding.is_target &&
+             !Gow3Toggle::Disabled(Gow3Toggle::FeedbackSnapshot)) ||
             scene_targets->Tracks(image->image_uid) ||
             (upscaler->Enabled() && upscaler->RedirectsSampled(image_id))) {
             return false;
@@ -2349,6 +2353,8 @@ void Rasterizer::ResetBindings(bool is_compute) {
     bound_images.clear();
     bound_buffers.clear();
     needs_barrier = false;
+    snapshot_ids.clear();
+    snapshot_cbs = 0;
 }
 
 bool Rasterizer::IsComputeMetaClear(const Pipeline* pipeline) {
@@ -2933,6 +2939,26 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
                     continue;
                 }
             }
+            // gow3 (FeedbackSnapshot): a pass sampling its own color target reads a copy taken
+            // before the draw; the target is then a plain attachment (BeginRenderingFull).
+            if (!on_helper && !is_storage && binding.is_target && !binding.force_general &&
+                !image.info.props.is_depth) {
+                if (auto* snapshot = SnapshotTarget(image_id, image, image_view.info)) {
+                    image.usage.texture = 1u;
+                    auto& snapshot_view = snapshot->FindView(image_view.info, false);
+                    barrier |= runtime.Transit(snapshot, vk::ImageLayout::eShaderReadOnlyOptimal,
+                                               vk::PipelineStageFlagBits2::eAllCommands,
+                                               vk::AccessFlagBits2::eShaderRead);
+                    if (FrameCapture::Active()) {
+                        FrameCapture::Sampled(image.info, false, image_id.index,
+                                              static_cast<u32>(image.flags));
+                    }
+                    image_infos.emplace_back(VK_NULL_HANDLE, *snapshot_view.image_view,
+                                             snapshot->backing->state.layout);
+                    set_ok = false;
+                    continue;
+                }
+            }
             // The image is either bound as storage in a separate descriptor or bound as render
             // target in feedback loop. Depth images are excluded because they can't be bound as
             // storage and feedback loop doesn't make sense for them
@@ -3202,6 +3228,66 @@ bool Rasterizer::BindTexturesFromSet(const Shader::Info& stage, const PreparedSt
     return true;
 }
 
+VideoCore::Image* Rasterizer::SnapshotTarget(VideoCore::ImageId id, VideoCore::Image& image,
+                                             const VideoCore::ImageViewInfo& view) {
+    if (Gow3Toggle::Disabled(Gow3Toggle::FeedbackSnapshot) || !bind_pipeline ||
+        bind_pipeline->IsCompute() || image.info.num_samples > 1 ||
+        image.backing->num_samples > 1 ||
+        (upscaler->Enabled() && upscaler->RedirectsSampled(id))) {
+        return nullptr;
+    }
+    for (const auto& [snapshot_id, snapshot] : snapshot_ids) {
+        if (snapshot_id == id) {
+            return snapshot; // another binding of this draw: copied already
+        }
+    }
+    // Only a read of subresources this pass draws into (mip chain passes read another level).
+    const auto overlaps = [](const VideoCore::SubresourceRange& a,
+                             const VideoCore::SubresourceRange& b) {
+        return a.base.level < b.base.level + b.extent.levels &&
+               b.base.level < a.base.level + a.extent.levels &&
+               a.base.layer < b.base.layer + b.extent.layers &&
+               b.base.layer < a.base.layer + a.extent.layers;
+    };
+    bool drawn = false;
+    for (u32 cb = 0; cb < snapshot_cbs && cb < cb_descs.size(); ++cb) {
+        drawn |= cb_descs[cb].first == id &&
+                 overlaps(cb_descs[cb].second.view_info.range, view.range);
+    }
+    if (!drawn || snapshot_ids.size() == snapshot_ids.capacity()) {
+        return nullptr;
+    }
+    const auto& info = image.info;
+    VideoCore::Image* scratch = nullptr;
+    for (const auto& candidate : snapshot_images) {
+        const auto& other = candidate->info;
+        if (other.pixel_format == info.pixel_format && other.type == info.type &&
+            other.size.width == info.size.width && other.size.height == info.size.height &&
+            other.size.depth == info.size.depth && other.resources == info.resources &&
+            other.props.is_volume == info.props.is_volume &&
+            other.props.is_block == info.props.is_block) {
+            scratch = candidate.get();
+            break;
+        }
+    }
+    if (!scratch) {
+        if (snapshot_images.size() >= 32) {
+            return nullptr; // ponytail: no eviction; older passes keep the feedback loop
+        }
+        scratch = snapshot_images
+                      .emplace_back(std::make_unique<VideoCore::Image>(instance, runtime,
+                                                                       snapshot_views, info))
+                      .get();
+        std::printf("Feedback snapshot: copy image %zu for %s %ux%u mips %u layers %u at %#llx\n",
+                    snapshot_images.size(), vk::to_string(info.pixel_format).c_str(),
+                    info.size.width, info.size.height, info.resources.levels,
+                    info.resources.layers, static_cast<unsigned long long>(info.guest_address));
+    }
+    runtime.CopyImage(&image, scratch);
+    snapshot_ids.emplace_back(id, scratch);
+    return scratch;
+}
+
 RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
     // gow3: RenderStateMemo (see BeginMemo).
     const bool memo_on = !Gow3Toggle::Disabled(Gow3Toggle::RenderStateMemo) && !FrameCapture::Active();
@@ -3379,7 +3465,7 @@ RenderState Rasterizer::BeginRenderingFull(const GraphicsPipeline* pipeline) {
 
         if (reduced) {
             // The native image is resolved lazily when a shader/copy actually reads it.
-        } else if (image->binding.is_bound) {
+        } else if (image->binding.is_bound && !Snapshotted(image_id)) {
             ASSERT_MSG(!image->binding.force_general,
                        "Having image both as storage and render target is unsupported");
             runtime.FlushBarriers();
