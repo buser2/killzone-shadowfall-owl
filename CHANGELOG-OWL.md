@@ -6,7 +6,24 @@ to build.
 
 ## Unreleased
 
+### Fixes
+- One-frame lighting flashes (~3-5/s, a bright frame, a slightly bright one, then a dark one):
+  the SSAO pass read a stale copy of a 128x1 table the game rewrites every frame. Small images
+  the CPU may have written were compared by a hash of only their first 8x8 texels (upstream
+  shadPS4 behaviour), so a table written over another one starting with the same texels kept
+  the old contents, the AO came out as 1.0 (no occlusion) for a frame, and its temporal history
+  took ~25 frames to settle. All bytes are hashed now (they are under a page). Toggle bit 59
+  restores the old check; "Stale 8x8 hash:" lines in game.log name the cases. Pending an
+  in-game test.
+- Guest mip counts are clamped to the image's full mip chain (from upstream shadPS4 pull request
+  #5453); "Mip clamp:" log lines name affected textures (none seen in Killzone so far).
+
 ### Diagnostics (lighting flicker hunt)
+- `GOW3_CAPTURE_DETAIL_PS=<hex>,...`: views (format, mips, swizzle, layout), samplers (raw S#,
+  LOD bias) and push data of those pixel shaders' draws in the capture.
+- `GOW3_DIAG_INPUTS=1`: also dumps every image those draws sampled, when their pass ends
+  (what the pass read, at the time it read it).
+- Predication packets are logged ("Predication:" lines, capture events); the port ignores them.
 - `GOW3_CAPTURE_FRAMES=N`: one frame-capture trigger records N consecutive frames.
 - Capture files list the host image id and flags of every sampled texture, and a
   "TEXTURE CACHE EVENTS" section (CPU writes, re-uploads, new/deleted images, alias copies) per pass.
@@ -63,13 +80,6 @@ Tested with clang 23.1.7 and CMake 4.5.1.
 - `tests/test_pad.c` and `tests/test_pad_map.c` do not link (missing stubs; already so upstream
   for most symbols, `gow3gpu_adaptive_triggers` added by OWL).
 - Flashing light haze and speckled particles near lamps (seen on v0.8.1 before any OWL change).
-- One-frame light flashes on shadowed edges (~4/s). Traced by frame capture to the full-screen pass
-  that adds light into the light buffer after SSAO (vs/ps 3de7685c, samples the light buffer it
-  draws into); shadow maps, lights, SSAO inputs and texture uploads are identical in flash frames,
-  and full GPU barriers do not help. Suspected: reads of neighbouring texels of its own target
-  within the one draw. Tried: a copy of the target before such passes (toggle bit
-  59): tested 2026-12-09, the flashes stay (4.9/s with it on), so the feedback-loop race is not
-  the cause; reverted.
 - The 120 FPS patch is not found in CUSA00190 01.81.
 
 ## Before publishing
