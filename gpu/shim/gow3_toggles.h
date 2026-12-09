@@ -74,6 +74,10 @@ enum : std::uint64_t {
     /// A texture/storage request for the top rows of a cached image (same address and layout)
     /// uses that image, instead of creating and uploading a new one (texture_cache.cpp).
     PartialHeightViews = 1ull << 58,
+    // Flicker candidate (2026-12-09): a full barrier before re-uploading an image whose memory a
+    // GPU buffer write changed (Killzone's tile mask each frame), so the copy cannot read the
+    // buffer before the write lands. Set the bit to turn the barrier off.
+    GpuDirtyUploadBarrier = 1ull << 59,
     // Bits 20-29 are used as raw debug toggles by the camera/object motion and the upscaler.
 };
 inline bool Disabled(std::uint64_t bit) {
