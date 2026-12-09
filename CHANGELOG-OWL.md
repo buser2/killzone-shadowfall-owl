@@ -29,6 +29,16 @@ figures have not been reproduced here.
   (GPL-2.0-or-later). Unit test `tests/test_pad_dualsense.c`.
 - The game's light bar colour now reaches the controller (the call was accepted and ignored).
 
+### Stream-out (from [BlackPope215's fork](https://github.com/BlackPope215/killzone-shadowfall-pc), after arshkumarsingh's work)
+- The geometry-shader stream-out draw the port used to skip now runs through
+  `VK_EXT_transform_feedback`, with captures copied back for the CPU. The fork reports this restores
+  bullet-impact decals; **not yet confirmed here**. On by default; `GOW3_STREAMOUT=0` turns it off.
+- 20 commits cherry-picked with `-x` (original hashes recorded). Left out: two logging-only commits
+  (8727554, 45c8fbe), unrelated hunks from the fork's other features, and its report document.
+- Checked on RTX 4090: builds, loads chapter 2, no "Geometry shaders:" skips, no errors in a short run.
+- `tests/test_copy_shader_streamout.cpp` is NOT run: its shared stubs do not compile on Windows
+  (`sigjmp_buf`).
+
 ## Building (Windows)
 MSYS2 CLANG64 with the packages in `packaging/windows/README.md`, then `bash build.sh`.
 - Check out submodules with `core.autocrlf=false`, or the FSR patches do not apply.
