@@ -142,6 +142,12 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.mouse_turn_boost = value.empty() ? 6 : std::clamp(i, 1, 12);
     } else if (key == "mouse_invert") {
         v.mouse_invert = i != 0;
+    } else if (key == "gyro_aim") {
+        v.gyro_aim = std::clamp(i, 0, 2);
+    } else if (key == "gyro_sens") {
+        v.gyro_sens = std::isfinite(f) && f > 0.0f ? Clamp(f, 0.2f, 4.0f) : 1.0f;
+    } else if (key == "gyro_invert") {
+        v.gyro_invert = i != 0;
     } else if (key == "lod_distance") {
         v.lod_distance = value.empty() ? 100 : std::clamp((i + 5) / 10 * 10, 50, 300);
     } else if (key == "fov") {
@@ -254,6 +260,8 @@ void Load() {
         {"GOW3_PAD_SPEAKER_VOLUME", "pad_speaker"},   {"GOW3_QUICK_MENU", "quick_menu"},
         {"GOW3_PROMPT_STYLE", "prompt_style"},        {"GOW3_DLSS_PRESET", "dlss_preset"},
         {"GOW3_ADAPTIVE_TRIGGERS", "adaptive_triggers"},
+        {"GOW3_GYRO_AIM", "gyro_aim"},              {"GOW3_GYRO_SENS", "gyro_sens"},
+        {"GOW3_GYRO_INVERT", "gyro_invert"},
         {"GOW3_QUICK_MENU_HINT", "quick_menu_hint"},  {"GOW3_MENU_COMBO", "menu_combo"},
         {"GOW3_MOTION_BLUR", "motion_blur"},          {"GOW3_DEPTH_OF_FIELD", "depth_of_field"},
         {"GOW3_BLOOM", "bloom"},                      {"GOW3_FILM_GRAIN", "film_grain"},
@@ -411,6 +419,8 @@ void Save() {
                  int(v.film_grain.load()), int(v.camera_shake.load()));
     std::fprintf(file, "dlss_preset=%d\n", v.dlss_preset.load());
     std::fprintf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());
+    std::fprintf(file, "gyro_aim=%d\ngyro_sens=%.1f\ngyro_invert=%d\n", v.gyro_aim.load(),
+                 v.gyro_sens.load(), int(v.gyro_invert.load()));
     std::fprintf(file, "upscale_quality=%s\n",
                  UpscaleQualityKeys[std::clamp(v.upscale_quality.load(), 0, UpscaleQualityCount - 1)]);
     std::fprintf(file, "frame_gen=%s\nframe_gen_multiplier=%d\n", FrameGenName(v.frame_gen),

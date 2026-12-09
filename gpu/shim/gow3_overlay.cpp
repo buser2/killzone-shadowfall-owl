@@ -515,8 +515,15 @@ void ControlsTab() {
                   "Sounds the PS4 sends to the controller's speaker; here they play on your speakers.");
         static const char* const trigger_labels[] = {"Off", "Light", "Medium", "Strong"};
         ChoiceRow("Adaptive triggers", s.adaptive_triggers, trigger_labels, nullptr, 4,
-                  "OWL, DualSense: a break point on R2 and a firm pull on L2. The same for every "
-                  "weapon. Best over USB.");
+                  "OWL, DualSense: the same even resistance on L2 and R2, for every weapon. "
+                  "Best over USB.");
+        static const char* const gyro_labels[] = {"Off", "While aiming (L2)", "Always"};
+        ChoiceRow("Gyro aiming", s.gyro_aim, gyro_labels, nullptr, 3,
+                  "OWL: turn the controller to aim (DualSense, DualShock 4). Needs mouse look on "
+                  "in the launcher (it uses the same direct aim).");
+        FloatSliderRow("Gyro sensitivity", s.gyro_sens, 0.2f, 4.0f, "%.1f",
+                       "How far the camera turns for the controller's turn.");
+        CheckRow("Invert gyro up/down", s.gyro_invert, "Tilting the controller up looks down.");
         CheckRow(PadText("Hold Share for the quick menu", "Hold View for the quick menu",
                          "Hold - for the quick menu"),
                  s.quick_menu,
