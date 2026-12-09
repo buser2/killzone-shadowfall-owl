@@ -15,8 +15,8 @@ int main(void) {
     ds_trigger_packet(p, 0);
     CHECK(p[DS_RIGHT_TRIGGER] == DS_MODE_OFF && p[DS_LEFT_TRIGGER] == DS_MODE_OFF);
     ds_trigger_packet(p, 2);
-    /* R2: zones 2 and 5, strength 5. */
-    CHECK(p[10] == 0x25 && p[11] == 0x24 && p[12] == 0x00 && p[13] == 4);
+    /* R2: the same smooth resistance as L2. */
+    CHECK(memcmp(p + DS_RIGHT_TRIGGER, p + DS_LEFT_TRIGGER, DS_TRIGGER_SIZE) == 0);
     /* L2: zones 3..9, each force 3 (value 2 in three bits). */
     CHECK(p[21] == 0x21 && p[22] == 0xf8 && p[23] == 0x03);
     const uint32_t forces = p[24] | p[25] << 8 | p[26] << 16 | (uint32_t)p[27] << 24;

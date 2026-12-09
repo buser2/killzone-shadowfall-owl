@@ -22,7 +22,7 @@ figures have not been reproduced here.
   `dlss_preset` (0, 10-13), environment `GOW3_DLSS_PRESET`. Default is unchanged behaviour.
 
 ### DualSense
-- Optional adaptive triggers (break point on R2, resistance on L2), the same for every weapon.
+- Optional adaptive triggers (the same even resistance on L2 and R2; an earlier R2 break point did not feel smooth), the same for every weapon.
   Menu Controls > Adaptive triggers, key `adaptive_triggers` (0 off .. 3 strong), default off.
   Released while the menu is open and when the window is closed.
   Packet layout after [SpartanPort](https://github.com/FelipePrado0/SpartanPort) `src/dualsense.h`
