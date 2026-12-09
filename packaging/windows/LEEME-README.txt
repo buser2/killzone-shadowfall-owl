@@ -19,7 +19,7 @@ Game versions
   every region: without it the game will most likely not work. All of them share the same saves.
 
 Linux and Steam Deck (Proton, not tested by us)
-  No Linux build yet. Add "Killzone Shadow Fall.exe" to Steam as a non-Steam game, force a
+  No Linux build yet. Add "Killzone Shadow Fall OWL.exe" to Steam as a non-Steam game, force a
   Proton version in its Properties > Compatibility (Proton Experimental or GE-Proton) and start
   it from Steam. A native Linux version will come once the game is fully stable.
 
@@ -48,7 +48,7 @@ Frame generation (Graphics > Frame generation, experimental)
 
 How to play
   1. Unzip this folder anywhere (outside "Program Files").
-  2. Open "Killzone Shadow Fall.exe".
+  2. Open "Killzone Shadow Fall OWL.exe".
   3. On the Game tab, Browse... and choose your dump's folder (the one holding eboot.bin).
   4. PLAY.
 
@@ -140,7 +140,7 @@ Versiones del juego
   comparten las mismas partidas.
 
 Linux y Steam Deck (Proton, no probado por nosotros)
-  Todavía no hay versión para Linux. Agregá "Killzone Shadow Fall.exe" a Steam como juego que no
+  Todavía no hay versión para Linux. Agregá "Killzone Shadow Fall OWL.exe" a Steam como juego que no
   es de Steam, forzá una versión de Proton en Propiedades > Compatibilidad (Proton Experimental
   o GE-Proton) y abrilo desde Steam. Cuando el juego esté 100% estable va a salir una versión
   nativa para Linux.
@@ -171,7 +171,7 @@ Generación de frames (Gráficos > Generación de frames, experimental)
 
 Cómo jugar
   1. Descomprimí esta carpeta donde quieras (fuera de "Archivos de programa").
-  2. Abrí "Killzone Shadow Fall.exe".
+  2. Abrí "Killzone Shadow Fall OWL.exe".
   3. En la pestaña Juego, Examinar... y elegí la carpeta de tu dump (la que tiene eboot.bin).
   4. JUGAR.
 
