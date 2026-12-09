@@ -6,6 +6,11 @@ to build.
 
 ## Unreleased
 
+### Diagnostics (lighting flicker hunt)
+- `GOW3_CAPTURE_FRAMES=N`: one frame-capture trigger records N consecutive frames.
+- Capture files list the host image id and flags of every sampled texture, and a
+  "TEXTURE CACHE EVENTS" section (CPU writes, re-uploads, new/deleted images, alias copies) per pass.
+- `GOW3_DIAG_ADDRS=<hex>,...` limits `GOW3_DIAG_IMAGES` dumps to those targets.
 ### Performance (from upstream pull request #119 by Arsh Kumar Singh, not merged upstream)
 - Kernel semaphores without per-call logging or condition variables.
 - Direct memory allocation in one sorted pass; far fewer log lines from the game threads.
@@ -58,6 +63,11 @@ Tested with clang 23.1.7 and CMake 4.5.1.
 - `tests/test_pad.c` and `tests/test_pad_map.c` do not link (missing stubs; already so upstream
   for most symbols, `gow3gpu_adaptive_triggers` added by OWL).
 - Flashing light haze and speckled particles near lamps (seen on v0.8.1 before any OWL change).
+- One-frame light flashes on shadowed edges (~4/s). Traced by frame capture to the full-screen pass
+  that adds light into the light buffer after SSAO (vs/ps 3de7685c, samples the light buffer it
+  draws into); shadow maps, lights, SSAO inputs and texture uploads are identical in flash frames,
+  and full GPU barriers do not help. Suspected: reads of neighbouring texels of its own target
+  within the one draw. Not fixed yet.
 - The 120 FPS patch is not found in CUSA00190 01.81.
 
 ## Before publishing

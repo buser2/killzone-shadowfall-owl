@@ -46,7 +46,9 @@ public:
                           const VideoCore::ImageInfo* depth, std::string census);
     static void Draw(u64 vs_hash, u64 ps_hash, u32 num_indices, u32 num_instances);
     static void Dispatch(u64 cs_hash, u32 x, u32 y, u32 z);
-    static void Sampled(const VideoCore::ImageInfo& info, bool storage);
+    static void Sampled(const VideoCore::ImageInfo& info, bool storage, u32 id = 0, u32 flags = 0);
+    /// Any thread: a texture cache event (upload, CPU write, new image) while a frame records.
+    static void Event(std::string text);
     /// Contents of a bound buffer (first 1 KiB), kept for small passes and a pass's first draw.
     static void Buffer(u64 stage_hash, u32 slot, VAddr address, const void* data, u64 size);
     static void Note(const char* text);

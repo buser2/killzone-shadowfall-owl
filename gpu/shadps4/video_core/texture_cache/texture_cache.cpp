@@ -19,6 +19,7 @@
 #include "video_core/renderer_vulkan/vk_runtime.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_wait_diagnostics.h"
+#include "video_core/renderer_vulkan/vk_frame_capture.h"
 #include "video_core/texture_cache/aliasing.h"
 #include "video_core/texture_cache/host_compatibility.h"
 #include "video_core/texture_cache/texture_cache.h"
@@ -468,6 +469,17 @@ static bool CanAlias(const Image& lhs, const Image& rhs) {
     return GetAliasCopyExtent(lhs.info, rhs.info) || GetAliasCopyExtent(rhs.info, lhs.info);
 }
 
+// gow3 (flicker hunt): texture cache events recorded into a frame capture (GOW3_CAPTURE_TRIGGER).
+static void CaptureEvent(const char* event, const Image& image, u32 id = 0) {
+    if (!Vulkan::FrameCapture::IsRecording()) {
+        return;
+    }
+    Vulkan::FrameCapture::Event(std::format(
+        "{} {:#x} {} {}x{} size {:#x} img {} flags {:#x}", event, image.info.guest_address,
+        vk::to_string(image.info.pixel_format), image.info.size.width, image.info.size.height,
+        image.info.guest_size, id, static_cast<u32>(image.flags)));
+}
+
 template <typename Func>
 void TextureCache::ForEachAlias(const Image& image, Func&& func) {
     const auto page = page_table.find(image.info.guest_address >> Traits::PageBits);
@@ -545,6 +557,7 @@ bool TextureCache::CommitAliasWriter(AliasState& state) {
 
 void TextureCache::CopyAlias(ImageId src_id, ImageId dst_id, const Extent3D& extent) {
     Image& dst = slot_images[dst_id];
+    CaptureEvent("alias copy into", dst, dst_id.index);
     runtime.CopyAliasImage(&slot_images[src_id], &dst, {extent.width, extent.height, extent.depth});
     dst.flags |= ImageFlagBits::GpuModified;
     dst.flags &= ~ImageFlagBits::Dirty;
@@ -652,6 +665,7 @@ void TextureCache::InvalidateMemory(VAddr addr, size_t size) {
             // Untrack the image, so that the range is unprotected and the guest can write freely.
             InvalidateAlias(image);
             TraceImage("CPU write", image);
+            CaptureEvent("CPU write", image, image_id.index);
             image.flags |= ImageFlagBits::CpuDirty;
             UntrackImage(image_id);
         } else if (pages_end < image_end) {
@@ -668,6 +682,7 @@ void TextureCache::InvalidateMemory(VAddr addr, size_t size) {
         } else {
             // Image begins and ends on this page so it can not receive any more invalidations.
             // We will check it's hash later to see if it really was modified.
+            CaptureEvent("CPU maybe-write", image, image_id.index);
             MarkAsMaybeDirty(image_id, image);
         }
     });
@@ -698,6 +713,7 @@ void TextureCache::ApplyBackingWrites() {
             if (True(image.flags & (ImageFlagBits::GpuModified | ImageFlagBits::Aliased))) {
                 return;
             }
+            CaptureEvent("backing write", image, image_id.index);
             image.flags |= ImageFlagBits::CpuDirty;
             UntrackImage(image_id);
         });
@@ -716,6 +732,7 @@ void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size, bool 
             return;
         }
         // Ensure image is reuploaded when accessed again.
+        CaptureEvent("GPU buffer write", image, image_id.index);
         InvalidateAlias(image);
         image.flags |= ImageFlagBits::GpuDirty;
     });
@@ -791,6 +808,7 @@ ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, Bindi
         new_image.flags &= ~ImageFlagBits::Dirty;
         // When creating a depth buffer through overlap resolution don't clear it on first use.
         new_image.info.meta_info.htile_clear_mask = 0;
+        CaptureEvent("depth/color recreate from", cache_image, cache_image_id.index);
         runtime.CopyColorAndDepth(&cache_image, &new_image);
 
         // Free the cache image.
@@ -1223,6 +1241,7 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
     if (!image_id) {
         image_id = slot_images.insert(instance, runtime, slot_image_views, info);
         RegisterImage(image_id);
+        CaptureEvent(created.reason, slot_images[image_id], image_id.index);
         if (diag) {
             ++images_created;
             const auto same = [&](const CreateStat& s) {
@@ -1437,6 +1456,7 @@ void TextureCache::RefreshImage(Image& image) {
         const u32 size = s_w * s_h * (image.info.num_bits / 8);
         const u64 hash = XXH3_64bits(addr, size);
         if (image.hash == hash) {
+            CaptureEvent("maybe-write unchanged (8x8 hash)", image);
             image.flags &= ~ImageFlagBits::MaybeCpuDirty;
             return;
         }
@@ -1489,6 +1509,7 @@ void TextureCache::RefreshImage(Image& image) {
         return;
     }
     TraceImage("reuploaded from memory", image);
+    CaptureEvent(is_gpu_modified ? "UPLOAD over GPU data" : "upload", image);
 
     scheduler.EndRendering();
 
@@ -1916,6 +1937,7 @@ void TextureCache::TouchImage(const Image& image) {
 
 void TextureCache::DeleteImage(ImageId image_id) {
     Image& image = slot_images[image_id];
+    CaptureEvent("delete", image, image_id.index);
     CancelReadbacks(image.info.guest_address, image.info.guest_size);
     ASSERT_MSG(!image.IsTracked(), "Image was not untracked");
     ASSERT_MSG(False(image.flags & ImageFlagBits::Registered), "Image was not unregistered");

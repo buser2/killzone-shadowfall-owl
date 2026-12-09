@@ -1224,6 +1224,26 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* pre
     DrawRecord(pipeline, used_prepared, is_indexed, index_offset);
 }
 
+// gow3 diagnostics: GOW3_DIAG_ADDRS=<hex>,<hex>... limits GOW3_DIAG_IMAGES to those targets.
+static bool DiagAddressWanted(VAddr address) {
+    static const std::vector<VAddr> wanted = [] {
+        std::vector<VAddr> out;
+        if (const char* env = std::getenv("GOW3_DIAG_ADDRS")) {
+            for (const char* p = env; *p;) {
+                char* end = nullptr;
+                const auto v = std::strtoull(p, &end, 16);
+                if (end == p) {
+                    break;
+                }
+                out.push_back(v);
+                p = *end ? end + 1 : end;
+            }
+        }
+        return out;
+    }();
+    return wanted.empty() || std::ranges::find(wanted, address) != wanted.end();
+}
+
 void Rasterizer::DiagPassBoundary(bool force) {
     static const bool enabled = [] {
         const char* env = std::getenv("GOW3_DIAG_IMAGES");
@@ -1247,7 +1267,9 @@ void Rasterizer::DiagPassBoundary(bool force) {
         std::snprintf(tag, sizeof(tag), "p%03u", diag_pass++);
         const auto targets = diag_targets;
         for (const auto image_id : targets) {
-            texture_cache.DiagDumpImage(image_id, tag);
+            if (DiagAddressWanted(texture_cache.GetImage(image_id).info.guest_address)) {
+                texture_cache.DiagDumpImage(image_id, tag);
+            }
         }
     }
     diag_targets.clear();
@@ -1732,7 +1754,9 @@ void Rasterizer::DispatchRecord(const ComputePipeline* pipeline) {
         std::snprintf(tag, sizeof(tag), "cs%08x", static_cast<u32>(cs.pgm_hash));
         const auto images = bound_images;
         for (const auto image_id : images) {
-            texture_cache.DiagDumpImage(image_id, tag);
+            if (DiagAddressWanted(texture_cache.GetImage(image_id).info.guest_address)) {
+                texture_cache.DiagDumpImage(image_id, tag);
+            }
         }
     }
 
@@ -2940,7 +2964,8 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
             image.usage.storage |= is_storage;
             image.usage.texture |= !is_storage;
             if (FrameCapture::Active()) {
-                FrameCapture::Sampled(image.info, is_storage);
+                FrameCapture::Sampled(image.info, is_storage, image_id.index,
+                                      static_cast<u32>(image.flags));
             }
 
             vk::ImageView view = *image_view.image_view;

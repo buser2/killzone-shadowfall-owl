@@ -19,6 +19,8 @@ struct Target {
     VAddr address{};
     vk::Format format{};
     u32 width{}, height{};
+    u32 id{};    ///< texture cache slot (sampled images only): which host image was read
+    u32 flags{}; ///< its ImageFlagBits at that moment
     bool operator==(const Target&) const = default;
 };
 
@@ -65,8 +67,19 @@ std::string Describe(const Target& t) {
     if (!t.address) {
         return "-";
     }
+    if (t.id) {
+        return std::format("{:#x} {} {}x{} img {} flags {:#x}", t.address, vk::to_string(t.format),
+                           t.width, t.height, t.id, t.flags);
+    }
     return std::format("{:#x} {} {}x{}", t.address, vk::to_string(t.format), t.width, t.height);
 }
+
+// Texture cache events while recording (any thread), printed with the pass they happened in.
+std::mutex event_mutex;
+std::vector<std::pair<u32, std::string>> events;
+std::atomic<u32> entry_count{0};
+// GOW3_CAPTURE_FRAMES=N: one request records N consecutive frames (one file each).
+u32 frames_left = 0;
 
 void AddSampled(Entry& entry) {
     for (const auto& s : pending_sampled) {
@@ -148,6 +161,16 @@ void Write(VAddr presented) {
         for (const auto& b : e.buffers) {
             std::fprintf(f, "%s\n", b.c_str());
         }
+    }
+    {
+        std::scoped_lock lk{event_mutex};
+        if (!events.empty()) {
+            std::fprintf(f, "\nTEXTURE CACHE EVENTS (pass index, event)\n");
+        }
+        for (const auto& [pass, text] : events) {
+            std::fprintf(f, "  @%u %s\n", pass, text.c_str());
+        }
+        events.clear();
     }
     std::fclose(f);
     std::printf("Frame capture: %zu passes written to %s\n", entries.size(), path.c_str());
@@ -234,10 +257,24 @@ void FrameCapture::BeginPass(const VideoCore::ImageInfo* const* colors, u32 num_
         if (state.load(std::memory_order_relaxed) == Recording) {
             Write(last_presented.load(std::memory_order_relaxed));
             entries.clear();
+            entry_count.store(0, std::memory_order_relaxed);
             pending_sampled.clear();
             pending_buffers.clear();
-            state.store(Idle, std::memory_order_release);
-            return;
+            if (frames_left <= 1) {
+                frames_left = 0;
+                state.store(Idle, std::memory_order_release);
+                return;
+            }
+            --frames_left;
+            pass_open = false;
+        } else {
+            static const u32 frames = [] {
+                const char* env = std::getenv("GOW3_CAPTURE_FRAMES");
+                return env ? std::max(1u, u32(std::strtoul(env, nullptr, 10))) : 1u;
+            }();
+            frames_left = frames;
+            std::scoped_lock lk{event_mutex};
+            events.clear();
         }
         entries.clear();
         pending_sampled.clear();
@@ -257,6 +294,7 @@ void FrameCapture::BeginPass(const VideoCore::ImageInfo* const* colors, u32 num_
     }
     entries.push_back(
         {.compute = false, .colors = std::move(targets), .depth = d, .state = std::move(census)});
+    entry_count.store(u32(entries.size()) - 1, std::memory_order_relaxed);
     pass_open = true;
 }
 
@@ -286,6 +324,7 @@ void FrameCapture::Dispatch(u64 cs_hash, u32 x, u32 y, u32 z) {
     } else {
         entries.push_back({.compute = true, .draws = 1, .shaders = {cs_hash}});
         entries.back().note = std::format("groups {}x{}x{}", x, y, z);
+        entry_count.store(u32(entries.size()) - 1, std::memory_order_relaxed);
     }
     AddSampled(entries.back());
     AddBuffers(entries.back());
@@ -309,9 +348,22 @@ void FrameCapture::Buffer(u64 stage_hash, u32 slot, VAddr address, const void* d
     pending_buffers.push_back(std::move(out));
 }
 
-void FrameCapture::Sampled(const VideoCore::ImageInfo& info, bool storage) {
+void FrameCapture::Sampled(const VideoCore::ImageInfo& info, bool storage, u32 id, u32 flags) {
     if (pending_sampled.size() < 64) {
-        pending_sampled.emplace_back(ToTarget(info), storage);
+        Target t = ToTarget(info);
+        t.id = id;
+        t.flags = flags;
+        pending_sampled.emplace_back(t, storage);
+    }
+}
+
+void FrameCapture::Event(std::string text) {
+    if (state.load(std::memory_order_relaxed) != Recording) {
+        return;
+    }
+    std::scoped_lock lk{event_mutex};
+    if (events.size() < 4096) {
+        events.emplace_back(entry_count.load(std::memory_order_relaxed), std::move(text));
     }
 }
 
