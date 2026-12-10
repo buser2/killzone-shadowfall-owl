@@ -9,6 +9,7 @@
 #include <mutex>
 #include <span>
 #include <thread>
+#include <vector>
 
 #include "core/memory.h"
 #include "gow3_toggles.h"
@@ -331,7 +332,102 @@ XfbDraw StreamOut::Prepare(const AmdGpu::Regs& regs, bool& needs_barrier) {
         draw.counter_offsets[b] = b * sizeof(u32);
         draw.num_counters = b + 1;
         const u64 start = explicit_offset[b] >= 0 ? std::min<u64>(explicit_offset[b], sizes[b]) : 0;
-        written[num_written++] = {*bases[b], start, buffer, offset, sizes[b]};
+        auto& w = written[num_written++];
+        w = {*bases[b], start, buffer, offset, sizes[b]};
+        if (CaptureLogCount() != 0) {
+            // gow3 diag: Killzone's stream-out GS (80558465) keeps the triangles that touch the
+            // box in its V# at user data 4 (w = 0) and marks the others with w = 1; its ES
+            // transforms by the matrix at dwords 32..47 of the V# at user data 8.
+            AmdGpu::Buffer gs_sharp{}, es_sharp{};
+            if (regs.gs_program.settings.num_user_regs >= 8) {
+                std::memcpy(&gs_sharp, &regs.gs_program.user_data[4], sizeof(gs_sharp));
+                w.have_box = ReadGuest(memory, VAddr(gs_sharp.base_address), w.box.data(),
+                                       sizeof(w.box));
+            }
+            if (regs.es_program.settings.num_user_regs >= 12) {
+                std::memcpy(&es_sharp, &regs.es_program.user_data[8], sizeof(es_sharp));
+                ReadGuest(memory, VAddr(es_sharp.base_address) + 44 * 4, w.translation.data(),
+                          sizeof(w.translation));
+                // What the ES should output: matrix (dwords 32..47, column-major) * (pos, 1)
+                // for every vertex of V# 0 (float3 or snorm16x4 positions).
+                {
+                    const auto& ud = regs.es_program.user_data;
+                    const VAddr list = VAddr(ud[2]) | VAddr(ud[3]) << 32;
+                    AmdGpu::Buffer vsharp{};
+                    std::array<float, 16> m{};
+                    if (ReadGuest(memory, list, &vsharp, sizeof(vsharp)) &&
+                        ReadGuest(memory, VAddr(es_sharp.base_address) + 32 * 4, m.data(),
+                                  sizeof(m))) {
+                        const u32 dfmt = u32(vsharp.GetDataFmt());
+                        const u32 nfmt = u32(vsharp.GetNumberFmt());
+                        const u32 stride = u32(vsharp.stride);
+                        const u32 count = std::min<u32>(u32(vsharp.num_records), 65536);
+                        const bool f32x3 = dfmt == 13 && nfmt == 7 && stride >= 12;
+                        const bool s16x4 = dfmt == 12 && nfmt == 1 && stride >= 8;
+                        std::vector<u8> bytes(size_t(count) * stride);
+                        if ((f32x3 || s16x4) && count &&
+                            ReadGuest(memory, VAddr(vsharp.base_address), bytes.data(),
+                                      bytes.size())) {
+                            w.expect = {1e30f, 1e30f, 1e30f, -1e30f, -1e30f, -1e30f};
+                            for (u32 i = 0; i < count; ++i) {
+                                const u8* p = bytes.data() + size_t(i) * stride;
+                                float v[3];
+                                if (f32x3) {
+                                    std::memcpy(v, p, 12);
+                                } else {
+                                    s16 s[3];
+                                    std::memcpy(s, p, 6);
+                                    for (u32 c = 0; c < 3; ++c) {
+                                        v[c] = std::max(float(s[c]) / 32767.f, -1.f);
+                                    }
+                                }
+                                for (u32 c = 0; c < 3; ++c) {
+                                    const float o = m[c] * v[0] + m[4 + c] * v[1] +
+                                                    m[8 + c] * v[2] + m[12 + c];
+                                    w.expect[c] = std::min(w.expect[c], o);
+                                    w.expect[3 + c] = std::max(w.expect[3 + c], o);
+                                }
+                            }
+                            w.expect_n = count;
+                        }
+                    }
+                }
+                // The ES fetch shader (user data 0-1), its vertex V# list (user data 2-3), the
+                // first V# and the first vertex bytes: the vertex format of the captured mesh.
+                static u32 fetch_logs = 0;
+                if (fetch_logs < 6) {
+                    ++fetch_logs;
+                    const auto& ud = regs.es_program.user_data;
+                    const VAddr fetch = VAddr(ud[0]) | VAddr(ud[1]) << 32;
+                    const VAddr list = VAddr(ud[2]) | VAddr(ud[3]) << 32;
+                    std::array<u32, 24> code{};
+                    std::array<u32, 8> sharps{};
+                    std::array<u32, 8> vertex{};
+                    ReadGuest(memory, fetch, code.data(), sizeof(code));
+                    ReadGuest(memory, list, sharps.data(), sizeof(sharps));
+                    AmdGpu::Buffer vsharp{};
+                    std::memcpy(&vsharp, sharps.data(), sizeof(vsharp));
+                    ReadGuest(memory, VAddr(vsharp.base_address), vertex.data(), sizeof(vertex));
+                    std::printf("Stream-out ES fetch %llx:", static_cast<unsigned long long>(fetch));
+                    for (u32 d : code) {
+                        std::printf(" %08x", d);
+                    }
+                    std::printf("\nStream-out ES V# list %llx:", static_cast<unsigned long long>(list));
+                    for (u32 d : sharps) {
+                        std::printf(" %08x", d);
+                    }
+                    std::printf("\nStream-out ES V#0 base %llx stride %u dfmt %u nfmt %u; first "
+                                "bytes:",
+                                static_cast<unsigned long long>(vsharp.base_address),
+                                u32(vsharp.stride), u32(vsharp.GetDataFmt()),
+                                u32(vsharp.GetNumberFmt()));
+                    for (u32 d : vertex) {
+                        std::printf(" %08x", d);
+                    }
+                    std::printf("\n");
+                }
+            }
+        }
         if (StreamoutDiag::On()) {
             StreamoutDiag::Captured(*bases[b], *bases[b] + sizes[b],
                                     AmdGpu::GetParams(regs.vs_program).hash);
@@ -403,10 +499,60 @@ void StreamOut::Finish(const XfbDraw& draw) {
                             static_cast<unsigned long long>(size));
             }
             scheduler.DeferPriorityOperation(
-                [this, guest = w.guest + w.start, buffer = readback.get(), at, size, log_id] {
+                [this, guest = w.guest + w.start, buffer = readback.get(), at, size, log_id,
+                 have_box = w.have_box, box = w.box, translation = w.translation,
+                 expect = w.expect, expect_n = w.expect_n] {
                     buffer->Invalidate(at, size);
                     const u8* bytes = buffer->mapped_data.data() + at;
                     if (log_id) {
+                        // Triangles (3 x 16 bytes) the GS kept (w = 0, what the game's CPU
+                        // uses) and, checked here, those whose bounds overlap the box.
+                        u64 tris = 0, kept = 0, overlap = 0, zero = 0;
+                        for (u64 t = 0; t + 48 <= size; t += 48) {
+                            const auto* v = reinterpret_cast<const float*>(bytes + t);
+                            u32 flag;
+                            std::memcpy(&flag, v + 3, 4);
+                            ++tris;
+                            kept += flag == 0;
+                            bool all_zero = true;
+                            for (u32 i = 0; i < 12; ++i) {
+                                all_zero &= v[i] == 0.f;
+                            }
+                            zero += all_zero;
+                            if (have_box) {
+                                bool out = false;
+                                for (u32 c = 0; c < 3; ++c) {
+                                    const float lo = std::min({v[c], v[4 + c], v[8 + c]});
+                                    const float hi = std::max({v[c], v[4 + c], v[8 + c]});
+                                    out |= hi < box[c] || lo > box[4 + c];
+                                }
+                                overlap += !out;
+                            }
+                        }
+                        std::printf("Stream-out log #%llu: %llu triangles, %llu kept (w=0), %llu "
+                                    "all-zero, %llu overlap the box by bounds; box (%g %g %g)..(%g "
+                                    "%g %g)%s; ES translation (%g %g %g %g)\n",
+                                    static_cast<unsigned long long>(log_id),
+                                    static_cast<unsigned long long>(tris),
+                                    static_cast<unsigned long long>(kept),
+                                    static_cast<unsigned long long>(zero),
+                                    static_cast<unsigned long long>(overlap), box[0], box[1],
+                                    box[2], box[4], box[5], box[6],
+                                    have_box ? "" : " (not read)", translation[0], translation[1],
+                                    translation[2], translation[3]);
+                        float got[6] = {1e30f, 1e30f, 1e30f, -1e30f, -1e30f, -1e30f};
+                        for (u64 v = 0; v + 16 <= size; v += 16) {
+                            const auto* f = reinterpret_cast<const float*>(bytes + v);
+                            for (u32 c = 0; c < 3; ++c) {
+                                got[c] = std::min(got[c], f[c]);
+                                got[3 + c] = std::max(got[3 + c], f[c]);
+                            }
+                        }
+                        std::printf("Stream-out log #%llu: GPU bounds (%g %g %g)..(%g %g %g); CPU "
+                                    "expects for %u vertices (%g %g %g)..(%g %g %g)\n",
+                                    static_cast<unsigned long long>(log_id), got[0], got[1],
+                                    got[2], got[3], got[4], got[5], expect_n, expect[0],
+                                    expect[1], expect[2], expect[3], expect[4], expect[5]);
                         // How much the GPU wrote: 16-byte vertices with any non-zero dword.
                         const auto* f = reinterpret_cast<const float*>(bytes);
                         u64 nonzero = 0;

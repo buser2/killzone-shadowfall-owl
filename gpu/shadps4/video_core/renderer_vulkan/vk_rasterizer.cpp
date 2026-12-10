@@ -2243,9 +2243,44 @@ void Rasterizer::ResolveVertexBuffers(const GraphicsPipeline* pipeline,
                                   regs.vgt_instance_step_rate_0, regs.vgt_instance_step_rate_1);
     }
 
+    if (CaptureLogCount() != 0 && pipeline->GetStages()[u32(Shader::SwStage::Geometry)]) {
+        static u32 logged_fetch = 0;
+        if (logged_fetch < 6) {
+            ++logged_fetch;
+            const auto& vs = pipeline->GetStage(Shader::SwStage::Vertex);
+            std::printf("Stream-out draw fetch: VS %016llx has_fetch_shader %d, pipeline fetch %s "
+                        "(%zu attributes), %zu bindings, prepared %d\n",
+                        static_cast<unsigned long long>(vs.pgm_hash), int(vs.has_fetch_shader),
+                        fetch ? "yes" : "none", fetch ? fetch->attributes.size() : size_t(0),
+                        bindings.size(), ready ? 1 : 0);
+            std::fflush(stdout);
+        }
+    }
     if (bindings.empty()) {
         // If there are no bindings, there is nothing further to do.
         return;
+    }
+    if (CaptureLogCount() != 0 && pipeline->GetStages()[u32(Shader::SwStage::Geometry)] != nullptr) {
+        // gow3 diag: the vertex inputs a geometry-shader pipeline's draw binds (stream-out decal
+        // geometry), to compare with the ES V# the game set ("Stream-out ES V#0").
+        static u32 logged = 0;
+        if (logged < 12) {
+            ++logged;
+            std::printf("Stream-out draw vertex inputs (%s, VS %016llx):",
+                        ready ? "prepared" : "resolved",
+                        static_cast<unsigned long long>(
+                            pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash));
+            for (size_t i = 0; i < guest_buffers.size(); ++i) {
+                std::printf(" [%zu base %llx stride %u dfmt %u nfmt %u fmt %d]", i,
+                            static_cast<unsigned long long>(guest_buffers[i].base_address),
+                            u32(guest_buffers[i].GetStride()),
+                            u32(guest_buffers[i].GetDataFmt()),
+                            u32(guest_buffers[i].GetNumberFmt()),
+                            i < attributes.size() ? int(attributes[i].format) : -1);
+            }
+            std::printf("\n");
+            std::fflush(stdout);
+        }
     }
     if (StreamoutDiag::On()) {
         for (const auto& vb : guest_buffers) {

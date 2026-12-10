@@ -50,8 +50,9 @@ class Instance;
 class Runtime;
 class Scheduler;
 
-/// GOW3_STREAMOUT, read once: OWL fork default OFF, 1 turns the capture on (it did not
-/// restore the decals in testing on an RTX 4090).
+/// GOW3_STREAMOUT, read once: default on, 0 turns the capture off. (OWL had it off while the
+/// decals stayed missing; the cause was the pipeline cache dropping the ES fetch shader of
+/// ES+GS pipelines, vk_pipeline_serialization.cpp LoadPipelineStage.)
 ///
 /// gow3: Killzone clips the geometry around a bullet impact on the GPU (its one stream-out
 /// pipeline) and its CPU reads the triangles back to build the decal (image+0x3aeda0). Without
@@ -61,7 +62,7 @@ class Scheduler;
 inline bool StreamOutWanted() {
     static const bool wanted = [] {
         const char* env = std::getenv("GOW3_STREAMOUT");
-        return env && env[0] == '1';
+        return !(env && env[0] == '0');
     }();
     return wanted;
 }
@@ -178,6 +179,16 @@ private:
         const VideoCore::Buffer* buffer;
         u64 offset;
         u64 size;
+        /// gow3 diag (GOW3_STREAMOUT_LOG): the box the geometry shader tests triangles against
+        /// (min xyz, pad, max xyz, pad: GS V# at user data 4) and the ES matrix translation,
+        /// read from guest memory when the draw was prepared.
+        std::array<float, 8> box{};
+        std::array<float, 4> translation{};
+        bool have_box = false;
+        /// Bounds of matrix * vertex for every vertex of the ES V# 0, computed on the CPU from
+        /// guest memory (min xyz, max xyz); expect_n vertices decoded (0: format not handled).
+        std::array<float, 6> expect{};
+        u32 expect_n = 0;
     };
     std::array<Written, 4> written{};
     u32 num_written = 0;

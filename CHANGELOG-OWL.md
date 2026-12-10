@@ -62,9 +62,24 @@ figures have not been reproduced here.
 
 ### Stream-out (from [BlackPope215's fork](https://github.com/BlackPope215/killzone-shadowfall-pc), after arshkumarsingh's work)
 - The geometry-shader stream-out draw the port used to skip now runs through
-  `VK_EXT_transform_feedback`, with captures copied back for the CPU. The fork reports this restores
-  bullet-impact decals. **They did not appear in testing here (RTX 4090), so it is OFF by default** in
-  OWL; `GOW3_STREAMOUT=1` turns it on.
+  `VK_EXT_transform_feedback`, with captures copied back for the CPU. It is **on by default**
+  (`GOW3_STREAMOUT=0` turns it off).
+- **Bullet holes appear now.** The game tests level triangles against a small box around each
+  impact on the GPU (geometry shader `80558465`: flag 0 = touches the box) and its CPU builds the
+  decal from the flagged triangles (image+0x3aeb50 / +0x3aeda0 skip any triangle whose flag is not
+  0). Every triangle came back unflagged because the decal geometry itself was garbage, thousands
+  of metres from its object: pipelines restored from the pipeline cache load their stages in order,
+  and the geometry stage of an ES+GS pipeline overwrote the export stage's fetch shader with none,
+  so no vertex buffer was bound and the ES read an unfed input. Only a stage that has a fetch shader
+  sets it now (`vk_pipeline_serialization.cpp`, `GOW3_SERIALIZED_FETCH_FIX=0` restores the old
+  load). A/B on the chapter 2 checkpoint, same scripted route and 10 shots at a tunnel wall: fix on,
+  266 of 646 captures keep triangles and the shots leave dark impact marks; old load, 23 of 722 and
+  no marks. Whether the marks look exactly as on PS4 is not checked.
+- The fence a guest waits on also waits for captures copied back so far (toggle bit 60 restores
+  the old timing).
+- Diagnostics: `GOW3_STREAMOUT_LOG=N` logs the first N captures with triangles kept, the impact
+  box, GPU output bounds and the bounds the CPU expects from guest memory; ES fetch shader, V# and
+  the vertex inputs bound for geometry-shader draws.
 - 20 commits cherry-picked with `-x` (original hashes recorded). Left out: two logging-only commits
   (8727554, 45c8fbe), unrelated hunks from the fork's other features, and its report document.
 - Checked on RTX 4090: builds, loads chapter 2, no "Geometry shaders:" skips, no errors in a short run.

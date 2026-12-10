@@ -847,8 +847,22 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
     Shader::StageSpecialization spec{};
     spec.info = &program->info;
     size_t perm_idx{};
-    if (!LoadShaderMeta(ar, program->info, sel.fetch_shader, spec, perm_idx)) {
+    // gow3: only a stage with a fetch shader sets the pipeline's (as bind_stage does when
+    // compiling). Stages load in order, so the geometry stage of an ES+GS pipeline used to
+    // overwrite the export stage's fetch shader with none: no vertex buffers were bound and
+    // the ES read an unfed input (Killzone's stream-out decal geometry came out as garbage,
+    // so bullet holes never found a surface).
+    std::optional<Shader::Gcn::FetchShaderData> stage_fetch;
+    if (!LoadShaderMeta(ar, program->info, stage_fetch, spec, perm_idx)) {
         return false;
+    }
+    // GOW3_SERIALIZED_FETCH_FIX=0 restores the old overwrite (for A/B tests).
+    static const bool keep_fetch = [] {
+        const char* env = std::getenv("GOW3_SERIALIZED_FETCH_FIX");
+        return !(env && env[0] == '0');
+    }();
+    if (stage_fetch || !keep_fetch) {
+        sel.fetch_shader = std::move(stage_fetch);
     }
 
     std::vector<u32> spv{};
