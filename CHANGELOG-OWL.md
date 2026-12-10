@@ -7,6 +7,19 @@ to build.
 ## Unreleased
 
 ### Performance
+- AI texture pack from the game files (step 16, second part): launcher > Graphics > AI texture
+  pack, presets Quick / Balanced / Best (suggested from the graphics card's memory). No
+  playthrough: bin\kz_texextract.exe reads the PS4 files (lumps: LZ4 blocks; texture records give
+  size, format, sRGB flag and where the large levels sit in the .corestream files), undoes the
+  PS4 8x8-block tiling and writes each texture's top level under the key the port computes in
+  game (95% of the keys recorded at the chapter 2 checkpoint match; ~14,000 textures). The
+  launcher downloads texconv (DirectXTex, MIT) and realesrgan-ncnn-vulkan (BSD-3), hash-checked,
+  into tools\, then builds into user\texpack\OWL AI pack - <preset> and selects it; stopping and
+  pressing Build again continues. build_pack.py: whole batches per upscaler run, the next batch
+  decoded while one upscales, encoding on worker threads, BC1 kept as BC1 (half the size of BC7;
+  the pack loader now takes BC1), flat and normal-map-looking textures skipped; Best also
+  enlarges surface and material maps 2x with a plain cubic resize (values kept, no AI).
+  ~1.5-2.5 s per colour texture on an RTX 4090 (was 5.7 s).
 - Texture packs (step 16, first part): Insert menu > Image > Textures > Texture pack (off by
   default; packs go in user\texpack\<name>\). Sampled-only bindings of a texture with a pack entry
   read the pack image instead (game memory and files untouched); loads on a worker, only into video

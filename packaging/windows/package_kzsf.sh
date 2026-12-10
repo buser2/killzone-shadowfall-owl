@@ -30,7 +30,8 @@ hidden=()
 for module in argparse base64 collections hashlib json re shutil socket struct tempfile threading uuid \
               xml.etree.ElementTree urllib.request ctypes.wintypes iced_x86 \
               asyncio ssl http.server http.client http.cookies ipaddress csv zipfile zlib gzip secrets \
-              dataclasses copy datetime queue urllib.parse email.parser contextlib; do
+              dataclasses copy datetime queue urllib.parse email.parser contextlib concurrent.futures \
+              PIL.Image PIL.ImageStat functools winreg; do
     hidden+=(--hidden-import "$module")
 done
 out/pyenv/Scripts/python.exe -m PyInstaller --noconfirm --clean --log-level WARN --windowed --copy-metadata pillow \
@@ -64,6 +65,10 @@ else
     echo 'Note: DLSS not packaged (run packaging/windows/build_dlss_kzsf.sh first)' >&2
 fi
 cp -r scripts "$dest/"
+# Build texture pack (launcher): the game-file reader and the pack builder (runs inside the launcher, --script).
+cp out/kz_texextract.exe "$dest/bin/"
+mkdir -p "$dest/tools/texpack"
+cp tools/texpack/build_pack.py tools/texpack/README.md "$dest/tools/texpack/"
 # Private multiplayer (beta): the room scripts (run inside the launcher executable, --script), without
 # their tests or any runtime data, and OpenSSL for the host's certificate.
 mkdir -p "$dest/multiplayer/server/fixtures" "$dest/multiplayer/openssl"

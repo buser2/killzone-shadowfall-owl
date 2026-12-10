@@ -180,6 +180,8 @@ class Api:
         self._update = None
         self._updating = False
         self._fsr4_busy = False
+        self._texpack_stop = None  # threading.Event while a pack builds
+        self._texpack_view = None
         self._online = None  # multiplayer/kz_online.Online, once the Multiplayer page is used
         self._online_busy = False
         self._connection = ''
@@ -253,6 +255,7 @@ class Api:
                         t('mip_game'), f"+0.5 ({t('mip_softer')})", f"+1 ({t('mip_softer')})",
                         f"+2 ({t('mip_softer')})"], 'mip_bias_help'),
                 select('lod_distance', 'lod_distance', c.LOD_DISTANCES, t('lod_labels'), 'lod_distance_help'),
+                self._texpack_row(),
             ]},
             {'title': t('sec_effects'), 'help': t('effects_help'), 'grid': True, 'items': [
                 toggle(k, k) for k in ('motion_blur', 'depth_of_field', 'bloom', 'film_grain', 'camera_shake')]},
@@ -419,6 +422,7 @@ class Api:
                 'icon': self._art('icon0.png', 128), 'key_map': self._settings['key_map'],
                 'pad_map': self._settings['pad_map'], 'playing': self._process is not None,
                 'fsr4_ready': not self._core.kzsf_fsr4.missing(c.FSR4_DIR),
+                'texpack': self._texpack_view,
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
                 'online': self.online_info()}
 
@@ -586,6 +590,63 @@ class Api:
                 self._emit('fsr4', {'state': 'error', 'text': c.tr('fsr4_failed', error=e)})
             self._fsr4_busy = False
         threading.Thread(target=work, daemon=True).start()
+
+    # -- AI texture pack (kzsf_texpack.py) ----------------------------------------------------
+
+    def _texpack_row(self):
+        c, t = self._core, self._t
+        suggested = c.kzsf_texpack.suggested_preset()
+        labels = {p: t('texpack_' + p) for p in c.kzsf_texpack.PRESETS}
+        options = [[p, t('texpack_suggested', preset=labels[p]) if p == suggested else labels[p]]
+                   for p in c.kzsf_texpack.PRESETS]
+        root = Path(c.USER_DIR) / 'texpack'
+        have = sorted(p.name + ('' if (p / 'complete').exists() or not (p / '_work').exists()
+                                else t('texpack_unfinished'))
+                      for p in root.iterdir() if (p / 'index.txt').exists()) if root.is_dir() else []
+        return {'type': 'texpack', 'label': t('texpack_build'), 'help': t('texpack_help'), 'options': options,
+                'suggested': suggested, 'start': t('texpack_start'), 'stop': t('texpack_stop'),
+                'have': t('texpack_have', packs=', '.join(have)) if have else t('texpack_none')}
+
+    def texpack_build(self, preset):
+        c = self._core
+        if self._texpack_stop is not None or preset not in c.kzsf_texpack.PRESETS:
+            return
+        if self._process is not None:
+            return {'error': c.tr('texpack_close_game')}
+        stop = self._texpack_stop = threading.Event()
+
+        def show(state, text):
+            self._texpack_view = {'state': state, 'text': text}
+            self._emit('texpack', self._texpack_view)
+
+        def progress(key, done, total, eta):
+            if key.startswith('texpack_dl_'):
+                show('busy', c.tr(key, percent=int(done * 100 / total) if total else 0))
+            elif key == 'texpack_building':
+                left = f'{eta // 3600} h {eta % 3600 // 60:02d} min' if eta and eta >= 3600 else \
+                       f'{max(1, (eta or 0) // 60)} min'
+                show('busy', c.tr(key, done=done, total=total, eta=left))
+            else:
+                show('busy', c.tr(key, done=done, total=total))
+
+        def work():
+            try:
+                name = c.kzsf_texpack.build(c, self._settings['game_dir'], preset, progress, stop)
+                index = c.kzsf_texpack.pack_index(c, name)
+                if index:
+                    c.save_graphics({'texture_pack': str(index)})
+                show('ready', c.tr('texpack_done', name=name))
+            except c.kzsf_texpack.Stopped:
+                show('stopped', c.tr('texpack_stopped'))
+            except OSError as e:
+                show('error', c.tr('texpack_failed', error=e))
+            self._texpack_stop = None
+        show('busy', '…')
+        threading.Thread(target=work, daemon=True).start()
+
+    def texpack_stop(self):
+        if self._texpack_stop is not None:
+            self._texpack_stop.set()
 
     # -- updates ------------------------------------------------------------------------------
 

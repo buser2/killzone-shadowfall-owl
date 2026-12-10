@@ -50,6 +50,8 @@ MINGW*|MSYS*)
         exit 0
     fi
     cp out/gpu/gow3-probe.exe out/gpu/gow3-gpu-capabilities.exe out/gpu/gow3-play.exe out/
+    # Texture pack source reader for the launcher's "Build texture pack" (static: runs on its own).
+    clang++ -std=c++20 -O2 -Wall -static tools/texpack/kz_texextract.cpp -o out/kz_texextract.exe
     echo "Built $PWD/out/gow3-probe.exe"
     exit 0
     ;;
@@ -115,6 +117,7 @@ fi
 echo "Built $PWD/out/gow3-probe"
 # GPU check for run.sh (live_resolution=auto): links only the Vulkan loader.
 "$CC" -std=c11 -O2 -Wall -Wextra -Werror -Igpu/shadps4 tools/gpu_capabilities.c "${libraries[@]}" -o out/gow3-gpu-capabilities
+clang++ -std=c++20 -O2 -Wall -static tools/texpack/kz_texextract.cpp -o out/kz_texextract
 if [[ ${1:-} == --test ]]; then
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread "${includes[@]}" -I. -Isrc tests/test_pad.c "${libraries[@]}" -o out/pad-test
     out/pad-test

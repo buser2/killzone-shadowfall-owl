@@ -30,6 +30,7 @@ import webbrowser
 import zipfile
 
 import kzsf_fsr4
+import kzsf_texpack
 import kzsf_update
 
 WINDOWS = sys.platform == 'win32'
@@ -214,6 +215,25 @@ TEXTS = {
         'res_method_upscale': 'AMD FSR 3.1 (recomendado)',
         'res_method_dlss': 'NVIDIA DLSS (solo RTX)',
         'res_method_fsr4': 'AMD FSR 4 (mejor calidad)',
+        'texpack_build': 'Pack de texturas IA',
+        'texpack_help': 'Crea un pack de texturas mejoradas con IA a partir de tus propios archivos del juego (sin '
+                        'descargar arte del juego). Rápido: texturas de color pequeñas, hasta 2K. Equilibrado: '
+                        'todas las texturas de color, hasta 4K. Máximo: además relieve y materiales (redimensionados '
+                        'sin IA para que la luz siga siendo correcta). Descarga una vez texconv (1 MB) y Real-ESRGAN '
+                        '(45 MB). Tarda horas según la tarjeta gráfica; se puede parar y seguir después. Al terminar '
+                        'se activa en Imagen > Texturas del menú del juego.',
+        'texpack_quick': 'Rápido', 'texpack_balanced': 'Equilibrado', 'texpack_best': 'Máximo',
+        'texpack_suggested': '{preset} (recomendado para tu tarjeta)',
+        'texpack_start': 'Crear', 'texpack_stop': 'Parar',
+        'texpack_none': 'Sin pack', 'texpack_unfinished': ' (sin terminar)', 'texpack_have': 'Hecho: {packs}',
+        'texpack_dl_texconv': 'Descargando texconv… {percent}%',
+        'texpack_dl_upscaler': 'Descargando Real-ESRGAN… {percent}%',
+        'texpack_extracting': 'Leyendo las texturas del juego… {done}/{total} archivos',
+        'texpack_building': 'Mejorando texturas… {done}/{total} (quedan {eta})',
+        'texpack_done': 'Listo: «{name}», activado en el juego',
+        'texpack_stopped': 'Parado: pulsa Crear para seguir donde se quedó',
+        'texpack_failed': 'Falló: {error}',
+        'texpack_close_game': 'Cierra el juego antes de crear el pack',
         'fsr4_files': 'Archivos de FSR 4',
         'fsr4_ready': 'Instalados',
         'fsr4_missing': 'No instalados (unos 30 MB)',
@@ -436,6 +456,25 @@ TEXTS = {
         'res_method_upscale': 'AMD FSR 3.1 (recommended)',
         'res_method_dlss': 'NVIDIA DLSS (RTX only)',
         'res_method_fsr4': 'AMD FSR 4 (best quality)',
+        'texpack_build': 'AI texture pack',
+        'texpack_help': 'Builds an AI-upscaled texture pack from your own game files (no game art is downloaded). '
+                        'Quick: small colour textures, up to 2K. Balanced: every colour texture, up to 4K. Best: '
+                        'also surface bumps and materials (resized without AI so lighting stays right). Downloads '
+                        'texconv (1 MB) and Real-ESRGAN (45 MB) once. Takes hours depending on the graphics card; '
+                        'you can stop and carry on later. When done it is turned on in Image > Textures in the '
+                        'in-game menu.',
+        'texpack_quick': 'Quick', 'texpack_balanced': 'Balanced', 'texpack_best': 'Best',
+        'texpack_suggested': '{preset} (suggested for your graphics card)',
+        'texpack_start': 'Build', 'texpack_stop': 'Stop',
+        'texpack_none': 'No pack yet', 'texpack_unfinished': ' (unfinished)', 'texpack_have': 'Built: {packs}',
+        'texpack_dl_texconv': 'Downloading texconv… {percent}%',
+        'texpack_dl_upscaler': 'Downloading Real-ESRGAN… {percent}%',
+        'texpack_extracting': 'Reading the game textures… {done}/{total} files',
+        'texpack_building': 'Upscaling textures… {done}/{total} ({eta} left)',
+        'texpack_done': 'Done: "{name}", turned on in the game',
+        'texpack_stopped': 'Stopped: press Build to carry on where it stopped',
+        'texpack_failed': 'Failed: {error}',
+        'texpack_close_game': 'Close the game before building the pack',
         'fsr4_files': 'FSR 4 files',
         'fsr4_ready': 'Installed',
         'fsr4_missing': 'Not installed (about 30 MB)',

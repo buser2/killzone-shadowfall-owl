@@ -71,7 +71,7 @@ bool IsDataBc(vk::Format format) {
 
 // DDS with a DX10 header (texconv output): mips packed from level 0.
 constexpr size_t DdsHeader = 4 + 124 + 20;
-constexpr u32 DxgiBc4Unorm = 80, DxgiBc5Unorm = 83, DxgiBc5Snorm = 84;
+constexpr u32 DxgiBc1Unorm = 71, DxgiBc4Unorm = 80, DxgiBc5Unorm = 83, DxgiBc5Snorm = 84;
 
 /// DXGI format of a block-compressed Vulkan format (dumps), 0 if none. Always the UNORM code: the
 /// bits stay as stored, so tools do not convert sRGB (the port picks the sRGB view by the game's format).
@@ -384,9 +384,11 @@ void TexturePack::Upload(Entry& entry, bool limited) {
         std::memcpy(&levels, file.data() + 28, 4);
         std::memcpy(&dxgi, file.data() + 128, 4);
     }
+    // BC1 packs (built from BC1 game textures) take half the memory of BC7.
     entry.format = dxgi == DxgiBc5Snorm   ? vk::Format::eBc5SnormBlock
                    : dxgi == DxgiBc5Unorm ? vk::Format::eBc5UnormBlock
                    : dxgi == DxgiBc4Unorm ? vk::Format::eBc4UnormBlock
+                   : dxgi == DxgiBc1Unorm ? vk::Format::eBc1RgbaUnormBlock
                                           : vk::Format::eBc7UnormBlock;
     const u32 block_bytes = BlockBytes(entry.format);
     levels = std::clamp(levels, 1u, MaxLevels);
@@ -634,8 +636,10 @@ vk::ImageView TexturePack::View(Entry& entry, const VideoCore::Image& image,
         .image = entry.image,
         .viewType = vk::ImageViewType::e2D,
         .format = IsDataBc(entry.format) ? entry.format
-                  : key.first             ? vk::Format::eBc7SrgbBlock
-                                          : vk::Format::eBc7UnormBlock,
+                  : entry.format == vk::Format::eBc1RgbaUnormBlock
+                      ? (key.first ? vk::Format::eBc1RgbaSrgbBlock : vk::Format::eBc1RgbaUnormBlock)
+                  : key.first ? vk::Format::eBc7SrgbBlock
+                              : vk::Format::eBc7UnormBlock,
         .components = mapping,
         .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, entry.levels, 0, 1},
     }));

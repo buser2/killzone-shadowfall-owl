@@ -154,6 +154,23 @@ function fsr4Control() {
   return [chip, button];
 }
 
+function texpackControl(item) {
+  const state = ui.texpack || S.texpack || { state: 'idle', text: item.have };
+  if (!ui.texpackPreset) ui.texpackPreset = item.suggested;
+  const busy = state.state === 'busy';
+  const sel = h('select', { disabled: busy, onchange: () => { ui.texpackPreset = item.options[sel.selectedIndex][0]; } },
+    item.options.map(([v, label]) => h('option', { selected: ui.texpackPreset === v }, label)));
+  const chip = h(`span.status-chip${state.state === 'ready' ? '.ok' : state.state === 'error' ? '.error' : ''}`, state.text);
+  const button = busy
+    ? h('button.btn.ghost', { onclick: () => api().texpack_stop() }, item.stop)
+    : h('button.btn', { onclick: async () => {
+        ui.texpack = { state: 'busy', text: '…' }; renderPage();
+        const r = await api().texpack_build(ui.texpackPreset);
+        if (r && r.error) { ui.texpack = null; message(r.error); renderPage(); }
+      } }, icon('download'), item.start);
+  return [h('div.select', sel), chip, button];
+}
+
 function row(item) {
   if (item.type === 'help') return h('div.row-help', helpText(item.help));
   let control;
@@ -166,6 +183,7 @@ function row(item) {
       break;
     case 'slider': control = sliderControl(item); break;
     case 'fsr4': control = fsr4Control(); wide = true; break;
+    case 'texpack': control = texpackControl(item); wide = true; break;
     case 'keys_info': control = h('div.keys-row', item.keys.map(k => h('span.keycap.static', k))); wide = true; break;
     case 'cache':
       control = [h('button.btn', { onclick: () => action('clear_cache') }, icon('trash'), item.button)];
@@ -581,6 +599,7 @@ window.kz = {
     switch (kind) {
       case 'cache': ui.cache = data.size; ui.cacheText = data.text; if (ui.page === 'advanced') renderPage(); break;
       case 'fsr4': ui.fsr4 = data; if (data.state === 'ready') S.fsr4_ready = true; renderPage(); break;
+      case 'texpack': ui.texpack = data; renderPage(); break;
       case 'update': S.update = data; renderPage(); break;
       case 'status': ui.status = data; renderBar(); break;
       case 'playing': S.playing = data.playing; renderBar(); if (ui.page === 'online') renderPage(); break;
