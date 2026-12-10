@@ -87,6 +87,9 @@ struct Values {
     std::atomic<float> mouse_sens{1.0f};      ///< mouse look sensitivity, 0.2..4
     std::atomic<int> mouse_turn_boost{6};     ///< "fast turns": turn speed factor while the mouse moves, 1..12
     std::atomic<bool> mouse_invert{false};
+    std::atomic<int> gyro_aim{0};             ///< OWL: gyro aiming, 0 off, 1 while aiming (L2), 2 always
+    std::atomic<float> gyro_sens{1.0f};       ///< OWL: gyro aiming sensitivity, 0.2..4
+    std::atomic<bool> gyro_invert{false};     ///< OWL: invert the gyro's up/down
     std::atomic<int> lod_distance{100};       ///< LOD distance percent, 50..300 (src/probe.c LOD hook)
     std::atomic<int> fov{100};                ///< horizontal FOV percent, 80..150 (src/probe.c FOV hook)
     std::atomic<int> pad_dead_zone{0};        ///< extra stick dead zone percent, 0..30

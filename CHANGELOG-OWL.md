@@ -54,6 +54,11 @@ figures have not been reproduced here.
   Packet layout after [SpartanPort](https://github.com/FelipePrado0/SpartanPort) `src/dualsense.h`
   (GPL-2.0-or-later). Unit test `tests/test_pad_dualsense.c`.
 - The game's light bar colour now reaches the controller (the call was accepted and ignored).
+- Optional gyro aiming, off by default: menu Controls > Gyro aiming (Off / While aiming (L2) /
+  Always), Gyro sensitivity 0.2-4, Invert gyro up/down; keys `gyro_aim`, `gyro_sens`, `gyro_invert`
+  (env `GOW3_GYRO_AIM`, `_SENS`, `_INVERT`; `GOW3_GYRO_X`/`_Y` scale or flip an axis). The turn rate
+  goes into the game's look routine through the direct-mouse path, so mouse look must be on.
+  Unit test `tests/test_pad_gyro.c`. Axis signs and the 2 rad/s = full stick scale are first guesses.
 
 ### Stream-out (from [BlackPope215's fork](https://github.com/BlackPope215/killzone-shadowfall-pc), after arshkumarsingh's work)
 - The geometry-shader stream-out draw the port used to skip now runs through

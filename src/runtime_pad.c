@@ -11,6 +11,7 @@
 #include "runtime.h"
 #include "gpu/gow3gpu.h"
 #include "pad_dualsense.h"
+#include "pad_gyro.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -258,6 +259,8 @@ static volatile int mouse_direct;
  * next by double) and lets tiny vertical jitter tilt the view; a shorter window than the stick's
  * 25 ms keeps flicks crisp. */
 static float mouse_raw_vx, mouse_raw_vy;
+/* OWL: gyro aiming look input for the game's look routine (pad_gyro.h), from the last pad sample. */
+static volatile float gyro_x, gyro_y;
 /* Last mouse motion, last on-foot limits call (gow3_mouse_look_limits) and its speed factor. */
 static volatile uint64_t mouse_moved_us, mouse_limits_us;
 static volatile float mouse_speed_boost;
@@ -274,7 +277,9 @@ ABI void gow3_mouse_look_adjust(float *x, float *y) {
     /* GOW3_MOUSE_DIRECT_X/_Y scale (and flip, if negative) each axis; 1 by default. The routine's
      * y grows upwards (the stick's byte grows downwards), hence the minus. */
     static float sign_x, sign_y;
-    if (!mouse_direct || (mouse_raw_vx==0.0f && mouse_raw_vy==0.0f)) return;
+    if (!mouse_direct) return;
+    *x+=gyro_x; *y+=gyro_y;
+    if (mouse_raw_vx==0.0f && mouse_raw_vy==0.0f) return;
     if (sign_x==0.0f) { sign_x=mouse_direct_axis("GOW3_MOUSE_DIRECT_X"); sign_y=mouse_direct_axis("GOW3_MOUSE_DIRECT_Y"); }
     /* The turn rate is x times a speed of its own (test 2026-10-22: scaling x down by the limits'
      * speed factor slowed the turn by as much), so x keeps the plain gain. */
@@ -527,6 +532,26 @@ static void apply_triggers(SDL_Gamepad *g) {
     }
 }
 
+/* OWL: gyro aiming (pad_gyro.h). The sensor is switched on once per pad while the setting is on;
+ * GOW3_GYRO_X/_Y scale (or flip) each axis. Called under lock. */
+static void sample_gyro(SDL_Gamepad *g, int aiming) {
+    static SDL_JoystickID enabled_id;
+    static float sign_x, sign_y;
+    float rate[3]={0,0,0}, out[2]={0,0};
+    if (g && input.gyro_aim && SDL_GamepadHasSensor(g,SDL_SENSOR_GYRO)) {
+        const SDL_JoystickID id=SDL_GetGamepadID(g);
+        if (id!=enabled_id && SDL_SetGamepadSensorEnabled(g,SDL_SENSOR_GYRO,true)) {
+            enabled_id=id;
+            printf("Runtime: gyro aiming on (mode %d, sensitivity %.1f)\n",input.gyro_aim,input.gyro_sens);
+        }
+        if (sign_x==0.0f) { sign_x=mouse_direct_axis("GOW3_GYRO_X"); sign_y=mouse_direct_axis("GOW3_GYRO_Y"); }
+        if (id==enabled_id && SDL_GetGamepadSensorData(g,SDL_SENSOR_GYRO,rate,3))
+            gyro_look(rate,input.gyro_aim,aiming,input.gyro_sens,input.gyro_invert,sign_x,sign_y,out);
+    }
+    gyro_x=out[0]; gyro_y=out[1];
+    if (out[0]!=0.0f || out[1]!=0.0f) mouse_moved_us=now_us(); /* raised turn limits, as for the mouse */
+}
+
 static void sample_host(PadData *d) {
     memset(d,0,sizeof(*d));
     d->left_x=d->left_y=d->right_x=d->right_y=128;
@@ -536,6 +561,7 @@ static void sample_host(PadData *d) {
     SDL_Gamepad *g=current_gamepad();
     gow3gpu_input_settings(&input);
     apply_triggers(g);
+    gyro_x=gyro_y=0.0f; /* until this sample's gyro (none with the menu open or no pad) */
     if (gow3gpu_overlay_captures_input()) { /* settings menu open: neutral input */
         if (back_hold.since) back_hold.opened=1; /* the press that opened it stays with the menu */
         return;
@@ -558,6 +584,7 @@ static void sample_host(PadData *d) {
         if (d->r2>30) d->buttons|=BTN_R2;
         if (mapped & BTN_L2) d->l2=255;
         if (mapped & BTN_R2) d->r2=255;
+        sample_gyro(g,(d->buttons & BTN_L2)!=0);
         if (d->buttons || d->l2>30 || d->r2>30 || far_from_center(d->left_x,d->left_y) ||
             far_from_center(d->right_x,d->right_y))
             __atomic_store_n(&prompt_device,2,__ATOMIC_RELAXED);
