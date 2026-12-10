@@ -20,6 +20,11 @@ VK_DEFINE_HANDLE(VmaAllocator)
 
 namespace Vulkan {
 
+/// gow3: vkGetPipelineKeyKHR through a wrapper that keeps the caller's callee-saved registers
+/// (NVIDIA's returns with rdi zeroed; see vk_instance.cpp). info may be null (global key).
+vk::Result GetPipelineKey(vk::Device device, const vk::PipelineCreateInfoKHR* info,
+                          vk::PipelineBinaryKeyKHR* key);
+
 class Instance {
 public:
     explicit Instance(bool validation = false, bool crash_diagnostic = false);

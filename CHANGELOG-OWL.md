@@ -6,6 +6,22 @@ to build.
 
 ## Unreleased
 
+### Performance
+- Profile-guided build: about 10-13% higher frame rate. The build script already supported
+  `GOW3_PGO=generate` / `use`; the profile (`pgo/kzsf.profdata`, from 5 minutes of chapter 2:
+  menu, load, standing and walking) is now in place and `bash build.sh` uses it automatically
+  (`pgo/` is not in git: keep the file, or delete it for a normal build). Measured with the new
+  benchmark logger at the chapter 2 checkpoint, uncapped, RTX-class NVIDIA card: standing 97.0 FPS
+  normal vs 105.8-110.0 PGO, walking 100.7-103.9 vs 111.1-115.2; 99th-percentile frame time
+  ~13.4 ms vs 11.3-12.3 ms. Retrain after large code changes (functions whose code changed lose
+  their profile).
+- The profile-guided build crashed at start: NVIDIA's `vkGetPipelineKeyKHR` returns with `rdi`
+  zeroed, a register the Win64 ABI says it must keep, and the optimized code kept the key's
+  address there. Both calls now go through `GetPipelineKey`, a wrapper that saves and restores
+  those registers itself.
+- `GOW3_FPS_LOG=1`: "FPS log:" lines in game.log every 5 s (average FPS, average and
+  99th-percentile frame time). Used for the benchmark above.
+
 ### Fixes
 - One-frame lighting flashes (~3-5/s: a bright frame, a slightly bright one, then a dark one) are
   fixed. The SSAO pass samples a 128x1 table the game writes into recycled per-frame memory. When

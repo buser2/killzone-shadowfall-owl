@@ -224,6 +224,21 @@ std::string Instance::GetDriverVersionName() {
     return GetReadableVersion(version);
 }
 
+/// gow3: NVIDIA's vkGetPipelineKeyKHR (seen 2026-12) returns with rdi zeroed, a register the
+/// Win64 ABI says it must keep. The profile-guided build keeps the key's address there and
+/// crashed. The empty asm's clobber list makes this wrapper save those registers on entry and
+/// restore them on return, so the caller gets its values back whatever the driver does.
+[[gnu::noinline]] vk::Result GetPipelineKey(vk::Device device, const vk::PipelineCreateInfoKHR* info,
+                                            vk::PipelineBinaryKeyKHR* key) {
+    const auto result = static_cast<vk::Result>(VULKAN_HPP_DEFAULT_DISPATCHER.vkGetPipelineKeyKHR(
+        static_cast<VkDevice>(device), reinterpret_cast<const VkPipelineCreateInfoKHR*>(info),
+        reinterpret_cast<VkPipelineBinaryKeyKHR*>(key)));
+#if defined(_WIN32) && defined(__x86_64__)
+    asm volatile("" ::: "rbx", "rsi", "rdi", "r12", "r13", "r14", "r15", "memory");
+#endif
+    return result;
+}
+
 namespace {
 bool PipelineBinaryCacheRequested() {
     const char* setting = std::getenv("GOW3_PIPELINE_BINARIES");
@@ -249,7 +264,7 @@ bool InitializePipelineBinaryCache(vk::Device device, bool supported,
         LOG_WARNING(Render_Vulkan, "Pipeline binary cache functions unavailable; using normal compilation");
         return false;
     }
-    const auto result = device.getPipelineKeyKHR(nullptr, &global_key);
+    const auto result = GetPipelineKey(device, nullptr, &global_key);
     if (result != vk::Result::eSuccess || !global_key.keySize ||
         global_key.keySize > VK_MAX_PIPELINE_BINARY_KEY_SIZE_KHR) {
         const auto key_size = global_key.keySize;

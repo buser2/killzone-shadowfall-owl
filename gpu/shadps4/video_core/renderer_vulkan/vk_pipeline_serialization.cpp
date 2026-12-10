@@ -318,7 +318,7 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
     vk::PipelineCreateInfoKHR key_info{.pNext = &captured_info};
     vk::PipelineBinaryKeyKHR pipeline_key;
     const auto key_started = std::chrono::steady_clock::now();
-    const auto key_result = device.getPipelineKeyKHR(&key_info, &pipeline_key);
+    const auto key_result = GetPipelineKey(device, &key_info, &pipeline_key);
     binary_key_ns += ElapsedNs(key_started);
     if (key_result != vk::Result::eSuccess ||
         !ValidKey(global) || !ValidKey(BinaryKey(pipeline_key))) {

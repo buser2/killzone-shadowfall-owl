@@ -1805,6 +1805,33 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     if (ms > 0.0f && ms < 1000.0f) {
         frame_ms_avg = frame_ms_avg == 0.0f ? ms : frame_ms_avg * 0.95f + ms * 0.05f;
     }
+    // Benchmarks: GOW3_FPS_LOG=1 prints the presented frame rate every 5 s to game.log: average
+    // FPS, average and 99th-percentile frame time ("FPS log:" lines).
+    static const bool fps_log = [] {
+        const char* env = std::getenv("GOW3_FPS_LOG");
+        return env && env[0] == '1';
+    }();
+    if (fps_log && ms > 0.0f && ms < 1000.0f) {
+        static std::vector<float> times;
+        static auto window = now;
+        times.push_back(ms);
+        if (now - window >= std::chrono::seconds(5)) {
+            const float seconds = std::chrono::duration<float>(now - window).count();
+            double sum = 0.0;
+            for (const float t : times) {
+                sum += t;
+            }
+            std::vector<float> sorted = times;
+            const size_t p99 = std::min(sorted.size() - 1, sorted.size() * 99 / 100);
+            std::nth_element(sorted.begin(), sorted.begin() + p99, sorted.end());
+            std::printf("FPS log: %.1f FPS, frame %.2f ms avg, %.2f ms 99th percentile, %zu frames\n",
+                        double(times.size()) / seconds, sum / double(times.size()),
+                        double(sorted[p99]), times.size());
+            std::fflush(stdout);
+            times.clear();
+            window = now;
+        }
+    }
     // Automated tests: GOW3_SCREENSHOT_FILE names a file whose appearance takes an F12
     // screenshot (user\screenshots); it is deleted. Checked twice a second.
     static const char* screenshot_trigger = std::getenv("GOW3_SCREENSHOT_FILE");
