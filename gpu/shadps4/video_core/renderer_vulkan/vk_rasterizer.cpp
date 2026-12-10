@@ -3884,6 +3884,12 @@ u32 Rasterizer::ReadDataFromGds(u32 gds_offset) {
     return value;
 }
 
+void Rasterizer::StreamOutBeforeFence() {
+    if (stream_out) {
+        stream_out->BeforeGuestFence();
+    }
+}
+
 void Rasterizer::StreamOutBufferUpdate(const AmdGpu::PM4CmdStrmoutBufferUpdate& packet) {
     if (!stream_out) {
         return;

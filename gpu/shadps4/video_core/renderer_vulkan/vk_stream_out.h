@@ -18,6 +18,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdlib>
 #include <memory>
 #include <optional>
@@ -78,6 +79,16 @@ inline bool StreamOutWriteback() {
     return wanted;
 }
 
+/// GOW3_STREAMOUT_LOG=N, read once: logs the first N captures (where they go, and how many
+/// vertices the GPU wrote once they are back in guest memory). Default 0.
+inline u64 CaptureLogCount() {
+    static const u64 n = [] {
+        const char* env = std::getenv("GOW3_STREAMOUT_LOG");
+        return env ? std::strtoull(env, nullptr, 10) : 0ull;
+    }();
+    return n;
+}
+
 /// The stream-out configurations emulated: stream 0 only, rasterizing stream 0 (Killzone's one
 /// stream-out pipeline: VGT_STRMOUT_CONFIG 0x1). Others are skipped as before.
 inline bool StreamOutHandled(const AmdGpu::Regs& regs) {
@@ -124,6 +135,11 @@ public:
     /// After the draw is recorded: its writes, for the barriers of later readers.
     void Finish(const XfbDraw& draw);
 
+    /// gow3: before a fence the guest sees (end of pipe / end of shader): waits until every
+    /// capture copied back so far is in guest memory (toggle StreamOutFenceWait). Same thread
+    /// as the draws. Cheap when nothing is pending.
+    void BeforeGuestFence();
+
     /// IT_STRMOUT_BUFFER_UPDATE: sets a buffer's offset (from the packet, or memory) and saves
     /// its filled size to memory.
     void BufferUpdate(const AmdGpu::PM4CmdStrmoutBufferUpdate& packet);
@@ -168,6 +184,12 @@ private:
     u64 draws = 0;
     u64 updates = 0;
     u64 writebacks = 0;
+    /// gow3: write-backs queued (draw thread) and done (pending-ops thread), the tick of the last.
+    u64 writebacks_queued = 0;
+    std::atomic<u64> writebacks_done{0};
+    u64 last_writeback_tick = 0;
+    u64 fence_waits = 0;
+    u64 fences_early = 0;
     bool logged_unresolved = false;
     bool logged_past_end = false;
     /// gow3: the offset the game last set from a packet, in bytes (-1: left by a capture).

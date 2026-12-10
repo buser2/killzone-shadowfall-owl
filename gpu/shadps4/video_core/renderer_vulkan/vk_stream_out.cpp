@@ -3,12 +3,15 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <span>
+#include <thread>
 
 #include "core/memory.h"
+#include "gow3_toggles.h"
 #include "video_core/renderer_vulkan/vk_stream_out.h"
 #include "video_core/amdgpu/pm4_cmds.h"
 #include "video_core/amdgpu/resource.h"
@@ -387,11 +390,44 @@ void StreamOut::Finish(const XfbDraw& draw) {
             const vk::BufferCopy copy{w.offset + w.start, at, size};
             runtime.CopyBuffer(w.buffer, readback.get(), {&copy, 1});
             copied = true;
+            ++writebacks_queued;
+            last_writeback_tick = scheduler.CurrentTick();
+            const u64 log_id = writebacks_queued <= CaptureLogCount() ? writebacks_queued : 0;
+            if (log_id) {
+                std::printf("Stream-out log #%llu: capture into %llx, buffer %llu bytes, game "
+                            "offset %llu bytes, writes back %llu bytes\n",
+                            static_cast<unsigned long long>(log_id),
+                            static_cast<unsigned long long>(w.guest),
+                            static_cast<unsigned long long>(w.size),
+                            static_cast<unsigned long long>(w.start),
+                            static_cast<unsigned long long>(size));
+            }
             scheduler.DeferPriorityOperation(
-                [this, guest = w.guest + w.start, buffer = readback.get(), at, size] {
+                [this, guest = w.guest + w.start, buffer = readback.get(), at, size, log_id] {
                     buffer->Invalidate(at, size);
-                    memory->TryWriteBacking(std::bit_cast<u8*>(guest),
-                                            buffer->mapped_data.data() + at, size);
+                    const u8* bytes = buffer->mapped_data.data() + at;
+                    if (log_id) {
+                        // How much the GPU wrote: 16-byte vertices with any non-zero dword.
+                        const auto* f = reinterpret_cast<const float*>(bytes);
+                        u64 nonzero = 0;
+                        for (u64 v = 0; v + 16 <= size; v += 16) {
+                            const auto* d = reinterpret_cast<const u32*>(bytes + v);
+                            nonzero += (d[0] | d[1] | d[2] | d[3]) != 0;
+                        }
+                        std::printf("Stream-out log #%llu: back in guest memory at %llx: %llu of "
+                                    "%llu vertices non-zero; first (%g %g %g %g) (%g %g %g %g)\n",
+                                    static_cast<unsigned long long>(log_id),
+                                    static_cast<unsigned long long>(guest),
+                                    static_cast<unsigned long long>(nonzero),
+                                    static_cast<unsigned long long>(size / 16),
+                                    size >= 16 ? f[0] : 0.f, size >= 16 ? f[1] : 0.f,
+                                    size >= 16 ? f[2] : 0.f, size >= 16 ? f[3] : 0.f,
+                                    size >= 32 ? f[4] : 0.f, size >= 32 ? f[5] : 0.f,
+                                    size >= 32 ? f[6] : 0.f, size >= 32 ? f[7] : 0.f);
+                        std::fflush(stdout);
+                    }
+                    memory->TryWriteBacking(std::bit_cast<u8*>(guest), bytes, size);
+                    writebacks_done.fetch_add(1, std::memory_order_release);
                 });
             if (++writebacks == 1) {
                 std::printf("Stream-out: captures are copied back to guest memory "
@@ -419,6 +455,60 @@ void StreamOut::Finish(const XfbDraw& draw) {
                          vk::PipelineStageFlagBits2::eTransformFeedbackEXT |
                              vk::PipelineStageFlagBits2::eDrawIndirect,
                          vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite);
+}
+
+void StreamOut::BeforeGuestFence() {
+    if (StreamoutDiag::On() && StreamoutDiag::WatchBegin()) {
+        // gow3 diag: re-arm the CPU access watch every second (a guard fires once) and report
+        // every 10 s, so reads long after the load-time captures (e.g. when shooting) show up.
+        static auto armed = std::chrono::steady_clock::now();
+        static auto reported = armed;
+        const auto now = std::chrono::steady_clock::now();
+        if (now - armed >= std::chrono::seconds(1)) {
+            armed = now;
+            StreamoutDiag::WatchArm(StreamoutDiag::WatchBegin(), StreamoutDiag::WatchEnd());
+        }
+        if (now - reported >= std::chrono::seconds(10)) {
+            reported = now;
+            std::printf("Stream-out watch %llx..%llx at %.0f s:\n",
+                        static_cast<unsigned long long>(StreamoutDiag::WatchBegin()),
+                        static_cast<unsigned long long>(StreamoutDiag::WatchEnd()),
+                        std::chrono::duration<double>(now.time_since_epoch()).count());
+            StreamoutDiag::WatchReport();
+            std::fflush(stdout);
+        }
+    }
+    const u64 queued = writebacks_queued;
+    if (writebacks_done.load(std::memory_order_acquire) >= queued) {
+        return;
+    }
+    if (Gow3Toggle::Disabled(Gow3Toggle::StreamOutFenceWait)) {
+        const u64 n = ++fences_early;
+        if (n <= 5 || (n & (n - 1)) == 0) {
+            std::printf("Stream-out: fence #%llu signalled with %llu capture write-backs pending "
+                        "(toggle StreamOutFenceWait set: not waiting)\n",
+                        static_cast<unsigned long long>(n),
+                        static_cast<unsigned long long>(
+                            queued - writebacks_done.load(std::memory_order_relaxed)));
+            std::fflush(stdout);
+        }
+        return;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    auto& scheduler = runtime.GetScheduler();
+    scheduler.Wait(last_writeback_tick); // flushes first when the tick is the current one
+    while (writebacks_done.load(std::memory_order_acquire) < queued) {
+        std::this_thread::yield();
+    }
+    const u64 n = ++fence_waits;
+    if (n <= 5 || (n & (n - 1)) == 0) {
+        std::printf("Stream-out: fence wait #%llu for capture write-backs: %.2f ms\n",
+                    static_cast<unsigned long long>(n),
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() -
+                                                              start)
+                        .count());
+        std::fflush(stdout);
+    }
 }
 
 void StreamOut::BufferUpdate(const AmdGpu::PM4CmdStrmoutBufferUpdate& packet) {

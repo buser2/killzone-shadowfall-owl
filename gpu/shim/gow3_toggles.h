@@ -80,6 +80,11 @@ enum : std::uint64_t {
     /// Killzone's SSAO table at a recycled address kept another table, the AO went to 1.0 for a
     /// frame (the flash). Set the bit for the upstream check.
     FullMaybeWriteHash = 1ull << 59,
+    /// Bullet-impact decals (2026-12-09, GOW3_STREAMOUT=1): a fence the guest sees waits for the
+    /// stream-out captures to be back in guest memory. The port writes fences when it records
+    /// them, before the GPU has run the capture; the game's CPU then read the clipped decal
+    /// triangles too early. Set the bit to signal fences without waiting (as before).
+    StreamOutFenceWait = 1ull << 60,
     // Bits 20-29 are used as raw debug toggles by the camera/object motion and the upscaler.
 };
 inline bool Disabled(std::uint64_t bit) {
