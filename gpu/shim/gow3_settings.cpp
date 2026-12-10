@@ -127,6 +127,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.rcas = i != 0;
     } else if (key == "smaa") {
         v.smaa = i != 0;
+    } else if (key == "texture_pack") {
+        v.texture_pack = std::clamp(i, 0, 99);
     } else if (key == "rcas_strength") {
         v.rcas_strength = Gow3Graphics::ParseRcasStrength(value.empty() ? -1 : i);
     } else if (key == "frames_queued") {
@@ -266,7 +268,7 @@ void Load() {
         {"GOW3_UPSCALE_PRESET", "preset"},            {"GOW3_OBJECT_MOTION", "object_motion"},
         {"GOW3_ASYNC_SHADERS", "async_shaders"},      {"GOW3_DEFERRED_READBACK", "deferred_readback"},
         {"GOW3_STALE_READBACK", "stale_readback"},     {"GOW3_FSR1", "fsr1"},
-        {"GOW3_RCAS", "rcas"},                        {"GOW3_SMAA", "smaa"},
+        {"GOW3_RCAS", "rcas"},                        {"GOW3_SMAA", "smaa"}, {"GOW3_TEXTURE_PACK", "texture_pack"},
         {"GOW3_FRAMES_AHEAD", "frames_queued"},
         {"GOW3_ANISOTROPY", "anisotropy"},            {"GOW3_VIBRATION", "vibration"},
         {"GOW3_MIP_LOD_BIAS", "mip_lod_bias"},        {"GOW3_OUTPUT_RES", "output_res"},
@@ -435,6 +437,7 @@ void Save() {
                  int(v.motion_blur.load()), int(v.depth_of_field.load()), int(v.bloom.load()),
                  int(v.film_grain.load()), int(v.camera_shake.load()));
     std::fprintf(file, "dlss_preset=%d\n", v.dlss_preset.load());
+    std::fprintf(file, "texture_pack=%d\n", v.texture_pack.load());
     std::fprintf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());
     std::fprintf(file, "gyro_aim=%d\ngyro_sens=%.1f\ngyro_invert=%d\n", v.gyro_aim.load(),
                  v.gyro_sens.load(), int(v.gyro_invert.load()));

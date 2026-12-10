@@ -84,6 +84,8 @@ struct Values {
     /// SMAA 1x on the game's picture when no upscaler runs (GOW3_SMAA). smaa_applied: it ran
     /// last frame (the upscalers antialias on their own).
     std::atomic<bool> smaa{false};
+    /// Texture pack: 0 off, N = the Nth folder (by name) under texpack\ next to settings.ini.
+    std::atomic<int> texture_pack{0};
     std::atomic<bool> smaa_applied{false};
     std::atomic<int> rcas_strength{75};
     /// Set by the presenter: sharpening ran on the last frame (it needs FSR 1 when the game's

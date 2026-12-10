@@ -1538,6 +1538,7 @@ void TextureCache::RefreshImage(Image& image) {
 
     scheduler.EndRendering();
 
+    image.pack_key = ~0ull; // the texture pack hashes it again on the next sample
     image.upload_hash =
         !is_gpu_modified && image.info.guest_size <= 4096
             ? XXH3_64bits(std::bit_cast<const u8*>(image.info.guest_address), image.info.guest_size)

@@ -11,6 +11,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <string>
 #include <mutex>
 #include <vector>
 
@@ -287,6 +289,31 @@ void CheckRow(const char* label, std::atomic<bool>& value, const char* help = nu
     Checkbox("##value", value);
     Help(help);
     ImGui::PopID();
+}
+
+/// Texture pack folders (texpack\<name>\index.txt next to settings.ini, or GOW3_TEXPACK_ROOT),
+/// sorted by name as vk_texture_pack.cpp numbers them; looked up once.
+const std::vector<std::string>& TexturePackNames() {
+    static const std::vector<std::string> names = [] {
+        std::filesystem::path root;
+        if (const char* env = std::getenv("GOW3_TEXPACK_ROOT"); env && *env) {
+            root = env;
+        } else if (const char* config = std::getenv("GOW3_CONFIG"); config && *config) {
+            root = std::filesystem::path(config).parent_path() / "texpack";
+        } else {
+            root = "texpack";
+        }
+        std::vector<std::string> out;
+        std::error_code ec;
+        for (const auto& item : std::filesystem::directory_iterator(root, ec)) {
+            if (item.is_directory(ec) && std::filesystem::exists(item.path() / "index.txt", ec)) {
+                out.push_back(item.path().filename().string());
+            }
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    }();
+    return names;
 }
 
 void ChoiceRow(const char* label, std::atomic<int>& target, const char* const* labels, const int* values,
@@ -747,6 +774,21 @@ void ImageTab() {
                 Store(s.mip_lod_bias, biases[current], true);
             }
             Help("Sharper: crisper textures at a distance, a little more shimmer. Softer: smoother.");
+            ImGui::PopID();
+            const auto& packs = TexturePackNames();
+            std::vector<const char*> pack_labels{"Off"};
+            for (const auto& name : packs) pack_labels.push_back(name.c_str());
+            int pack = std::clamp(s.texture_pack.load(), 0, int(packs.size()));
+            Row("Texture pack");
+            ImGui::BeginDisabled(packs.empty());
+            if (ImGui::Combo("##value", &pack, pack_labels.data(), int(pack_labels.size()))) {
+                Store(s.texture_pack, pack, true);
+            }
+            ImGui::EndDisabled();
+            Help(packs.empty() ? "No pack installed: packs go in the texpack folder next to "
+                                 "settings.ini (one folder per pack, with its index.txt)."
+                               : "Higher-resolution textures (AI upscaled colour textures) in place "
+                                 "of the game's. Switches at once; loads in the background.");
             ImGui::PopID();
             ImGui::EndTable();
         }

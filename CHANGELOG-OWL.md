@@ -7,6 +7,17 @@ to build.
 ## Unreleased
 
 ### Performance
+- Texture packs (step 16, first part): Insert menu > Image > Textures > Texture pack (off by
+  default; packs go in user\texpack\<name>\). Sampled-only bindings of a texture with a pack entry
+  read the pack image instead (game memory and files untouched); loads on a worker, only into video
+  memory the game leaves free. Ported from The Last Guardian port's loader (tabnul, GPL-2.0+),
+  same index format as ps4-texturepack-generator. New for Killzone: GOW3_TEXPACK_DUMP=<dir> writes
+  every block-compressed texture the game samples (948 textures / 2.4 GB at the chapter 2
+  checkpoint), and tools\texpack\build_pack.py turns a dump into a pack (texconv + Real-ESRGAN
+  ncnn, 4x up to 4096 px). Killzone clamps most texture views to LOD >= 1; pack views drop the
+  clamp (2.1M pack samples per minute instead of 37k). Only sRGB colour textures are upscaled by
+  default: its plain BC1/BC3 textures include masks and packed normals, which a photo upscaler
+  turned into wrong materials (green scope). Not shipped: no pack is included yet.
 - HDR highlight boost keeps the HUD at paper white when DLSS or FSR runs: the post-process pass
   compares the picture with the HUD-free copy (the one frame generation uses; it is now captured
   for HDR boost too) and does not boost pixels where they differ. 4K DLSS, boost 60%, paper white
