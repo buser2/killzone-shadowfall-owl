@@ -1,4 +1,25 @@
-# Killzone Shadow Fall for PC
+# Killzone Shadow Fall for PC: OWL 1.0
+
+**OWL is Buser's fork** of [Lesca's native Windows port](https://github.com/lesca-191204/killzone-shadowfall-pc)
+(v0.8.1). The OWL launcher and every change listed in [CHANGELOG-OWL.md](CHANGELOG-OWL.md) are
+Buser's work; the port itself, and the credits further down, are Lesca's and the projects it builds on.
+
+### What OWL adds
+- **Bullet holes** appear again, and the **flashing lights and lamp haze** are fixed.
+- **True 4K**: quality "Full resolution (DLAA)" renders the 3D scene at the full output size,
+  with the HUD, menus and videos drawn correctly. The old game resolution patch is retired.
+- **AI texture packs built on your own PC**: the launcher extracts the textures from your game
+  files and upscales them (Quick, Balanced or Best). Nothing of Sony's is downloaded or shared.
+- **Graphics presets**: Auto (picks a preset and DLSS / FSR for your graphics card), Low, Medium,
+  High, Ultra and Custom, in the launcher and in the in-game menu (Insert).
+- **HDR output**, **SMAA**, **NVIDIA Reflex**, a **profile-guided build** (about 10% faster) and
+  other speed fixes; see the changelog for the full list and measurements.
+
+You still need your own dumped copy of the game (version 01.81). No game files are included.
+
+---
+
+# Killzone Shadow Fall for PC (original port documentation)
 
 **English** | [Español](#español)
 
@@ -789,6 +810,7 @@ compilá antes el puente con Visual Studio 2022 y el [SDK de NVIDIA DLSS](https:
 
 ## 🙏 Credits / Créditos
 
+- **Buser**: the OWL fork and launcher (see [CHANGELOG-OWL.md](CHANGELOG-OWL.md)).
 - **Lesca**: Killzone Shadow Fall port (dynamic module loader, PS4 clock fix, tessellation and
   texture fixes, fonts, resolution patches, VRAM reduction, shader stutter fix, FSR/DLSS
   calibration, jitter and motion vectors, frame generation, direct mouse aim, live FOV, in-game

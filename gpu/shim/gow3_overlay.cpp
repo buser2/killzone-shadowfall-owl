@@ -822,6 +822,31 @@ void ImageTab() {
             ImGui::EndTable();
         }
     }
+    // The launcher's graphics presets (kzsf_launcher.py PRESET_VALUES), applied in one click.
+    ImGui::SeparatorText("Graphics preset");
+    if (BeginRows("##preset")) {
+        Row("Apply");
+        static const char* const names[] = {"Low", "Medium", "High", "Ultra"};
+        static const int quality[] = {3, 2, 1, 5};  // performance, balanced, quality, full
+        static const int aniso[] = {4, 8, 16, 16};
+        static const int lod[] = {75, 100, 150, 300};
+        for (int i = 0; i < 4; ++i) {
+            if (i) {
+                ImGui::SameLine();
+            }
+            if (ImGui::Button(names[i])) {
+                Store(s.upscale_quality, quality[i], true);
+                Store(s.anisotropy, aniso[i], true);
+                Store(s.mip_lod_bias, 0.0f, true);
+                Store(s.lod_distance, lod[i], true);
+            }
+        }
+        Help("The launcher's presets: FSR / DLSS quality, anisotropic filtering, texture sharpness "
+             "and detail distance. Ultra renders the scene at full resolution (DLAA). Some changes "
+             "apply on restart.");
+        ImGui::PopID();
+        ImGui::EndTable();
+    }
     ImGui::SeparatorText("Textures (applied on restart)");
     if (BeginRows("##textures")) {
         static const char* const anisotropy_labels[] = {"Game default", "2x", "4x", "8x", "16x"};

@@ -42,7 +42,9 @@ FROZEN = getattr(sys, 'frozen', False)
 PORT_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PORT_DIR / 'scripts'))
 
-VERSION = '0.8.1'
+VERSION = '0.8.1'  # Lesca's port this fork is based on
+OWL_VERSION = '1.0'
+OWL_AUTHOR = 'Buser'  # the OWL launcher and fork
 UPDATES_ENABLED = False  # OWL fork: upstream releases would overwrite it
 TITLE_ID = 'CUSA00190'
 # Other releases of the game players run (their languages), accepted untested: the port was built and
@@ -211,6 +213,9 @@ TEXTS = {
         'stale_help': 'Más FPS. Desactivalo si la iluminación u objetos se ven mal.',
         'deferred_readback': 'Lecturas de GPU diferidas',
         'deferred_help': 'Menos esperas. Desactivalo si texturas o sombras se ven mal.',
+        'graphics_preset': 'Ajuste de gráficos',
+        'graphics_preset_help': 'Auto elige según tu placa de video ({gpu}). Cambiar una de sus opciones lo pasa a Personalizado.',
+        'gp_labels': ['Auto', 'Bajo', 'Medio', 'Alto', 'Ultra', 'Personalizado'],
         'res_method': 'Método de resolución',
         'res_method_upscale': 'AMD FSR 3.1 (recomendado)',
         'res_method_dlss': 'NVIDIA DLSS (solo RTX)',
@@ -452,6 +457,9 @@ TEXTS = {
                                 'More FPS when your graphics card is the limit (modest GPU, 1440p/4K); no gain '
                                 'when the CPU is. Native: the scene at 1080p. Full resolution: the scene at the '
                                 'output size (true 4K at 4K), FSR / DLSS only smooth edges; sharpest and heaviest.',
+        'graphics_preset': 'Graphics preset',
+        'graphics_preset_help': 'Auto picks one for your graphics card ({gpu}). Changing one of its options makes it Custom.',
+        'gp_labels': ['Auto', 'Low', 'Medium', 'High', 'Ultra', 'Custom'],
         'res_method': 'Resolution method',
         'res_method_upscale': 'AMD FSR 3.1 (recommended)',
         'res_method_dlss': 'NVIDIA DLSS (RTX only)',
@@ -788,7 +796,8 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'language': '', 'window_s
                      'draw_pipe': True, 'nowait_writes': True, 'fast_locks': True,
                      'res_method': 'upscale', 'discord_rpc': True, 'pad_dead_zone': 0,
                      'pad_speaker': 100, 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
-                     'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto'}
+                     'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'graphics_preset': 'custom'}
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
 DISCORD_ID = '1562348304153706608'
@@ -798,6 +807,72 @@ DISCORD_DETAILS = 'PC Port by Lesca'
 # and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
 # the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
 RES_METHODS = ('upscale', 'fsr4', 'dlss')
+
+# Graphics presets (launcher Graphics page and the in-game menu): Auto picks one from the graphics
+# card. Changing one of the preset's options by hand makes it Custom.
+GRAPHICS_PRESETS = ('auto', 'low', 'medium', 'high', 'ultra', 'custom')
+PRESET_VALUES = {
+    'low': {'upscale_quality': 'performance', 'anisotropy': '4', 'mip_lod_bias': '0', 'lod_distance': '75'},
+    'medium': {'upscale_quality': 'balanced', 'anisotropy': '8', 'mip_lod_bias': '0', 'lod_distance': '100'},
+    'high': {'upscale_quality': 'quality', 'anisotropy': '16', 'mip_lod_bias': '0', 'lod_distance': '150'},
+    'ultra': {'upscale_quality': 'full', 'anisotropy': '16', 'mip_lod_bias': '0', 'lod_distance': '300'},
+}
+PRESET_KEYS = ('upscale_quality', 'anisotropy', 'mip_lod_bias', 'lod_distance', 'res_method')
+
+
+def graphics_card():
+    """(name, video memory in MB) of the biggest graphics card; ('', 0) when unknown."""
+    try:
+        out = subprocess.run(['nvidia-smi', '--query-gpu=name,memory.total', '--format=csv,noheader,nounits'],
+                             capture_output=True, text=True, timeout=5, creationflags=NO_WINDOW).stdout
+        name, mb = out.splitlines()[0].rsplit(',', 1)
+        return name.strip(), int(mb)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        pass
+    best = ('', 0)
+    try:
+        import winreg
+        root_key = r'SYSTEM\ControlSet001\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, root_key) as root:
+            for i in range(32):
+                try:
+                    with winreg.OpenKey(root, f'{i:04d}') as sub:
+                        mb = int(winreg.QueryValueEx(sub, 'HardwareInformation.qwMemorySize')[0]) // (1 << 20)
+                        name = str(winreg.QueryValueEx(sub, 'DriverDesc')[0])
+                        if mb > best[1]:
+                            best = (name, mb)
+                except OSError:
+                    continue
+    except (OSError, ImportError):
+        pass
+    return best
+
+
+def auto_preset(card=None):
+    """(preset, upscaling method) for a graphics card: DLSS on GeForce RTX, FSR 4 on Radeon RX 9000,
+    FSR 3.1 elsewhere; the preset from the video memory."""
+    import re
+    name, mb = card if card is not None else graphics_card()
+    upper = name.upper()
+    method = ('dlss' if 'RTX' in upper else
+              'fsr4' if re.search(r'RX\s*9\d{3}', upper) else 'upscale')
+    preset = ('ultra' if mb >= 16000 else 'high' if mb >= 10000 else 'medium' if mb >= 6000 else
+              'low' if mb else 'medium')
+    return preset, method
+
+
+def apply_preset(preset, settings, card=None):
+    """The graphics.ini values and launcher settings of a preset; returns (graphics values, method or None)."""
+    method = None
+    if preset == 'auto':
+        preset, method = auto_preset(card)
+    values = dict(PRESET_VALUES.get(preset, {}))
+    quality = values.pop('upscale_quality', None)
+    if quality:
+        settings['upscale_quality'] = quality
+    if method:
+        settings['res_method'] = method
+    return values, method
 # FSR / DLSS quality modes: the game's render size per output (resolution patches of that name in
 # patches/Killzone_Shadow_Fall.xml, tools/make_kzsf_res_patches.py). The usual 67 / 58 / 50 / 33 %
 # per axis, never above the game's own 1080p (larger patches bring lighting artifacts).
@@ -1350,8 +1425,8 @@ class Launcher:
         footer.pack(side='bottom', fill='x', padx=self.px(28), pady=(0, self.px(18)))
         self.body = tk.Frame(self.root, bg=PANEL, highlightthickness=1, highlightbackground=LINE)
         self.body.pack(fill='both', expand=True, padx=self.px(28), pady=(0, self.px(12)))
-        tk.Label(footer, text='Lesca', fg=MARK, bg=BG, font=self.font(9, 'bold')).pack(side='left')
-        tk.Label(footer, text=f'  v{VERSION}  ·  {tr("footer_hint")}', fg=MUTED, bg=BG,
+        tk.Label(footer, text=f'OWL {OWL_VERSION} by {OWL_AUTHOR}', fg=MARK, bg=BG, font=self.font(9, 'bold')).pack(side='left')
+        tk.Label(footer, text=f'  ·  port by Lesca v{VERSION}  ·  {tr("footer_hint")}', fg=MUTED, bg=BG,
                  font=self.font(9)).pack(side='left')
         # Optional support link (voluntary; the port is free): a small PayPal badge next to the version,
         # like the README's.
@@ -1505,7 +1580,7 @@ class Launcher:
         c.create_text(x + self.px(3), self.px(96), text='S H A D O W   F A L L', anchor='w', fill=TEXT,
                       font=self.font(19, 'normal', 'Segoe UI Light'))
         c.create_rectangle(x, self.px(120), x + self.px(64), self.px(123), fill=ACCENT, width=0)
-        c.create_text(x, self.px(140), text='OWL FORK  ·  PC port by Lesca', anchor='w', fill=ACCENT, font=self.font(10, 'bold'))
+        c.create_text(x, self.px(140), text=f'OWL {OWL_VERSION} BY {OWL_AUTHOR.upper()}  ·  PC port by Lesca', anchor='w', fill=ACCENT, font=self.font(10, 'bold'))
         c.create_line(0, height - 1, width, height - 1, fill=LINE)
 
     # -- helpers ----------------------------------------------------------------------------

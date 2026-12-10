@@ -93,7 +93,10 @@ function shown(item) {
 }
 
 async function setValue(key, value) {
-  S.values[key] = await api().set(key, value);
+  const r = await api().set(key, value);
+  // A preset (or a change that makes it Custom) returns every value: redraw the page.
+  if (r && typeof r === 'object' && r.values) { S.values = r.values; renderPage(); return; }
+  S.values[key] = r;
   if (S.pages.some(p => JSON.stringify(p).includes(`"show_if":{"key":"${key}"`))) renderPage();
 }
 
@@ -506,7 +509,8 @@ function render() {
       h('div.links',
         h('button.link-btn.paypal', { title: T('donate'), onclick: () => api().open_url('donate') }, icon('heart'), 'PayPal'),
         h('button.link-btn.discord', { title: T('discord_join'), onclick: () => api().open_url('discord') }, icon('chat'), 'Discord')),
-      h('div.version', h('b', 'OWL'), ` fork of Lesca · v${S.version}`)));
+      h('div.version', h('b', `OWL ${S.owl_version || ''}`), ` by ${S.owl_author || 'Buser'}`, h('br'),
+        `based on Lesca's port v${S.version}`)));
   const main = h('main.main', h('div.scroll'), h('footer.actionbar'));
   app.replaceChildren(side, main);
   renderPage();

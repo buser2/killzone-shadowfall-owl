@@ -1,5 +1,8 @@
-KILLZONE SHADOW FALL - Native Windows port (Lesca) - Beta 0.3.0
-=================================================================
+KILLZONE SHADOW FALL OWL 1.0 - by Buser
+=======================================
+  OWL is Buser's fork of Lesca's native Windows port (v0.8.1): bullet holes, lighting flicker
+  fix, true 4K (DLAA), HDR output, SMAA, NVIDIA Reflex, AI texture packs built from your own
+  game files, graphics presets with auto-detect, and speed fixes. See CHANGELOG-OWL.md.
 
   Ports Discord (report problems, suggest features, hear about new ports first):
   https://discord.gg/UYFcV5rbDw
@@ -34,11 +37,19 @@ Tested setup
   Shader compilation barely stutters, even on a first play, and levels load fast.
   Not tested yet on AMD GPUs or Intel CPUs.
 
-Resolution above 1080p (Graphics > Render resolution, method under Advanced)
-  - AMD FSR 3.1 (recommended, any GPU) or NVIDIA DLSS (GeForce RTX): the game renders at 1080p
-    and the upscaler takes it to 1440p, 1800p or 4K; HUD, menus and videos are drawn sharp at
-    that resolution. Sharp (sub-pixel jitter) and stable (the game's own motion vectors).
-  - Classic: a game patch makes the game render at that resolution (heavier, more glitches).
+Graphics preset (Graphics, at the top)
+  Auto picks Low / Medium / High / Ultra and FSR or DLSS for your graphics card. Change any
+  option afterwards and the preset becomes Custom. The in-game menu (Insert) has the same presets.
+
+Resolution above 1080p (Graphics > Render resolution and Upscaling)
+  - AMD FSR 3.1 (any GPU), FSR 4 (Radeon RX 9000) or NVIDIA DLSS (GeForce RTX): HUD, menus and
+    videos are drawn sharp at the output resolution.
+  - Quality "Full resolution (DLAA)" renders the 3D scene at the full output resolution (true
+    4K at 4K); the other qualities render smaller and upscale.
+
+AI texture pack (Graphics > Image > AI texture pack)
+  The launcher builds a pack of AI-upscaled textures from your own game files: Quick, Balanced
+  or Best (a few hours on a fast GPU; it can stop and resume). Nothing is downloaded.
 
 Frame generation (Graphics > Frame generation, experimental)
   - AMD FSR 3.1 (any GPU) or NVIDIA DLSS (GeForce RTX 40/50; other cards get FSR 3.1): a frame
@@ -114,6 +125,7 @@ Reporting bugs
   the logs folder of that session (Logs button in the launcher).
 
 Credits
+  OWL fork and launcher: Buser. Original Killzone Shadow Fall port: Lesca.
   Based on gow3_pc / SpartanPort (Felipe Prado) and the bloodborne_pc lineage (deadinside28,
   Supermedo), with fixes from uncharted_pc (Supermedo) and iss_pc (HayatoG), and the shadPS4
   graphics core (GPL-2.0 license). AMD FSR 3.1 and NVIDIA DLSS (licenses in licenses\).
@@ -156,12 +168,20 @@ Equipo probado
   a fin. La compilación de shaders casi no da tirones, aun en la primera partida, y los niveles
   cargan rápido. Todavía no fue probado en gráficas AMD ni en procesadores Intel.
 
-Resolución mayor a 1080p (Gráficos > Resolución de render, el método en Avanzado)
-  - AMD FSR 3.1 (recomendado, cualquier GPU) o NVIDIA DLSS (GeForce RTX): el juego renderiza en
-    1080p y el reescalador lo lleva a 1440p, 1800p o 4K; el HUD, los menús y los videos se
-    dibujan nítidos a esa resolución. Nítido (jitter de subpíxel) y estable (los vectores de
-    movimiento del propio juego).
-  - Clásico: un parche hace que el juego renderice a esa resolución (más exigente, más errores).
+Ajuste de gráficos (Gráficos, arriba de todo)
+  Auto elige Bajo / Medio / Alto / Ultra y FSR o DLSS según tu placa de video. Si cambiás una
+  opción después, pasa a Personalizado. El menú del juego (Insert) tiene los mismos ajustes.
+
+Resolución mayor a 1080p (Gráficos > Resolución de render y Escalado)
+  - AMD FSR 3.1 (cualquier GPU), FSR 4 (Radeon RX 9000) o NVIDIA DLSS (GeForce RTX): el HUD, los
+    menús y los videos se dibujan nítidos a la resolución de salida.
+  - La calidad "Resolución completa (DLAA)" renderiza la escena 3D a la resolución de salida
+    completa (4K real en 4K); las demás renderizan más chico y reescalan.
+
+Pack de texturas IA (Gráficos > Imagen > Pack de texturas IA)
+  El launcher arma un pack de texturas reescaladas con IA a partir de tus propios archivos del
+  juego: Rápido, Equilibrado o Mejor (unas horas en una GPU rápida; se puede pausar y seguir).
+  No se descarga nada.
 
 Generación de frames (Gráficos > Generación de frames, experimental)
   - AMD FSR 3.1 (cualquier GPU) o NVIDIA DLSS (GeForce RTX 40/50; en otras placas usa FSR 3.1):
@@ -240,6 +260,7 @@ Reportar errores
   carpeta de logs de esa partida (botón Logs en el launcher).
 
 Créditos
+  Fork OWL y launcher: Buser. Port original de Killzone Shadow Fall: Lesca.
   Basado en gow3_pc / SpartanPort (Felipe Prado) y la línea bloodborne_pc (deadinside28,
   Supermedo), con arreglos de uncharted_pc (Supermedo) e iss_pc (HayatoG), y el núcleo gráfico
   de shadPS4 (licencia GPL-2.0). AMD FSR 3.1 y NVIDIA DLSS (licencias en licenses\).

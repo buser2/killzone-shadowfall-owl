@@ -1,10 +1,22 @@
 # OWL fork changelog
 
-OWL is a fork of [lesca-191204/killzone-shadowfall-pc](https://github.com/lesca-191204/killzone-shadowfall-pc)
+OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github.com/lesca-191204/killzone-shadowfall-pc)
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
-## Unreleased
+## OWL 1.0 (unreleased)
+
+### Launcher and in-game menu
+- Graphics presets: Auto / Low / Medium / High / Ultra / Custom at the top of the Graphics page.
+  Auto reads the graphics card (nvidia-smi, else the Windows registry): DLSS on GeForce RTX, FSR 4
+  on Radeon RX 9000, FSR 3.1 otherwise; Ultra from 16 GB of video memory, High from 10, Medium
+  from 6. Ultra = full resolution (DLAA), 16x filtering, texture sharpness 0, detail distance
+  300%. Changing one of those options by hand makes the preset Custom. The in-game menu (Image)
+  has Low / Medium / High / Ultra buttons.
+- Resolution labels: both windows listed five labels for the four sizes left after 720p, so
+  each size showed the previous one's name.
+- Credits: "OWL 1.0 by Buser, based on Lesca's port v0.8.1" in both launcher windows, the
+  README and the bundled readme; the bundled readme describes presets, true 4K and texture packs.
 
 ### Image quality
 - Texture packs: BC1 files with texconv's legacy "DXT1" header load (504 Best pack files were

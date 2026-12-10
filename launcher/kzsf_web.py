@@ -201,8 +201,8 @@ class Api:
         c, t = self._core, self._t
         aspects = {'2560x1080': '21:9', '3440x1440': '21:9', '3840x1600': '21:9', '5120x1440': '32:9'}
 
-        def select(key, label, values, labels, help_key=None, **extra):
-            return {'type': 'select', 'key': key, 'label': t(label), 'help': t(help_key) if help_key else '',
+        def select(key, label, values, labels, help_key=None, help_text='', **extra):
+            return {'type': 'select', 'key': key, 'label': t(label), 'help': t(help_key) if help_key else help_text,
                     'options': [[v, l] for v, l in zip(values, labels)], **extra}
 
         def toggle(key, label, help_key=None, **extra):
@@ -215,6 +215,10 @@ class Api:
         upscaled = {'key': 'res_method', 'not': ['patch']}
         graphics = {'id': 'graphics', 'icon': 'monitor', 'title': t('tab_graphics'), 'note': t('graphics_note'),
                     'sections': [
+            {'title': t('graphics_preset'), 'items': [
+                select('graphics_preset', 'graphics_preset', c.GRAPHICS_PRESETS, t('gp_labels'), None,
+                       help_text=t('graphics_preset_help', gpu=self._card_text())),
+            ]},
             {'title': t('sec_display'), 'items': [
                 select('display_mode', 'display_mode', c.DISPLAY_MODES,
                        [t('mode_windowed'), t('mode_borderless'), t('mode_fullscreen')]),
@@ -365,12 +369,14 @@ class Api:
         for key in ('window_size', 'mouse_look', 'mouse_sens', 'mouse_invert', 'mouse_turn_boost', 'smart_pending',
                     'precompile', 'draw_pipe', 'nowait_writes', 'fast_locks', 'res_method', 'discord_rpc', 'pad_dead_zone',
                     'pad_speaker', 'quick_menu', 'quick_menu_hint', 'prompt_style', 'upscale_quality',
-                    'check_updates', 'game_language', 'menu_combo'):
+                    'check_updates', 'game_language', 'menu_combo', 'graphics_preset'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
         values['ultrawide'] = s.get('ultrawide') if s.get('ultrawide') in c.ULTRAWIDE else 'off'
         values['frame_gen'] = s.get('frame_gen') if s.get('frame_gen') in c.FRAME_GENS else 'off'
         values['res_method'] = s.get('res_method') if s.get('res_method') in c.RES_METHODS else 'upscale'
+        if values['graphics_preset'] not in c.GRAPHICS_PRESETS:
+            values['graphics_preset'] = 'custom'
         if values['upscale_quality'] not in c.UPSCALE_QUALITIES:
             values['upscale_quality'] = 'native'
         values['launcher_theme'] = s.get('launcher_theme') if s.get('launcher_theme') in THEMES else 'vektan'
@@ -417,7 +423,7 @@ class Api:
 
     def get_state(self):
         c = self._core
-        return {'lang': c.LANG, 'version': c.VERSION, 'texts': self._texts(), 'pages': self._pages(),
+        return {'lang': c.LANG, 'version': c.VERSION, 'owl_version': c.OWL_VERSION, 'owl_author': c.OWL_AUTHOR, 'texts': self._texts(), 'pages': self._pages(),
                 'values': self._values(), 'game': self._game(), 'art': self._art('pic0.png', 1600),
                 'icon': self._art('icon0.png', 128), 'key_map': self._settings['key_map'],
                 'pad_map': self._settings['pad_map'], 'playing': self._process is not None,
@@ -432,10 +438,26 @@ class Api:
         c = self._core
         if key == 'launcher_theme' and value not in THEMES:
             value = 'vektan'
+        if key == 'graphics_preset':
+            value = value if value in c.GRAPHICS_PRESETS else 'custom'
+            graphics, _ = c.apply_preset(value, self._settings, self._card())
+            self._settings['graphics_preset'] = value
+            c.save_launcher(self._settings)
+            if graphics:
+                self._graphics.update(graphics)
+                c.save_graphics(graphics)
+            return {'values': self._values()}
+        # Changing an option of the preset by hand makes it Custom.
+        custom = key in c.PRESET_KEYS and self._settings.get('graphics_preset', 'custom') != 'custom'
+        if custom:
+            self._settings['graphics_preset'] = 'custom'
         if key in c.GRAPHICS_DEFAULTS:
             value = ('1' if value else '0') if isinstance(value, bool) else str(value)
             self._graphics[key] = value
             c.save_graphics({key: value})
+            if custom:
+                c.save_launcher(self._settings)
+                return {'values': self._values()}
             return value
         if key == 'fov':
             value = c.fov_percent(value)
@@ -449,7 +471,16 @@ class Api:
             value = str(value)
         self._settings[key] = value
         c.save_launcher(self._settings)
-        return value
+        return {'values': self._values()} if custom else value
+
+    def _card(self):
+        if not hasattr(self, '_card_cache'):
+            self._card_cache = self._core.graphics_card()
+        return self._card_cache
+
+    def _card_text(self):
+        name, mb = self._card()
+        return f'{name}, {round(mb / 1024)} GB' if name else '?'
 
     def assign_key(self, name, key):
         """The capture of the page: a key serves one button, whichever had it gets this one's old key."""
