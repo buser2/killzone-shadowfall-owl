@@ -235,7 +235,7 @@ class Api:
             ]},
             {'title': t('sec_upscaling'), 'subtitle': t('sec_upscaling_sub'), 'items': [
                 select('res_method', 'res_method', c.RES_METHODS,
-                       [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss'), t('res_method_patch')],
+                       [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss')],
                        'res_method_help'),
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
                  'show_if': {'key': 'res_method', 'in': ['fsr4']}},

@@ -913,9 +913,9 @@ void PerformanceTab() {
             }
             InfoRow("Render resolution", text);
         } else {
-        static const char* const resolution_labels[] = {"Native (1080p)", "480p", "720p", "1440p", "1800p", "4K"};
-        ChoiceRow("Render resolution", s.render_resolution, resolution_labels, nullptr, int(G::Resolutions.size()),
-                  "The resolution the game draws at. Higher is sharper and slower.");
+        // The classic game resolution patch is retired (run.py never applies it): sizes above
+        // 1080p go through the launcher (output resolution + FSR / DLSS quality).
+        InfoRow("Render resolution", "1920 x 1080 (higher: launcher > Graphics)");
         }
         static const bool fps_patches = [] {
             const char* env = std::getenv("GOW3_FPS_PATCHES");

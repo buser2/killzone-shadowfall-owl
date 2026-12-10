@@ -244,12 +244,10 @@ TEXTS = {
                      'pesado. Funciona en placas con Vulkan 1.3 y punto entero de 8 bits (RTX 20 o más nuevas, '
                      'Radeon RX 6000/7000/9000, Arc). Los archivos vienen de FireBurn/Q2RTX en GitHub '
                      '(compilados del código FidelityFX de AMD, licencia MIT). Sin ellos o en otra placa usa FSR 3.1.',
-        'res_method_patch': 'Clásico: parche del juego',
         'res_method_help': 'Solo cambia algo por encima de 1080p. FSR 3.1 (recomendado): el juego renderiza en '
                            '1080p y FSR lleva la imagen a la resolución elegida, con HUD, menús y videos nítidos. '
-                           'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras placas usa FSR 3.1). Clásico: '
-                           'el juego mismo renderiza a esa resolución; más exigente, y pueden aparecer parpadeos '
-                           'de luz, una sombra que sigue a la cámara y videos con zoom.',
+                           'DLSS: lo mismo con NVIDIA DLSS (GeForce RTX; en otras placas usa FSR 3.1). Para la escena a '
+                           'la resolución completa, elegí Calidad: Resolución completa (DLAA).',
         'upscale_quality': 'Calidad de FSR / DLSS',
         'uq_full': 'Resolución completa (DLAA, la más nítida)', 'uq_native': 'Nativa (escena 1080p)', 'uq_quality': 'Calidad', 'uq_balanced': 'Equilibrado',
         'uq_performance': 'Rendimiento', 'uq_ultra': 'Ultra rendimiento',
@@ -487,12 +485,10 @@ TEXTS = {
                      'cards with Vulkan 1.3 and 8-bit integer dot product (RTX 20 or newer, Radeon RX '
                      '6000/7000/9000, Arc). The files come from FireBurn/Q2RTX on GitHub (built from AMD’s '
                      'MIT-licensed FidelityFX source). Without them or on other cards it uses FSR 3.1.',
-        'res_method_patch': 'Classic: game patch',
         'res_method_help': 'Only matters above 1080p. FSR 3.1 (recommended): the game renders at 1080p and FSR '
                            'takes the image to the chosen resolution, with sharp HUD, menus and videos. DLSS: the '
-                           'same with NVIDIA DLSS (GeForce RTX; other cards get FSR 3.1). Classic: the game itself '
-                           'renders at that resolution; heavier, and lighting flicker, a shadow following the '
-                           'camera and zoomed-in videos may appear.',
+                           'same with NVIDIA DLSS (GeForce RTX; other cards get FSR 3.1). For the scene at the full '
+                           'resolution, pick Quality: Full resolution (DLAA).',
         'perf_heading': 'Performance',
         'draw_pipe': 'Parallel drawing (2 GPU threads)',
         'nowait_writes': 'Game copies without waiting for the GPU',
@@ -798,7 +794,10 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'language': '', 'window_s
 DISCORD_ID = '1562348304153706608'
 DISCORD_IMAGE = 'logo'
 DISCORD_DETAILS = 'PC Port by Lesca'
-RES_METHODS = ('upscale', 'fsr4', 'dlss', 'patch')
+# The classic game resolution patch ('patch') was retired on 2026-12-10: it broke the HUD counters
+# and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
+# the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
+RES_METHODS = ('upscale', 'fsr4', 'dlss')
 # FSR / DLSS quality modes: the game's render size per output (resolution patches of that name in
 # patches/Killzone_Shadow_Fall.xml, tools/make_kzsf_res_patches.py). The usual 67 / 58 / 50 / 33 %
 # per axis, never above the game's own 1080p (larger patches bring lighting artifacts).
@@ -835,7 +834,7 @@ FPS_LIMITS = ('30', '60', '144', '240', '0')
 # Above 60 the game is not vblank paced: vblank runs at 480 Hz and the present thread caps the rate
 # (GOW3_FPS_LIMIT). The engine measures frame time with the guest TSC, so game speed is unchanged.
 EXPERIMENTAL_FPS = ('144', '240', '0')
-RENDER_RESOLUTIONS = ('720p', 'native', '1440p', '1800p', '4K')  # patches/Killzone_Shadow_Fall.xml
+RENDER_RESOLUTIONS = ('native', '1440p', '1800p', '4K')  # the output size (port-side; 720p was patch-only)
 ANISOTROPY = ('0', '2', '4', '8', '16')
 MIP_BIASES = ('-2.0', '-1.0', '-0.5', '0', '0.5', '1.0', '2.0')
 LOD_DISTANCES = ('50', '75', '100', '150', '200', '300')
@@ -980,6 +979,8 @@ def load_launcher():
                                  else kind(float(ini[key])))
             except ValueError:
                 pass
+    if settings.get('res_method') == 'patch':
+        settings['res_method'] = 'dlss'
     # Upscaler / frame generation chosen in the in-game menu (gow3_overlay.cpp UpscalingSection).
     if ini.get('upscaling_from_menu') == '1':
         if ini.get('frame_gen') in FRAME_GENS:
@@ -2286,8 +2287,7 @@ class Launcher:
             self.settings['res_method'] = value
             save_launcher(self.settings)
         self.choice(parent, tr('res_method'), RES_METHODS,
-                    [tr('res_method_upscale'), tr('res_method_fsr4'), tr('res_method_dlss'),
-                     tr('res_method_patch')],
+                    [tr('res_method_upscale'), tr('res_method_fsr4'), tr('res_method_dlss')],
                     method, set_method)
         self.note(parent, '      ' + tr('res_method_help'))
         self.fsr4_row(parent)

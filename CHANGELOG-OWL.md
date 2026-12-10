@@ -7,6 +7,12 @@ to build.
 ## Unreleased
 
 ### Image quality
+- Classic game resolution patch retired (Jan, 2026-12-10). It made the game itself render above
+  1080p and broke the HUD counters (half size, wrong place) and zoomed the videos. The launcher no
+  longer offers "Classic: game patch" or the 720p size; a saved "patch" method becomes DLSS (which
+  falls back to FSR 3.1 by itself), run.py never selects a Resolution Patch, and the in-game
+  Render resolution row is information only. True-resolution scenes: FSR / DLSS quality "Full
+  resolution (DLAA)".
 - True 4K scene (step 20): FSR / DLSS quality "Full resolution (DLAA)" (launcher Graphics, in-game
   Upscaling quality). The 3D scene renders at the output size through the scene-size hook (the
   quality modes' path) with the game's video memory grown by the "Scene memory" patch, while the

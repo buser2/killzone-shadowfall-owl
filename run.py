@@ -205,6 +205,9 @@ def main():
         print(f"Graphics: output {env['GOW3_OUTPUT_RES']} by the port (game at 1080p)", flush=True)
     else:
         env.pop('GOW3_RENDER_RES', None)
+    # The classic game resolution patch is retired (HUD counters, zoomed videos): a render size
+    # stored by an older launcher or the in-game menu never selects it.
+    graphics = dict(graphics, render_resolution='native')
     env.update(graphics_options.environment(graphics))
     if not env.get('GOW3_FSR411_DIR') and not (PORT / 'fsr4_411').is_dir() and (data / 'fsr4_411').is_dir():
         env['GOW3_FSR411_DIR'] = str(data / 'fsr4_411')
