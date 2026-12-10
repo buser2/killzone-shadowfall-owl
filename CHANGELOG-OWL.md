@@ -7,14 +7,14 @@ to build.
 ## Unreleased
 
 ### Fixes
-- One-frame lighting flashes (~3-5/s, a bright frame, a slightly bright one, then a dark one):
-  the SSAO pass read a stale copy of a 128x1 table the game rewrites every frame. Small images
-  the CPU may have written were compared by a hash of only their first 8x8 texels (upstream
-  shadPS4 behaviour), so a table written over another one starting with the same texels kept
-  the old contents, the AO came out as 1.0 (no occlusion) for a frame, and its temporal history
-  took ~25 frames to settle. All bytes are hashed now (they are under a page). Toggle bit 59
-  restores the old check; "Stale 8x8 hash:" lines in game.log name the cases. Pending an
-  in-game test.
+- One-frame lighting flashes (~3-5/s: a bright frame, a slightly bright one, then a dark one) are
+  fixed. The SSAO pass samples a 128x1 table the game writes into recycled per-frame memory. When
+  another effect's table had been uploaded at the same address in between, the texture cache's
+  "maybe written" check compared memory with its previous check instead of with what it last
+  uploaded, declared the image unchanged and kept the other table: the AO came out as 1.0 (no
+  occlusion) for that frame. Small images are now compared, all bytes, with their last upload.
+  Measured in game: 0-0.4 flash frames/s with the fix, 3.5-4.4 without (toggle bit 59 restores
+  the upstream check). Found with read-time input dumps (`GOW3_DIAG_INPUTS`).
 - Guest mip counts are clamped to the image's full mip chain (from upstream shadPS4 pull request
   #5453); "Mip clamp:" log lines name affected textures (none seen in Killzone so far).
 
