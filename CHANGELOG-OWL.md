@@ -15,6 +15,10 @@ to build.
   occlusion) for that frame. Small images are now compared, all bytes, with their last upload.
   Measured in game: 0-0.4 flash frames/s with the fix, 3.5-4.4 without (toggle bit 59 restores
   the upstream check). Found with read-time input dumps (`GOW3_DIAG_INPUTS`).
+  The same fix ends the "flashing light haze near lamps" listed under known issues: in a hazy
+  tunnel with lamps (chapter 2) the fix gave 0 flash events in two still 10 s segments, the
+  upstream check 26 and 30, most of them around the lamp. The dust specks under lamps are the
+  game's own effect (they match a PS4 recording of the same chapter) and are not a bug.
 - Guest mip counts are clamped to the image's full mip chain (from upstream shadPS4 pull request
   #5453); "Mip clamp:" log lines name affected textures (none seen in Killzone so far).
 
@@ -79,7 +83,6 @@ Tested with clang 23.1.7 and CMake 4.5.1.
 ## Known issues
 - `tests/test_pad.c` and `tests/test_pad_map.c` do not link (missing stubs; already so upstream
   for most symbols, `gow3gpu_adaptive_triggers` added by OWL).
-- Flashing light haze and speckled particles near lamps (seen on v0.8.1 before any OWL change).
 - The 120 FPS patch is not found in CUSA00190 01.81.
 
 ## Before publishing
