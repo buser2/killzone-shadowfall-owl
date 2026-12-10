@@ -7,6 +7,30 @@ to build.
 ## Unreleased
 
 ### Performance
+- CPU speed (step 13): about 18-22% higher frame rate at 4K output (DLSS from the 1080p scene),
+  chapter 2 checkpoint, uncapped by env but at the 144 FPS limit of settings.ini: standing 114 FPS
+  before vs 134-136 FPS after, 139 FPS with core pinning; walking 115 vs 134-139; 99th-percentile
+  frame time ~11.3 ms vs ~9.6 ms (alternating runs, 2 per variant). Profiling first showed the GPU
+  idle ~4 of 9.5 ms per frame and the port's three GPU-pipeline threads (command processor, draw
+  recorder, Vulkan recorder) at ~95% CPU: the command processor is the limit, the other two spin
+  while waiting. Taken from BlackPope215's fork (cherry-picked, `-x` notes in the commits):
+  - GPU-written images kept instead of written back and evicted under memory pressure
+    (SpartanPort #1374; the write-back stalled a frame).
+  - No draw-pipe drain for memory the GPU never mapped; device-local staging blocks from the start.
+  - Pipeline-cache programs on a Windows SRW lock; draw preparation wakes one worker per buffer.
+  - Guest threads and rwlocks found in their lists move to the front (`GOW3_REGISTRY_FRONT=0`: old).
+  - Dirty register blocks scanned 64 bits at a time.
+  - Shader binary info position remembered per frame and recent permutations compared first
+    (`GOW3_PARAMS_CACHE=0`, `GOW3_PERM_MRU=0` turn them off).
+  - A compile job a draw waits for and no worker has started runs on the waiting thread
+    (`GOW3_WAIT_RUNS_JOB=0`: wait as before): shorter shader-compile stalls in new areas.
+  - Core pinning: the three GPU-pipeline threads get a physical core each, everything else stays
+    off those cores (Windows CPU sets). OWL makes it the default where the CPU has SMT and 6+
+    cores; `GOW3_PIN=0` turns it off.
+  - Flat per-function profile for chosen threads (`GOW3_PROFILE_FLAT`).
+  Checked after the change: lighting-flash metric at the flicker spot 0.00-0.27 flash frames/s (old
+  bug ~4/s), bullet-hole decal captures keeping triangles 78 of 148 vs 74 of 141 before, no new
+  errors in the log.
 - SMAA 1x (Medium: luma edges, threshold 0.1, 8 search steps), written for the port from the
   published algorithm (Jimenez et al. 2012) with the reference area/search lookup textures
   (`gpu/third_party/smaa`, MIT). Image tab -> Sharpening -> Anti-aliasing (SMAA), `smaa` in

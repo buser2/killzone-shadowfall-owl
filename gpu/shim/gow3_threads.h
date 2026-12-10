@@ -37,7 +37,7 @@ inline void MakeBackground() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
 }
 
-/// gow3: GOW3_PIN=1: the GPU pipeline's three busy threads (command processor, draw recorder,
+/// gow3: GOW3_PIN (OWL: default on, 0 = off): the GPU pipeline's three busy threads (command processor, draw recorder,
 /// Vulkan recorder: slots 0..2) each get a physical core of their own, and every other thread of
 /// the process stays off those cores (Windows CPU sets). They spin while waiting for each other,
 /// and anything sharing a core's second hardware thread slowed them: restricting the whole
@@ -59,8 +59,10 @@ inline void PinHot(unsigned slot) {
     static SetThread set_thread = nullptr;
     static std::once_flag once;
     std::call_once(once, [] {
+        // OWL: on by default (5800X3D, 4K DLSS: +3-4% on top of the step 13 changes);
+        // GOW3_PIN=0 turns it off.
         const char* env = std::getenv("GOW3_PIN");
-        if (!env || env[0] != '1') {
+        if (env && env[0] == '0') {
             return;
         }
         const HMODULE kernel = GetModuleHandleA("kernel32.dll");
