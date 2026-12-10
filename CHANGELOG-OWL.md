@@ -7,6 +7,15 @@ to build.
 ## Unreleased
 
 ### Performance
+- SMAA 1x (Medium: luma edges, threshold 0.1, 8 search steps), written for the port from the
+  published algorithm (Jimenez et al. 2012) with the reference area/search lookup textures
+  (`gpu/third_party/smaa`, MIT). Image tab -> Sharpening -> Anti-aliasing (SMAA), `smaa` in
+  settings.ini, `GOW3_SMAA=0|1`. Off by default. Runs on the game's picture before FSR 1 / RCAS,
+  only when no upscaler (DLSS / FSR) runs: those antialias on their own, and the menu says so.
+  Measured at the chapter 2 checkpoint, upscaler off, 1080p game image shown at 4K (two
+  alternating off/on pairs): pixels with a hard luma step 0.157-0.158% off vs 0.117% on (-26%),
+  FPS unchanged within noise (~108-109 both). The game draws its HUD into the picture, so HUD
+  text gets slightly softer too.
 - Profile-guided build: about 10-13% higher frame rate. The build script already supported
   `GOW3_PGO=generate` / `use`; the profile (`pgo/kzsf.profdata`, from 5 minutes of chapter 2:
   menu, load, standing and walking) is now in place and `bash build.sh` uses it automatically

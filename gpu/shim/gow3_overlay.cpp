@@ -721,6 +721,11 @@ void ImageTab() {
         ImGui::BeginDisabled(!s.rcas || rcas_blocked);
         SliderRow("Sharpening strength", s.rcas_strength, 0, 100, "%d%%", "How strong the sharpening is.");
         ImGui::EndDisabled();
+        const bool smaa_blocked = s.smaa && !s.smaa_applied;
+        CheckRow("Anti-aliasing (SMAA)", s.smaa,
+                 smaa_blocked ? "No effect: DLSS or FSR already smooths edges."
+                              : "Smooths jagged edges of the game's picture (SMAA 1x). For play "
+                                "without DLSS or FSR; costs well under 1 ms.");
         ImGui::EndTable();
     }
     if (KillzoneMenu()) {

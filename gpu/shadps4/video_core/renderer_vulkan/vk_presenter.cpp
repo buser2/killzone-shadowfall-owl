@@ -334,6 +334,7 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     }
 
     fsr_pass.Create(device, instance.GetAllocator(), num_images);
+    smaa_pass.Create(device, instance.GetAllocator(), num_images);
     // gow3: frames are composed in RGBA8 (what frame generation reads and writes) and blitted
     // into the swapchain's format.
     pp_pass.Create(device, FrameGenerator::ColorFormat);
@@ -827,6 +828,11 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         fsr_settings.use_rcas &&
         Gow3Graphics::FsrPassRuns(fsr_settings.enable, true, int(image_size.width), int(image_size.height),
                                   int(frame->width), int(frame->height));
+    // gow3: SMAA on the game's own picture; DLSS / FSR output is already antialiased.
+    Gow3Settings::Get().smaa_applied = graphics.smaa && !upscaled;
+    if (graphics.smaa && !upscaled) {
+        image_view = smaa_pass.Render(cmdbuf, image_view, view_info.format, image_size);
+    }
     image_view = fsr_pass.Render(cmdbuf, image_view, image_size, {frame->width, frame->height},
                                  fsr_settings, frame->is_hdr && pp_settings.hdr == 1);
 

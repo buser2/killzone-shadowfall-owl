@@ -81,6 +81,10 @@ struct Values {
     std::atomic<bool> async_shaders{true};
     std::atomic<bool> fsr1{false};
     std::atomic<bool> rcas{true};
+    /// SMAA 1x on the game's picture when no upscaler runs (GOW3_SMAA). smaa_applied: it ran
+    /// last frame (the upscalers antialias on their own).
+    std::atomic<bool> smaa{false};
+    std::atomic<bool> smaa_applied{false};
     std::atomic<int> rcas_strength{75};
     /// Set by the presenter: sharpening ran on the last frame (it needs FSR 1 when the game's
     /// image is smaller than the window).
