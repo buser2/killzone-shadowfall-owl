@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include <array>
 #include <chrono>
 #include <deque>
@@ -66,6 +68,12 @@ public:
 
     /// The game's picture before its UI (`source`, General layout), blitted into the slot of
     /// this capture in `format` (the display buffer's), `w` x `h`.
+    /// gow3: captures (and the HUD-free picture) also run for HDR highlight boost, which
+    /// keeps the HUD at paper white (set by Presenter::SetHDR).
+    static inline std::atomic<bool> hud_split_wanted{false};
+    bool CaptureWanted() const {
+        return Wanted() || hud_split_wanted.load(std::memory_order_relaxed);
+    }
     void CaptureHudless(vk::CommandBuffer cmdbuf, vk::Image source, u32 source_width,
                         u32 source_height, vk::Format format, u32 w, u32 h);
 

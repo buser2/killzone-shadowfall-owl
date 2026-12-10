@@ -843,7 +843,33 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     // the post process pass still sRGB encoded and has to be decoded there instead.
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
-    pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings);
+    // gow3: HDR highlight boost keeps the HUD at paper white: compare with the HUD-free picture.
+    vk::ImageView hudless_for_hdr{};
+    if (pp_settings.hdr == 2 && pp_settings.peak > pp_settings.paper_white + 1.0f && upscaled) {
+        frame_generator->Select(cpu_address);
+        vk::Extent2D size{};
+        if (const auto view = frame_generator->Hudless(view_info.format, size);
+            view && size == image_size) {
+            hudless_for_hdr = view;
+        }
+    }
+    pp_settings.hud_split = hudless_for_hdr ? 1u : 0u;
+    if (pp_settings.hdr == 2 && pp_settings.peak > pp_settings.paper_white + 1.0f) {
+        // Reported for the first 600 boosted frames only (once per run).
+        static u32 frames = 0, split = 0, not_upscaled = 0;
+        if (frames > 600) {
+            frames = 601;
+        } else {
+            ++frames;
+        }
+        split += hudless_for_hdr ? 1 : 0;
+        not_upscaled += upscaled ? 0 : 1;
+        if (frames == 600) {
+            std::printf("HDR HUD split: %u of %u frames (%u without an upscaler)\n", split, frames,
+                        not_upscaled);
+        }
+    }
+    pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings, hudless_for_hdr);
 
     // gow3: frame generation: the frame between the previous frame and this one. Killzone's
     // scene frames come through the port's display buffer (upscaled), unlike uncharted_pc.
@@ -1417,6 +1443,7 @@ void Presenter::SetHDR(bool enable) {
     pp_settings.peak = pp_settings.paper_white +
                        std::max(peak - pp_settings.paper_white, 0.0f) *
                            float(std::clamp(s.hdr_boost.load(), 0, 100)) / 100.0f;
+    FrameGenerator::hud_split_wanted = expand && pp_settings.peak > pp_settings.paper_white + 1.0f;
     if (guest || expand || swapchain.GetHDR()) {
         swapchain.SetHDR(guest || expand);
     }

@@ -168,7 +168,7 @@ void FrameGenerator::EnsureInputs(Slot& slot, u32 w, u32 h) {
 
 vk::ImageView FrameGenerator::BeginCapture(vk::CommandBuffer cmdbuf, vk::ImageView depth, u32 w,
                                            u32 h) {
-    if (!Wanted() || !depth || !w || !h) {
+    if (!CaptureWanted() || !depth || !w || !h) {
         return {};
     }
     CreatePipeline();
@@ -262,7 +262,7 @@ void FrameGenerator::EndCapture(vk::CommandBuffer cmdbuf, std::array<float, 2> j
 
 void FrameGenerator::CaptureHudless(vk::CommandBuffer cmdbuf, vk::Image source, u32 source_width,
                                     u32 source_height, vk::Format format, u32 w, u32 h) {
-    if (!Wanted() || filling < 0 || !w || !h || format == vk::Format::eUndefined) {
+    if (!CaptureWanted() || filling < 0 || !w || !h || format == vk::Format::eUndefined) {
         return;
     }
     Slot& slot = slots[filling];

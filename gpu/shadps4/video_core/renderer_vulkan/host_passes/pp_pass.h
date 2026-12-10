@@ -20,12 +20,13 @@ public:
         u32 srgb_input = 0;
         float paper_white = 200.0f; ///< gow3 (hdr 2): nits of SDR white
         float peak = 1000.0f;       ///< gow3 (hdr 2): nits the brightest values reach
+        u32 hud_split = 0;          ///< gow3 (hdr 2): binding 1 holds the HUD-free picture
     };
 
     void Create(vk::Device device, vk::Format surface_format);
 
     void Render(vk::CommandBuffer cmdbuf, vk::ImageView input, vk::Extent2D input_size,
-                Frame& output, Settings settings);
+                Frame& output, Settings settings, vk::ImageView hudless = {});
 
 private:
     vk::UniquePipeline pipeline{};

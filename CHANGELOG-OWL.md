@@ -7,6 +7,11 @@ to build.
 ## Unreleased
 
 ### Performance
+- HDR highlight boost keeps the HUD at paper white when DLSS or FSR runs: the post-process pass
+  compares the picture with the HUD-free copy (the one frame generation uses; it is now captured
+  for HDR boost too) and does not boost pixels where they differ. 4K DLSS, boost 60%, paper white
+  200: HUD white 666 -> 199 nits, scene highlights still up to ~1860 nits. Without an upscaler there
+  is no HUD-free copy and the HUD is boosted as before (the menu tooltip says so).
 - HDR output: the frame between the game's picture and the screen is now 10-bit in HDR
   (A2B10G10R10, like the HDR swapchain) instead of RGBA8, so the PQ signal is no longer cut to
   8 bits (banding in dark gradients). The post-process pass has a pipeline for each format.
@@ -14,7 +19,9 @@ to build.
   202.8 both (unchanged); distinct levels among dark pixels 8061 -> 10017 (the capture passes
   through Windows' compositor, so this only indicates the change). Frame generation (RGBA8) was
   already off in HDR.
-- CPU speed (step 13): about 18-22% higher frame rate at 4K output (DLSS from the 1080p scene),
+- CPU speed (step 13): about 17-22% higher frame rate. Re-measured with DLSS really on (1080p scene
+  -> 4K output, uncapped, 2 alternating runs each): ~102.5 FPS before vs ~120.5 FPS after. The first
+  measurement below ran without the upscaler (the launcher settings overrode the 4K test env):
   chapter 2 checkpoint, uncapped by env but at the 144 FPS limit of settings.ini: standing 114 FPS
   before vs 134-136 FPS after, 139 FPS with core pinning; walking 115 vs 134-139; 99th-percentile
   frame time ~11.3 ms vs ~9.6 ms (alternating runs, 2 per variant). Profiling first showed the GPU

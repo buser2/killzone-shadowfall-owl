@@ -694,8 +694,9 @@ void ImageTab() {
             SliderRow("HDR paper white", s.hdr_paper_white, 80, 500, "%d nits",
                       "Brightness of white text and the sky's ordinary brightness: raise it in a bright room.");
             SliderRow("HDR highlight boost", s.hdr_boost, 0, 100, "%d%%",
-                      "Stretches the brightest parts toward the peak below. The game's own HUD "
-                      "whites get brighter too. 0% = the picture as in SDR, at paper white.");
+                      "Stretches the brightest parts toward the peak below. With DLSS or FSR the "
+                      "HUD stays at paper white; without an upscaler its whites get brighter "
+                      "too. 0% = the picture as in SDR, at paper white.");
             ImGui::BeginDisabled(s.hdr_boost == 0);
             SliderRow("HDR peak brightness", s.hdr_peak, 400, 4000, "%d nits",
                       "Your display's peak brightness (e.g. 1000): where boosted highlights end.");
