@@ -380,9 +380,18 @@ void TexturePack::Upload(Entry& entry, bool limited) {
     const auto& file = entry.file;
     u32 levels = 1;
     u32 dxgi = 0;
+    // texconv writes BC1 with a legacy header (FourCC "DXT1", no DX10 part): data at 128.
+    size_t header = DdsHeader;
     if (file.size() > DdsHeader) {
+        u32 fourcc = 0;
         std::memcpy(&levels, file.data() + 28, 4);
-        std::memcpy(&dxgi, file.data() + 128, 4);
+        std::memcpy(&fourcc, file.data() + 84, 4);
+        if (fourcc == 0x31545844) { // "DXT1"
+            dxgi = DxgiBc1Unorm;
+            header = 128;
+        } else {
+            std::memcpy(&dxgi, file.data() + 128, 4);
+        }
     }
     // BC1 packs (built from BC1 game textures) take half the memory of BC7.
     entry.format = dxgi == DxgiBc5Snorm   ? vk::Format::eBc5SnormBlock
@@ -401,7 +410,7 @@ void TexturePack::Upload(Entry& entry, bool limited) {
                      .imageExtent = {w, h, 1}};
         total += u64((w + 3) / 4) * ((h + 3) / 4) * block_bytes;
     }
-    if (file.size() < DdsHeader + total) {
+    if (file.size() < header + total) {
         std::printf("Texture pack: cannot load %s\n", entry.path.c_str());
         entry.file = {};
         return;
@@ -424,7 +433,7 @@ void TexturePack::Upload(Entry& entry, bool limited) {
         .usage = vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
     });
     const auto buffer = staging.Request(total, VideoCore::MemoryType::HostUncached);
-    std::memcpy(buffer.mapped, file.data() + DdsHeader, total);
+    std::memcpy(buffer.mapped, file.data() + header, total);
     buffer.Flush();
     for (u32 m = 0; m < levels; ++m) {
         copies[m].bufferOffset += buffer.offset;

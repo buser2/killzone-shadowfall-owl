@@ -69,6 +69,23 @@ def nearly_flat(png):
     return max(ImageStat.Stat(im).stddev) < 1.5
 
 
+def dds_uniform(path):
+    """True when a DDS file's first blocks are (nearly) all the same: a blank result. The AI
+    upscaler and texconv's GPU encoder can return one without an error when the GPU runs short."""
+    size = os.path.getsize(path)
+    blocks = set()
+    with open(path, "rb") as f:
+        start = 148 if f.read(148)[84:88] == b"DX10" else 128
+        # 64 samples spread over the whole file: a big texture can have a flat strip at the top.
+        for i in range(64):
+            f.seek(start + (size - start) * i // 64 // 16 * 16)
+            chunk = f.read(4096)
+            blocks.update(chunk[j:j + 8] for j in range(0, len(chunk) - 8, 8))
+            if len(blocks) > 8:
+                return False
+    return True
+
+
 def run(cmd):
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -174,13 +191,19 @@ def main():
         eta = (total - done) / rate if rate > 0 else 0
         print(f"progress {done}/{total} eta {int(eta)}s", flush=True)
 
-    def encode(key, w, h, fmt, src, out_w, out_h):
+    def encode(key, w, h, fmt, src, out_w, out_h, orig=None):
         sub = os.path.join(work, "enc_" + key)
         os.makedirs(sub, exist_ok=True)
         try:
-            run([args.texconv, "-nologo", "-y", "--ignore-srgb", "-f", target_format(fmt), "-m", "0",
-                 "-w", str(out_w), "-h", str(out_h), "-if", "CUBIC", "-o", sub, src])
             produced = os.path.join(sub, os.path.splitext(os.path.basename(src))[0] + ".dds")
+            command = [args.texconv, "-nologo", "-y", "--ignore-srgb", "-f", target_format(fmt), "-m", "0",
+                       "-w", str(out_w), "-h", str(out_h), "-if", "CUBIC", "-o", sub, src]
+            run(command)
+            # A blank result from a detailed source: encode again on the CPU.
+            if dds_uniform(produced) and not dds_uniform(orig or src):
+                run(command[:1] + ["-nogpu"] + command[1:])
+                if dds_uniform(produced):
+                    raise RuntimeError(f"{key}: blank result")
             shutil.move(produced, os.path.join(args.pack, key + ".dds"))
             return key, out_w, out_h
         finally:
@@ -257,16 +280,17 @@ def main():
                      "-m", models, "-j", "2:2:2"])
             except RuntimeError as error:
                 print(error, file=sys.stderr)
+        sources = {e[0]: e[4] for e in colour[start:start + BATCH]}
         for key, w, h, fmt in todo:
             big = os.path.join(bout_dir, key + ".png")
-            if not os.path.exists(big):
-                skip("failed")
-                done += 1
-                continue
             scale = 4
             while scale > 1 and max(w, h) * scale > out_limit:
                 scale //= 2
-            pending.append(pool.submit(encode, key, w, h, fmt, big, w * scale, h * scale))
+            # A missing or blank upscale (the source was not flat): a plain 2x resize instead.
+            if not os.path.exists(big) or nearly_flat(big):
+                skip("upscaler failed, resized")
+                big, scale = sources[key], 2
+            pending.append(pool.submit(encode, key, w, h, fmt, big, w * scale, h * scale, sources[key]))
         collect(False)
         # Keep at most a couple of batches waiting for the encoders.
         while len(pending) > BATCH * 2:
