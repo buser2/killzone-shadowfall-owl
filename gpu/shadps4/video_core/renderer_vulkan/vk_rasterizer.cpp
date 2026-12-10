@@ -3027,6 +3027,18 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
                         vi.min_lod,
                         u64(reinterpret_cast<uintptr_t>(static_cast<VkImageView>(*image_view.image_view))),
                         vk::to_string(image.backing->state.layout));
+                    if (image.info.guest_size <= 4096 && image.info.guest_address) {
+                        const auto* g = reinterpret_cast<const u8*>(image.info.guest_address);
+                        u64 sum = 0;
+                        for (u64 k = 0; k < image.info.guest_size; ++k) {
+                            sum += g[k];
+                        }
+                        const u64 gh = XXH3_64bits(g, image.info.guest_size);
+                        capture_detail_note += fmt::format(
+                            " | guest sum {} hash {:016x} upload {:016x} {} flags {:#x} helper {}", sum,
+                            gh, image.upload_hash, gh == image.upload_hash ? "same" : "DIFF",
+                            u32(image.flags), on_helper ? 1 : 0);
+                    }
                 }
             }
 
