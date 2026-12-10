@@ -7,6 +7,11 @@ to build.
 ## Unreleased
 
 ### Image quality
+- Texture packs: BC1 files with texconv's legacy "DXT1" header load (504 Best pack files were
+  refused), and the builder rejects blank results: the AI upscaler and texconv's GPU encoder can
+  return one flat colour without an error when the GPU runs short, which turned the player's gun
+  black. Blank results are encoded again on the CPU or resized without the AI.
+- Removed the stream-out diagnostics (GOW3_STREAMOUT_DIAG) used to find the bullet-hole bug.
 - Classic game resolution patch retired (Jan, 2026-12-10). It made the game itself render above
   1080p and broke the HUD counters (half size, wrong place) and zoomed the videos. The launcher no
   longer offers "Classic: game patch" or the 720p size; a saved "patch" method becomes DLSS (which
