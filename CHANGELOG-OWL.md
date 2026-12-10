@@ -12,6 +12,10 @@ to build.
   return one flat colour without an error when the GPU runs short, which turned the player's gun
   black. Blank results are encoded again on the CPU or resized without the AI.
 - Removed the stream-out diagnostics (GOW3_STREAMOUT_DIAG) used to find the bullet-hole bug.
+- Removed the old God of War III launcher (gow3_launcher_win.py and its language, asset and Vulkan
+  helpers), its package script, the Linux AppImage packaging, the two CI workflows that built them
+  and their 17 tests. The Killzone launcher and package_kzsf.sh are unchanged; a Linux build
+  around the Killzone launcher comes with the Bazzite step.
 - Classic game resolution patch retired (Jan, 2026-12-10). It made the game itself render above
   1080p and broke the HUD counters (half size, wrong place) and zoomed the videos. The launcher no
   longer offers "Classic: game patch" or the 720p size; a saved "patch" method becomes DLSS (which

@@ -1,7 +1,7 @@
 """FSR 4 shader files (v07 INT8 model): the same set and commit as tools/fetch_fsr4_assets.sh.
 
 Built by FireBurn/Q2RTX from AMD's MIT-licensed FidelityFX SDK source; they may not ship in the
-release zip (packaging/windows/package.sh), so the launcher downloads them into fsr4_shaders next
+release zip (packaging/windows/package_kzsf.sh), so the launcher downloads them into fsr4_shaders next
 to the port, where the game reads them (GOW3_FSR4_DIR, gpu vk_fsr4.cpp).
 """
 from pathlib import Path

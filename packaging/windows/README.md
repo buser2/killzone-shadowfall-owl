@@ -24,51 +24,24 @@ Then, in the repository, build with MSYS2 CLANG64:
 
 ```bash
 git submodule update --init --recursive
-bash build.sh                      # out/gow3-probe.exe, out/gow3-gpu-capabilities.exe
-bash packaging/windows/package.sh  # dist/gow3-windows/ and .zip: God of War III.exe + DLLs
+bash build.sh                           # out/gow3-probe.exe (the game), out/kz_texextract.exe
+bash packaging/windows/package_kzsf.sh  # out/kzsf-stage/: Killzone Shadow Fall OWL.exe + DLLs
 ```
 
-For a source launcher, install Windows Python 3.10+ from python.org with Tk support. In
-PowerShell at the repository root:
+DLSS (optional): `DLSS_SDK_ROOT=<NVIDIA/DLSS checkout> bash packaging/windows/build_dlss_kzsf.sh`
+(Visual Studio 2022) builds `gow3_dlss.dll` and copies NVIDIA's DLLs and licence for the package.
 
-```powershell
-python -m pip install pillow iced-x86==1.21.0
-python launcher/gow3_launcher_win.py
-```
+The launcher is `launcher/kzsf_launcher.py` (web window `launcher/kzsf_web.py` + `launcher/web/`,
+classic Tk window with `KZSF_LAUNCHER_UI=tk`). The package freezes it with PyInstaller into
+`Killzone Shadow Fall OWL.exe`, which also runs `run.py` (`--run`) and the preparation scripts
+(`--script`): players need no Python. `run.py` is the Windows `run.sh`; from a source tree it
+adds `C:\msys64\clang64\bin` (or `$MSYS2_ROOT`) to `PATH` for DLLs.
+`scripts/patches.py` finds the game's patch sites by signature rather than one `eboot.bin` hash;
+each unmatched patch is skipped and reported.
 
-Choose the game folder in the launcher. For platform-specific tests, see
-[Tests in the root README](https://github.com/FelipePrado0/gow3_pc#tests): Windows uses Ninja
-test targets; `bash build.sh --test` runs additional runtime tests only on Linux.
-
-`run.py` is the Windows `run.sh` (same variables; works from a plain Windows Python too).
-The package freezes the launcher with PyInstaller (a private venv in `out/pyenv`, from a
-python.org Python) into `God of War III.exe`, which also runs `run.py` (`--run`), the preparation
-scripts (`--script`) and the game without the window (`--play`): players need no Python.
-The venv also receives `iced-x86`, which `scripts/isa_rewrite.py` uses for CPUs without MOVBE,
-BMI1 or LZCNT.
-`Play God of War III.exe` (`packaging/windows/play.c`) is a small native program that runs
-`God of War III.exe --play` from its folder and waits for it, for players who want to start the
-game directly with the saved settings.
-`scripts/patches.py` identifies God of War III by title ID or title and finds built-in patch
-sites by signature, rather than requiring one `eboot.bin` hash. Each unmatched patch is skipped
-and reported; this is not a guarantee that every game build works. The startup black-screen
-fix is always requested, including with patch lists saved by older launchers. The resolution
-patch and texture fix are mutually exclusive. See the root README for tested builds.
-From a source tree, `run.py` adds `C:\msys64\clang64\bin` (or `$MSYS2_ROOT`) to `PATH` for DLLs.
-
-FSR 1 and temporal upscaling (FSR 3.1, FSR 4, TAA and DLSS) are disabled in the current launcher
-and game settings path. RCAS sharpening remains available. The DLSS bridge and FSR asset tools
-remaining in the tree are experimental development code, not supported player setup steps.
-See [the historical research notes](../../docs/upscaler.md) for context.
-
-See the [feature availability table](https://github.com/FelipePrado0/gow3_pc#feature-availability)
-for differences between published packages and current source builds, including Discord Rich Presence.
-
-The launcher texts are written in English with the Russian beside them; the other languages
-are in `launcher/gow3_lang.py` (one list per language in the order of `KEYS`; a missing or
-empty text falls back to English). The icon (`launcher/gow3.ico`/`.png`) is drawn by
-`packaging/windows/make_icon.py` and built into `God of War III.exe`, `gow3-probe.exe` (the game
-window) and `gow3-gpu-capabilities.exe`.
+The old God of War III launcher (`gow3_launcher_win.py`), its package script and the Linux
+AppImage packaging were removed from the OWL fork (2026-12-10); a Linux build around the Killzone
+launcher is planned (Bazzite).
 
 ## What is different from Linux
 

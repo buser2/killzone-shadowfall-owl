@@ -192,7 +192,7 @@ void Dlss::Initialize(vk::Instance instance, vk::PhysicalDevice physical, vk::De
         impl->frame_gen_max = std::max(0, impl->api->FrameGenMaxCount());
     } else {
         std::printf("DLSS: gow3_dlss.dll predates Frame Generation (rebuild it with "
-                    "packaging/windows/build_dlss.sh)\n");
+                    "packaging/windows/build_dlss_kzsf.sh)\n");
     }
 }
 
