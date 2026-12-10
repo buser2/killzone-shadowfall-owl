@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds dist/Killzone Shadow Fall/ and dist/KillzoneShadowFall-v<version>-windows.zip: the launcher
+# Builds dist/Killzone Shadow Fall/ and dist/KillzoneShadowFall-OWL-<version>-windows.zip: the launcher
 # (Killzone Shadow Fall.exe, frozen with PyInstaller so players need no Python), the game
 # executable with the MSYS2 CLANG64 DLLs it needs, the preparation scripts and run.py.
 # Run from an MSYS2 CLANG64 shell after `bash build.sh`. Freezing uses a Windows Python 3.10+
@@ -10,7 +10,7 @@ cd -- "$(dirname -- "$0")/../.."
 source ./msys2-env.sh
 [[ -f out/gow3-probe.exe ]] || { echo 'Build first: bash build.sh' >&2; exit 1; }
 [[ -f launcher/kzsf.ico ]] || { echo 'launcher/kzsf.ico is missing: packaging/windows/make_kzsf_icon.py <icon0.png> launcher/kzsf.ico' >&2; exit 1; }
-version=$(sed -n "s/^VERSION = '\(.*\)'/\1/p" launcher/kzsf_launcher.py)
+version=OWL-$(sed -n "s/^OWL_VERSION = '\(.*\)'/\1/p" launcher/kzsf_launcher.py)
 name='Killzone Shadow Fall OWL'
 
 python=${WINPYTHON:-}
@@ -77,7 +77,8 @@ cp multiplayer/server/fixtures/* "$dest/multiplayer/server/fixtures/"
 for f in multiplayer/server/*.py; do
     [[ $(basename "$f") == test_* ]] || cp "$f" "$dest/multiplayer/server/"
 done
-cp /clang64/bin/openssl.exe /clang64/bin/libcrypto-3-x64.dll /clang64/bin/libssl-3-x64.dll "$dest/multiplayer/openssl/"
+# Whichever OpenSSL major MSYS2 ships (3 until 2026, 4 since).
+cp /clang64/bin/openssl.exe /clang64/bin/libcrypto-*-x64.dll /clang64/bin/libssl-*-x64.dll "$dest/multiplayer/openssl/"
 cp run.py LICENSE "$dest/"
 # The render resolution patches (tools/make_kzsf_res_patches.py): our own file, no game data.
 cp patches/Killzone_Shadow_Fall.xml "$dest/patches/"
@@ -110,7 +111,7 @@ if [[ -n $forbidden ]]; then
     echo "$forbidden" >&2
     exit 1
 fi
-zip="dist/KillzoneShadowFall-v$version-windows.zip"
+zip="dist/KillzoneShadowFall-$version-windows.zip"
 mkdir -p dist
 rm -f "$zip"
 # Python's zipfile, not Compress-Archive: Windows PowerShell 5.1 stores "\" in the entry names,
