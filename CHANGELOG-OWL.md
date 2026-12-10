@@ -20,6 +20,9 @@ to build.
   from level 0 put glowing grids on the gun). Only sRGB colour textures are upscaled by
   default: its plain BC1/BC3 textures include masks and packed normals, which a photo upscaler
   turned into wrong materials (green scope). Not shipped: no pack is included yet.
+  Checked with a 281-texture colour pack (3.2 GB on disk) at the chapter 2 checkpoint: gun and HUD
+  unchanged, soldier and wall textures slightly crisper; 2.2 GB of video memory, ~3% lower FPS
+  (133 vs 137), and a deeper dip while the pack loads at the checkpoint (41 vs 90 FPS for 5 s).
 - HDR highlight boost keeps the HUD at paper white when DLSS or FSR runs: the post-process pass
   compares the picture with the HUD-free copy (the one frame generation uses; it is now captured
   for HDR boost too) and does not boost pixels where they differ. 4K DLSS, boost 60%, paper white
