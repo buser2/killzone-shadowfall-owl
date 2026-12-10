@@ -828,7 +828,7 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         Gow3Graphics::FsrPassRuns(fsr_settings.enable, true, int(image_size.width), int(image_size.height),
                                   int(frame->width), int(frame->height));
     image_view = fsr_pass.Render(cmdbuf, image_view, image_size, {frame->width, frame->height},
-                                 fsr_settings, frame->is_hdr);
+                                 fsr_settings, frame->is_hdr && pp_settings.hdr == 1);
 
     // Vulkan has no sRGB variant of the 10-bit format, so an A2R10G10B10Srgb buffer reaches
     // the post process pass still sRGB encoded and has to be decoded there instead.
@@ -1395,6 +1395,23 @@ void Presenter::SetExpectedGameSize(s32 width, s32 height) {
     } else {
         expected_frame_height = static_cast<s32>(width / expected_ratio);
     }
+}
+
+void Presenter::SetHDR(bool enable) {
+    auto& s = Gow3Settings::Get();
+    const bool guest = enable && IsHDRSupported();
+    const bool expand = !guest && s.hdr_output && swapchain.SurfaceHasHDR();
+    pp_settings.hdr = guest ? 1 : expand ? 2 : 0;
+    pp_settings.paper_white = float(std::clamp(s.hdr_paper_white.load(), 80, 500));
+    // Highlight boost: SDR white goes that far from paper white toward the display's peak.
+    const float peak = float(std::clamp(s.hdr_peak.load(), 400, 4000));
+    pp_settings.peak = pp_settings.paper_white +
+                       std::max(peak - pp_settings.paper_white, 0.0f) *
+                           float(std::clamp(s.hdr_boost.load(), 0, 100)) / 100.0f;
+    if (guest || expand || swapchain.GetHDR()) {
+        swapchain.SetHDR(guest || expand);
+    }
+    Gow3Overlay::SetHdrPaperWhite(expand ? pp_settings.paper_white : 0.0f);
 }
 
 } // namespace Vulkan

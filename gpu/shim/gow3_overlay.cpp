@@ -2,6 +2,7 @@
 #include "gow3_overlay.h"
 
 #include <algorithm>
+#include <unordered_map>
 #include <array>
 #include <atomic>
 #include <cfloat>
@@ -69,6 +70,8 @@ namespace {
 
 std::mutex imgui_mutex; // the ImGui context: window thread (input) and present thread
 bool initialized = false;
+VkFormat overlay_format = VK_FORMAT_UNDEFINED; // the format the ImGui pipeline was made for
+std::atomic<float> hdr_paper_white{0.0f};       // > 0: HDR10 output, colors PQ-encoded
 std::atomic<bool> menu_open{false};
 bool r3_down = false, l2_down = false;
 // Controller shortcut of the menu (menu_combo, issue #63): 0 R3+L2, 1 L3+R3, 2 Back+Start,
@@ -681,6 +684,23 @@ void ImageTab() {
                       "Lower input delay when the frame limit is reached (at 60 FPS about 54 -> 31 ms); "
                       "frames can be slightly less even. No effect while the GPU limits the frame "
                       "rate. Boost also keeps the GPU clocks up (more power).");
+        }
+        if (s.hdr_available) {
+            CheckRow("HDR output", s.hdr_output,
+                     "Sends the game's picture to an HDR display (HDR10): white at the paper white "
+                     "level below, deeper blacks than Windows' own SDR-in-HDR. Turn HDR on in "
+                     "Windows display settings first. Frame generation is off with HDR.");
+            ImGui::BeginDisabled(!s.hdr_output);
+            SliderRow("HDR paper white", s.hdr_paper_white, 80, 500, "%d nits",
+                      "Brightness of white text and the sky's ordinary brightness: raise it in a bright room.");
+            SliderRow("HDR highlight boost", s.hdr_boost, 0, 100, "%d%%",
+                      "Stretches the brightest parts toward the peak below. The game's own HUD "
+                      "whites get brighter too. 0% = the picture as in SDR, at paper white.");
+            ImGui::BeginDisabled(s.hdr_boost == 0);
+            SliderRow("HDR peak brightness", s.hdr_peak, 400, 4000, "%d nits",
+                      "Your display's peak brightness (e.g. 1000): where boosted highlights end.");
+            ImGui::EndDisabled();
+            ImGui::EndDisabled();
         }
         ImGui::EndTable();
     }
@@ -1478,6 +1498,7 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
         return;
     }
     overlay_instance = &instance;
+    overlay_format = color_format;
     initialized = true;
     std::printf("Overlay: menu ready (Insert or R3+L2)\n");
 }
@@ -1804,6 +1825,72 @@ void SetTextEntry(bool active, const std::string& prompt, const std::string& tex
     text_entry_text = text;
 }
 
+// HDR10 output (SetHdrPaperWhite): the overlay's vertex colors (SDR) as PQ at the game's paper
+// white, so the menu looks as in SDR. Its font is white texels times the vertex color; the
+// save list pictures keep their SDR colors (slightly dim).
+void ToPq(ImDrawData* data, float paper) {
+    if (!data) {
+        return;
+    }
+    static std::unordered_map<u32, u32> cache;
+    static float cache_paper = 0.0f;
+    if (cache_paper != paper || cache.size() > 4096) {
+        cache.clear();
+        cache_paper = paper;
+    }
+    const auto convert = [paper](u32 rgb) -> u32 {
+        float lin[3];
+        for (int c = 0; c < 3; ++c) {
+            // The 2.2 power curve, as the game's picture (post_process.frag).
+            lin[c] = std::pow(float((rgb >> (8 * c)) & 0xff) / 255.0f, 2.2f);
+        }
+        const float r2020 = 0.6274f * lin[0] + 0.3293f * lin[1] + 0.0433f * lin[2];
+        const float g2020 = 0.0691f * lin[0] + 0.9195f * lin[1] + 0.0114f * lin[2];
+        const float b2020 = 0.0164f * lin[0] + 0.0880f * lin[1] + 0.8956f * lin[2];
+        const auto pq = [paper](float x) {
+            const float y = std::pow(std::clamp(x * paper / 10000.0f, 0.0f, 1.0f), 0.1593017578125f);
+            const float e = std::pow((0.8359375f + 18.8515625f * y) / (1.0f + 18.6875f * y), 78.84375f);
+            return u32(std::clamp(e * 255.0f + 0.5f, 0.0f, 255.0f));
+        };
+        return pq(r2020) | pq(g2020) << 8 | pq(b2020) << 16;
+    };
+    for (ImDrawList* list : data->CmdLists) {
+        for (ImDrawVert& vert : list->VtxBuffer) {
+            const u32 col = vert.col;
+            const u32 rgb = ((col >> IM_COL32_R_SHIFT) & 0xff) | ((col >> IM_COL32_G_SHIFT) & 0xff) << 8 |
+                            ((col >> IM_COL32_B_SHIFT) & 0xff) << 16;
+            auto [it, inserted] = cache.try_emplace(rgb, 0u);
+            if (inserted) {
+                it->second = convert(rgb);
+            }
+            const u32 out = it->second;
+            vert.col = (col & IM_COL32_A_MASK) | (out & 0xff) << IM_COL32_R_SHIFT |
+                       ((out >> 8) & 0xff) << IM_COL32_G_SHIFT | ((out >> 16) & 0xff) << IM_COL32_B_SHIFT;
+        }
+    }
+}
+
+void SetSurfaceFormat(vk::Format format) {
+    std::scoped_lock lock{imgui_mutex};
+    const VkFormat wanted = static_cast<VkFormat>(format);
+    if (!initialized || wanted == overlay_format) {
+        return;
+    }
+    overlay_format = wanted;
+    ImGui_ImplVulkan_PipelineInfo info{};
+    info.PipelineRenderingCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR,
+        .colorAttachmentCount = 1,
+        .pColorAttachmentFormats = &overlay_format,
+    };
+    ImGui_ImplVulkan_CreateMainPipeline(&info);
+    std::printf("Overlay: pipeline rebuilt for format %d\n", int(wanted));
+}
+
+void SetHdrPaperWhite(float nits) {
+    hdr_paper_white.store(nits, std::memory_order_relaxed);
+}
+
 void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     // Present interval for the FPS readout (measured also while nothing is drawn).
     const auto now = std::chrono::steady_clock::now();
@@ -1927,6 +2014,9 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
         ChoiceBox();
     }
     ImGui::Render();
+    if (const float paper = hdr_paper_white.load(std::memory_order_relaxed); paper > 0.0f) {
+        ToPq(ImGui::GetDrawData(), paper);
+    }
 
     const vk::RenderingAttachmentInfo attachment{
         .imageView = view,

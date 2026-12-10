@@ -86,13 +86,9 @@ public:
         return swapchain.HasHDR();
     }
 
-    void SetHDR(bool enable) {
-        if (!IsHDRSupported()) {
-            return;
-        }
-        swapchain.SetHDR(enable);
-        pp_settings.hdr = enable ? 1 : 0;
-    }
+    /// enable: the guest asks for HDR. gow3: the HDR output setting (Gow3Settings::hdr_output)
+    /// expands the SDR picture to HDR10 when the display takes it (pp_settings.hdr 2).
+    void SetHDR(bool enable);
 
     VideoCore::Image& RegisterVideoOutSurface(
         const Libraries::VideoOut::BufferAttributeGroup& attribute, VAddr cpu_address) {

@@ -69,6 +69,14 @@ struct Values {
     /// NVIDIA Reflex (VK_NV_low_latency2): 0 off, 1 on, 2 on with boost. GOW3_REFLEX.
     std::atomic<int> reflex{0};
     std::atomic<bool> reflex_supported{false};
+    /// HDR output of the game's SDR picture (HDR10 / PQ): expanded around a paper white (nits)
+    /// with highlights stretched toward the display's peak (nits). GOW3_HDR_OUTPUT,
+    /// GOW3_HDR_PAPER_WHITE, GOW3_HDR_PEAK. hdr_available: the display takes HDR10.
+    std::atomic<bool> hdr_output{false};
+    std::atomic<int> hdr_paper_white{200};
+    std::atomic<int> hdr_peak{1000};
+    std::atomic<int> hdr_boost{0}; ///< % of the way from paper white to hdr_peak for SDR white
+    std::atomic<bool> hdr_available{false};
     std::atomic<int> fps_limit{0};
     std::atomic<bool> async_shaders{true};
     std::atomic<bool> fsr1{false};

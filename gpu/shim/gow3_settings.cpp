@@ -108,6 +108,14 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.vsync = i != 0;
     } else if (key == "reflex") {
         v.reflex = std::clamp(i, 0, 2);
+    } else if (key == "hdr_output") {
+        v.hdr_output = i != 0;
+    } else if (key == "hdr_paper_white") {
+        v.hdr_paper_white = std::clamp(i, 80, 500);
+    } else if (key == "hdr_peak") {
+        v.hdr_peak = std::clamp(i, 400, 4000);
+    } else if (key == "hdr_boost") {
+        v.hdr_boost = std::clamp(i, 0, 100);
     } else if (key == "fps_limit") {
         v.fps_limit = Gow3Graphics::ParseFpsLimit(i);
     } else if (key == "async_shaders") {
@@ -248,7 +256,9 @@ void Load() {
     const std::pair<const char*, const char*> env_keys[] = {
         {"GOW3_FSR_SHARPNESS", "sharpness"},        {"GOW3_JITTER", "jitter"},
         {"GOW3_FRAME_GEN", "frame_gen"},            {"GOW3_FRAME_GEN_MULTIPLIER", "frame_gen_multiplier"},
-        {"GOW3_REFLEX", "reflex"},
+        {"GOW3_REFLEX", "reflex"},                  {"GOW3_HDR_OUTPUT", "hdr_output"},
+        {"GOW3_HDR_PAPER_WHITE", "hdr_paper_white"}, {"GOW3_HDR_PEAK", "hdr_peak"},
+        {"GOW3_HDR_BOOST", "hdr_boost"},
         {"GOW3_REACTIVE", "reactive"},              {"GOW3_REACTIVE_SCALE", "reactive_scale"},
         {"GOW3_REACTIVE_THRESHOLD", "reactive_threshold"}, {"GOW3_REACTIVE_MAX", "reactive_max"},
         {"GOW3_UPSCALE_PRESET", "preset"},            {"GOW3_OBJECT_MOTION", "object_motion"},
@@ -398,12 +408,13 @@ void Save() {
                  int(v.overlay_items >> 6 & 1), v.overlay_scale.load(), v.overlay_corner.load(),
                  v.overlay_opacity.load(), v.overlay_layout.load(), v.menu_tab.load());
     std::fprintf(file,
-                 "display_mode=%s\nvsync=%d\nreflex=%d\nfps_limit=%d\nasync_shaders=%d\n"
+                 "display_mode=%s\nvsync=%d\nreflex=%d\nhdr_output=%d\nhdr_paper_white=%d\nhdr_peak=%d\nhdr_boost=%d\nfps_limit=%d\nasync_shaders=%d\n"
                  "fsr1=%d\nrcas=%d\nrcas_strength=%d\nframes_queued=%d\n"
                  "render_resolution=%s\nengine_fps=%d\ndeferred_readback=%d\nstale_readback=%d\n"
                  "restart_unconfirmed=%d\n",
                  Gow3Graphics::DisplayModeKeys[std::clamp(v.display_mode.load(), 0, 2)].data(),
-                 int(v.vsync.load()), v.reflex.load(), v.fps_limit.load(), int(v.async_shaders.load()),
+                 int(v.vsync.load()), v.reflex.load(), int(v.hdr_output.load()),
+                 v.hdr_paper_white.load(), v.hdr_peak.load(), v.hdr_boost.load(), v.fps_limit.load(), int(v.async_shaders.load()),
                  int(v.fsr1.load()), int(v.rcas.load()), v.rcas_strength.load(), v.frames_queued.load(),
                  Gow3Graphics::Resolutions[std::clamp(v.render_resolution.load(), 0, 5)].data(),
                  v.engine_fps.load(), int(v.deferred_readback.load()), int(v.stale_readback.load()),

@@ -93,6 +93,11 @@ public:
     /// changed. Present thread only.
     void UpdateVsync();
 
+    /// gow3: the display takes HDR10 / PQ (for the SDR-to-HDR output setting).
+    bool SurfaceHasHDR() const {
+        return surface_hdr;
+    }
+
     bool GetHDR() const {
         return needs_hdr;
     }
@@ -147,6 +152,7 @@ private:
     bool needs_recreation = true;
     bool needs_hdr = false;    // The game requested HDR swapchain
     bool supports_hdr = false; // SC supports HDR output
+    bool surface_hdr = false;  // gow3: the surface takes HDR10 (the guest's HDR may still be off)
 };
 
 } // namespace Vulkan

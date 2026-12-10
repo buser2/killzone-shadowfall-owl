@@ -7,6 +7,7 @@
 #include "common/assert.h"
 #include "common/logging/log.h"
 #include "core/emulator_settings.h"
+#include "gow3_overlay.h"
 #include "gow3_settings.h"
 #include "imgui/renderer/imgui_core.h"
 #include "sdl_window.h"
@@ -145,6 +146,9 @@ void Swapchain::SetHDR(bool hdr) {
     Recreate(width, height);
     ImGui::Core::OnSurfaceFormatChange(needs_hdr ? SURFACE_FORMAT_HDR.format
                                                  : surface_format.format);
+    // gow3: the overlay's pipeline for the new format (the device is idle and the overlay is
+    // drawn on this thread).
+    Gow3Overlay::SetSurfaceFormat(needs_hdr ? SURFACE_FORMAT_HDR.format : surface_format.format);
 }
 
 // gow3: the present submit shares the one graphics queue with the game's work. Its wait on the
@@ -249,6 +253,8 @@ void Swapchain::FindPresentFormat() {
         std::find_if(formats.begin(), formats.end(), [](const vk::SurfaceFormatKHR& format) {
             return format == SURFACE_FORMAT_HDR;
         }) != formats.end();
+    surface_hdr = supports_hdr;
+    Gow3Settings::Get().hdr_available = surface_hdr;
     // Also make sure that user allowed us to use HDR
     supports_hdr &= EmulatorSettings.IsHdrAllowed();
 

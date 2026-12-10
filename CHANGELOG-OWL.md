@@ -31,6 +31,18 @@ to build.
   - when the GPU limits the frame rate (144 limit, ~110 FPS) it never sleeps and changes nothing
     (~30 ms either way): most of that latency is the port's GPU thread translating the frame
     (~14 ms), which Reflex cannot shorten.
+- HDR output (HDR10 / PQ) of the game's SDR picture: Image tab -> HDR output, HDR paper white
+  (80-500 nits, default 200), HDR highlight boost (0-100 %, default 0), HDR peak brightness
+  (400-4000 nits, default 1000); settings.ini `hdr_output`, `hdr_paper_white`, `hdr_boost`,
+  `hdr_peak`; `GOW3_HDR_OUTPUT` etc. Shown when the display takes HDR10 (turn HDR on in Windows
+  first). The picture is decoded with a 2.2 power curve (Windows' own SDR-in-HDR uses the sRGB
+  curve, which lifts the blacks), put at the paper white, and with a boost the top quarter
+  bends smoothly toward the peak. The game draws its HUD into the picture, so a boost brightens
+  the HUD's whites too; that is why it is off by default. The port's own menu and FPS counter
+  are converted to PQ at the paper white (its pipeline is rebuilt for the HDR format).
+  Frame generation stays off with HDR, as before. Measured from a 16-bit desktop capture
+  (scRGB) at the chapter 2 checkpoint, paper white 200: HUD white 195 nits, FPS counter
+  203 nits; with a 60 % boost (peak 1000) HUD white 653 nits (expected 680). Same FPS as SDR.
 - `GOW3_FPS_LOG=1`: "FPS log:" lines in game.log every 5 s (average FPS, average and
   99th-percentile frame time). Used for the benchmark above.
 

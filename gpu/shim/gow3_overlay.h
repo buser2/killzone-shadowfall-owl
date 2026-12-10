@@ -43,6 +43,12 @@ void ShowNotice(const std::string& text, int milliseconds = 3000);
 
 /// Present thread: draws into `view` (layout ColorAttachmentOptimal).
 void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent);
+/// The swapchain's format changed (HDR output on/off): the overlay pipeline is rebuilt. Call
+/// with the device idle, on the thread that calls Render.
+void SetSurfaceFormat(vk::Format format);
+/// HDR10 output of an SDR picture: overlay colors go out PQ-encoded at this paper white
+/// (nits); 0 = SDR output.
+void SetHdrPaperWhite(float nits);
 
 /// The menu is open or a text entry is shown: the game's input is held neutral.
 bool CapturesInput();
