@@ -11,7 +11,7 @@ to build.
   `GOW3_PGO=generate` / `use`; the profile (`pgo/kzsf.profdata`, from 5 minutes of chapter 2:
   menu, load, standing and walking) is now in place and `bash build.sh` uses it automatically
   (`pgo/` is not in git: keep the file, or delete it for a normal build). Measured with the new
-  benchmark logger at the chapter 2 checkpoint, uncapped, RTX-class NVIDIA card: standing 97.0 FPS
+  benchmark logger at the chapter 2 checkpoint, uncapped, NVIDIA card (24 GB): standing 97.0 FPS
   normal vs 105.8-110.0 PGO, walking 100.7-103.9 vs 111.1-115.2; 99th-percentile frame time
   ~13.4 ms vs 11.3-12.3 ms. Retrain after large code changes (functions whose code changed lose
   their profile).
@@ -19,6 +19,18 @@ to build.
   zeroed, a register the Win64 ABI says it must keep, and the optimized code kept the key's
   address there. Both calls now go through `GetPipelineKey`, a wrapper that saves and restores
   those registers itself.
+- NVIDIA Reflex (VK_NV_low_latency2, written from the Vulkan specification): Image tab ->
+  NVIDIA Reflex (Off / On / On + Boost; NVIDIA GPUs only), `reflex` in settings.ini,
+  `GOW3_REFLEX=0|1|2`. Off by default. The guest's flip call sleeps until the driver says the
+  next frame should start; frames carry Reflex markers and present ids. Measured with the
+  driver's own timings (`GOW3_REFLEX_LOG=1`), chapter 2 checkpoint:
+  - at a reached 60 FPS limit, latency from frame start to GPU end 53.8-54.2 ms off vs
+    31.3-31.9 ms on (5 runs each side), 60 FPS either way; the 99th-percentile frame time rises
+    from ~17.3 to ~20.6-21.8 ms (the queue that evened out the port's variable command
+    translation is gone). Boost and letting only one limiter pace (tried) did not change that.
+  - when the GPU limits the frame rate (144 limit, ~110 FPS) it never sleeps and changes nothing
+    (~30 ms either way): most of that latency is the port's GPU thread translating the frame
+    (~14 ms), which Reflex cannot shorten.
 - `GOW3_FPS_LOG=1`: "FPS log:" lines in game.log every 5 s (average FPS, average and
   99th-percentile frame time). Used for the benchmark above.
 

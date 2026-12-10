@@ -12,6 +12,7 @@
 #include "sdl_window.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
 
 namespace Vulkan {
@@ -72,7 +73,7 @@ void Swapchain::Create(u32 width_, u32 height_) {
     const vk::SharingMode sharing_mode =
         exclusive ? vk::SharingMode::eExclusive : vk::SharingMode::eConcurrent;
     const auto format = needs_hdr ? SURFACE_FORMAT_HDR : surface_format;
-    const vk::SwapchainCreateInfoKHR swapchain_info = {
+    vk::SwapchainCreateInfoKHR swapchain_info = {
         .surface = surface,
         .minImageCount = image_count,
         .imageFormat = format.format,
@@ -90,6 +91,11 @@ void Swapchain::Create(u32 width_, u32 height_) {
         .clipped = true,
         .oldSwapchain = nullptr,
     };
+    // gow3: Reflex (vk_low_latency) needs latency mode enabled when the swapchain is made.
+    const vk::SwapchainLatencyCreateInfoNV latency_info{.latencyModeEnable = true};
+    if (LowLatency::Supported()) {
+        swapchain_info.pNext = &latency_info;
+    }
 
     auto [swapchain_result, chain] = instance.GetDevice().createSwapchainKHR(swapchain_info);
     if (swapchain_result == vk::Result::eErrorNativeWindowInUseKHR ||
@@ -107,6 +113,7 @@ void Swapchain::Create(u32 width_, u32 height_) {
     ASSERT_MSG(swapchain_result == vk::Result::eSuccess, "Failed to create swapchain: {}",
                vk::to_string(swapchain_result));
     swapchain = chain;
+    LowLatency::OnSwapchainCreated(swapchain);
 
     SetupImages();
     RefreshSemaphores();
@@ -197,7 +204,11 @@ bool Swapchain::Present() {
         needs_recreation = true;
         return false;
     }
+    // gow3: a game frame's present carries its Reflex frame id (vk_low_latency).
+    const u64 present_id = LowLatency::TakePresentId();
+    const vk::PresentIdKHR present_ids{.swapchainCount = 1, .pPresentIds = &present_id};
     const vk::PresentInfoKHR present_info = {
+        .pNext = present_id ? &present_ids : nullptr,
         .waitSemaphoreCount = 1,
         .pWaitSemaphores = &present_ready[image_index],
         .swapchainCount = 1,
@@ -205,7 +216,13 @@ bool Swapchain::Present() {
         .pImageIndices = &image_index,
     };
 
+    if (present_id) {
+        LowLatency::PresentMarker(present_id, false);
+    }
     auto result = instance.GetPresentQueue().presentKHR(present_info);
+    if (present_id) {
+        LowLatency::PresentMarker(present_id, true);
+    }
     if (result == vk::Result::eErrorOutOfDateKHR || result == vk::Result::eSuboptimalKHR ||
         result == vk::Result::eErrorSurfaceLostKHR) {
         needs_recreation = true;
@@ -379,6 +396,7 @@ void Swapchain::Destroy() {
     images_view.clear();
 
     if (swapchain) {
+        LowLatency::OnSwapchainDestroyed();
         device.destroySwapchainKHR(swapchain);
         swapchain = nullptr;
     }

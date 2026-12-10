@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gnm_error.h"
 #include "gnmdriver.h"
 
@@ -2295,17 +2296,23 @@ s32 PS4_SYSV_ABI sceGnmSubmitAndFlipCommandBuffersForWorkload(
     auto* cmdbuf = dcb_gpu_addrs[count - 1];
     const auto size_dw = dcb_sizes_in_bytes[count - 1] / 4;
 
-    std::scoped_lock lk{m_submit_lock};
-    WaitGpuIdle();
-
-    const s32 patch_result =
-        PatchFlipRequest(cmdbuf, size_dw, vo_handle, buf_idx, flip_mode, flip_arg, nullptr /*unk*/);
-    if (patch_result != ORBIS_OK) {
-        return patch_result;
+    // gow3: Reflex (vk_low_latency): the frame ends here; the guest sleeps after the submission,
+    // outside the submit lock.
+    Vulkan::LowLatency::BeginGuestFlip();
+    s32 result;
+    {
+        std::scoped_lock lk{m_submit_lock};
+        WaitGpuIdle();
+        result = PatchFlipRequest(cmdbuf, size_dw, vo_handle, buf_idx, flip_mode, flip_arg,
+                                  nullptr /*unk*/);
+        if (result == ORBIS_OK) {
+            result = PerformSubmit(count, const_cast<const u32**>(dcb_gpu_addrs),
+                                   dcb_sizes_in_bytes, const_cast<const u32**>(ccb_gpu_addrs),
+                                   ccb_sizes_in_bytes);
+        }
     }
-
-    return PerformSubmit(count, const_cast<const u32**>(dcb_gpu_addrs), dcb_sizes_in_bytes,
-                         const_cast<const u32**>(ccb_gpu_addrs), ccb_sizes_in_bytes);
+    Vulkan::LowLatency::EndGuestFlip(result == ORBIS_OK);
+    return result;
 }
 
 s32 PS4_SYSV_ABI sceGnmSubmitCommandBuffersForWorkload(u32 workload, u32 count,

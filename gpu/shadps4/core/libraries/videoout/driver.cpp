@@ -16,6 +16,7 @@
 #endif
 #include "common/assert.h"
 #include "gow3_toggles.h"
+#include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gow3_settings.h"
 #include "gow3_graphics.h"
 #include "video_core/renderer_vulkan/vk_frame_capture.h"
@@ -303,8 +304,9 @@ int VideoOutDriver::ChangeBufferAttribute(VideoOutPort* port, s32 attributeIndex
 
 void VideoOutDriver::Flip(const Request& req) {
     // Update HDR status before presenting, then present the frame (gow3: on the swap thread).
-    RunPresenter([this, frame = req.frame, hdr = req.port->is_hdr] {
+    RunPresenter([this, frame = req.frame, hdr = req.port->is_hdr, id = req.latency_id] {
         presenter->SetHDR(hdr);
+        Vulkan::LowLatency::SetNextPresentId(id);
         presenter->Present(frame);
     });
     Vulkan::gow3_flip_count.fetch_add(1, std::memory_order_relaxed);
@@ -643,6 +645,7 @@ void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_
             .flip_arg = flip_arg,
             .index = index,
             .eop = is_eop,
+            .latency_id = Vulkan::LowLatency::OnFlipSubmitted(),
         });
     }
     request_cv.notify_one();
@@ -698,6 +701,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     auto frame_period = frame_limit ? std::chrono::nanoseconds(1000000000 / frame_limit)
                                     : std::chrono::nanoseconds(0);
     auto next_flip = std::chrono::steady_clock::now();
+    Vulkan::LowLatency::SetFrameLimit(frame_limit);
     std::printf("VideoOut: vblank %u Hz, frame limit %u FPS\n",
                 EmulatorSettings.GetVblankFrequency(), frame_limit);
 
@@ -718,6 +722,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     while (!token.stop_requested()) {
         if (const u32 limit = current_limit(); limit != frame_limit) {
             frame_limit = limit;
+            Vulkan::LowLatency::SetFrameLimit(frame_limit);
             frame_period = limit ? std::chrono::nanoseconds(1000000000 / limit) : std::chrono::nanoseconds(0);
             immediate_flips = limit != 0;
             next_flip = std::chrono::steady_clock::now();

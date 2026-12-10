@@ -18,6 +18,7 @@
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_amd_paths.h"
 #include "video_core/renderer_vulkan/vk_dlss.h"
+#include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_stream_out.h"
@@ -526,6 +527,18 @@ bool Instance::CreateDevice() {
     std::printf("GPU: pageable device memory %s (%llu MiB of device memory)\n",
                 pageable_device_local_memory ? "on" : "off",
                 static_cast<unsigned long long>(device_local_bytes >> 20));
+    // gow3: NVIDIA Reflex (vk_low_latency): VK_NV_low_latency2 with present ids.
+    {
+        const auto ids = physical_device.getFeatures2<vk::PhysicalDeviceFeatures2,
+                                                      vk::PhysicalDevicePresentIdFeaturesKHR>();
+        const char* env = std::getenv("GOW3_REFLEX_EXT");
+        low_latency = !(env && env[0] == '0') &&
+                      ids.get<vk::PhysicalDevicePresentIdFeaturesKHR>().presentId &&
+                      std::any_of(available_extensions.begin(), available_extensions.end(),
+                                  [](const std::string& e) { return e == VK_NV_LOW_LATENCY_2_EXTENSION_NAME; }) &&
+                      add_extension(VK_KHR_PRESENT_ID_EXTENSION_NAME) &&
+                      add_extension(VK_NV_LOW_LATENCY_2_EXTENSION_NAME);
+    }
     // gow3: FSR 4 v07 INT8 (vk_temporal_upscaler): quad derivatives in compute shaders.
     compute_shader_derivatives = add_extension(VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME);
     // gow3: FSR 4.1.1 passes (dot2 of halves accumulated in float, as vkd3d-proton translates them).
@@ -787,6 +800,9 @@ bool Instance::CreateDevice() {
         vk::PhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE{
             .shaderMixedFloatDotProductFloat16AccFloat32 = true,
         },
+        vk::PhysicalDevicePresentIdFeaturesKHR{
+            .presentId = true,
+        },
         vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR{
             .pipelineExecutableInfo = pipeline_executable_features.pipelineExecutableInfo,
         },
@@ -866,6 +882,9 @@ bool Instance::CreateDevice() {
     if (!mixed_float_dot_product) {
         device_chain.unlink<vk::PhysicalDeviceShaderMixedFloatDotProductFeaturesVALVE>();
     }
+    if (!low_latency) {
+        device_chain.unlink<vk::PhysicalDevicePresentIdFeaturesKHR>();
+    }
 
     auto [device_result, dev] = physical_device.createDeviceUnique(device_chain.get());
     if (device_result != vk::Result::eSuccess) {
@@ -875,6 +894,9 @@ bool Instance::CreateDevice() {
     device = std::move(dev);
 
     VULKAN_HPP_DEFAULT_DISPATCHER.init(*device);
+    if (low_latency) {
+        LowLatency::SetSupported(*device);
+    }
     pipeline_binaries =
         InitializePipelineBinaryCache(*device, pipeline_binaries, pipeline_binary_global_key);
     if (Dlss* dlss = Dlss::Get()) {

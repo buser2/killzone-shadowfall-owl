@@ -102,6 +102,7 @@ private:
         s64 flip_arg;
         s32 index;
         bool eop;
+        u64 latency_id = 0; ///< gow3: Reflex frame id (vk_low_latency), 0 none
 
         operator bool() const noexcept {
             return frame != nullptr;

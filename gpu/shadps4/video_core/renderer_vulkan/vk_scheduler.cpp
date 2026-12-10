@@ -22,6 +22,7 @@
 #include "common/thread.h"
 #include "imgui/renderer/texture_manager.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "gow3_threads.h"
 
@@ -559,8 +560,12 @@ void Scheduler::SubmitExecution(SubmitInfo& info) {
         .pSignalSemaphoreValues = info.signal_ticks.data(),
     };
 
+    // gow3: Reflex (vk_low_latency): the frame this work belongs to.
+    const u64 latency_frame = LowLatency::SubmissionFrameId();
+    const vk::LatencySubmissionPresentIdNV latency_si{.pNext = &timeline_si,
+                                                      .presentID = latency_frame};
     const vk::SubmitInfo submit_info = {
-        .pNext = &timeline_si,
+        .pNext = latency_frame ? static_cast<const void*>(&latency_si) : &timeline_si,
         .waitSemaphoreCount = info.num_wait_semas,
         .pWaitSemaphores = info.wait_semas.data(),
         .pWaitDstStageMask = wait_stage_masks.data(),

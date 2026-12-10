@@ -675,6 +675,13 @@ void ImageTab() {
         ChoiceRow("Display mode", s.display_mode, G::DisplayModeNames.data(), nullptr, G::DisplayModeCount,
                   "Windowed, borderless window or exclusive fullscreen.");
         CheckRow("VSync", s.vsync, "Waits for the monitor: no tearing, a little more input delay.");
+        if (s.reflex_supported) {
+            static const char* const reflex_labels[] = {"Off", "On", "On + Boost"};
+            ChoiceRow("NVIDIA Reflex", s.reflex, reflex_labels, nullptr, 3,
+                      "Lower input delay when the frame limit is reached (at 60 FPS about 54 -> 31 ms); "
+                      "frames can be slightly less even. No effect while the GPU limits the frame "
+                      "rate. Boost also keeps the GPU clocks up (more power).");
+        }
         ImGui::EndTable();
     }
     const int iw = s.image_width, ih = s.image_height, ww = s.window_width, wh = s.window_height;
