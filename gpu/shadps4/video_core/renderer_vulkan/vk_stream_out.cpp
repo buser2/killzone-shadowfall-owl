@@ -21,7 +21,6 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
-#include "video_core/renderer_vulkan/vk_streamout_diag.h"
 #include "video_core/texture_cache/texture_cache.h"
 
 namespace Vulkan {
@@ -428,10 +427,6 @@ XfbDraw StreamOut::Prepare(const AmdGpu::Regs& regs, bool& needs_barrier) {
                 }
             }
         }
-        if (StreamoutDiag::On()) {
-            StreamoutDiag::Captured(*bases[b], *bases[b] + sizes[b],
-                                    AmdGpu::GetParams(regs.vs_program).hash);
-        }
     }
     needs_barrier |= runtime.IsBufferAccessed(counters.get(), 0, CounterBytes, true);
     draw.active = draw.num_counters != 0;
@@ -604,26 +599,6 @@ void StreamOut::Finish(const XfbDraw& draw) {
 }
 
 void StreamOut::BeforeGuestFence() {
-    if (StreamoutDiag::On() && StreamoutDiag::WatchBegin()) {
-        // gow3 diag: re-arm the CPU access watch every second (a guard fires once) and report
-        // every 10 s, so reads long after the load-time captures (e.g. when shooting) show up.
-        static auto armed = std::chrono::steady_clock::now();
-        static auto reported = armed;
-        const auto now = std::chrono::steady_clock::now();
-        if (now - armed >= std::chrono::seconds(1)) {
-            armed = now;
-            StreamoutDiag::WatchArm(StreamoutDiag::WatchBegin(), StreamoutDiag::WatchEnd());
-        }
-        if (now - reported >= std::chrono::seconds(10)) {
-            reported = now;
-            std::printf("Stream-out watch %llx..%llx at %.0f s:\n",
-                        static_cast<unsigned long long>(StreamoutDiag::WatchBegin()),
-                        static_cast<unsigned long long>(StreamoutDiag::WatchEnd()),
-                        std::chrono::duration<double>(now.time_since_epoch()).count());
-            StreamoutDiag::WatchReport();
-            std::fflush(stdout);
-        }
-    }
     const u64 queued = writebacks_queued;
     if (writebacks_done.load(std::memory_order_acquire) >= queued) {
         return;

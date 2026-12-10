@@ -69,7 +69,7 @@ inline bool StreamOutWanted() {
 
 /// GOW3_STREAMOUT_WRITEBACK, read once: default on, 0 turns it off (diagnostics only).
 /// gow3: the game sets every buffer offset itself and never reads the filled size back: its
-/// CPU reads the results (GOW3_STREAMOUT_DIAG=1 caught the reads). The port's default
+/// CPU reads the results. The port's default
 /// readback mode (Relaxed) never returns GPU-written buffers to guest memory unless the CPU
 /// writes the same page, so after each capture its range is copied back once the GPU is done.
 inline bool StreamOutWriteback() {

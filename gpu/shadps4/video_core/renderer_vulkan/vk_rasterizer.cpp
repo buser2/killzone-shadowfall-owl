@@ -29,7 +29,6 @@
 #include "video_core/renderer_vulkan/vk_res_census.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
-#include "video_core/renderer_vulkan/vk_streamout_diag.h"
 #include "video_core/renderer_vulkan/vk_gpu_profiler.h"
 #include "gow3_threads.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
@@ -786,10 +785,6 @@ void Rasterizer::CollectRingBindings(const Shader::Info& stage, const PreparedDr
             continue;
         }
         const u64 size = memory->ClampRangeSize(address, vsharp.GetSize());
-        if (StreamoutDiag::On()) {
-            StreamoutDiag::CheckRead(address, size, stage.pgm_hash, u64(stage.sw_stage),
-                                     desc.is_written ? "written buffer" : "buffer");
-        }
         if (desc.is_written) {
             NotePendingGpuWrite(address, size);
             continue;
@@ -2284,13 +2279,6 @@ void Rasterizer::ResolveVertexBuffers(const GraphicsPipeline* pipeline,
             std::fflush(stdout);
         }
     }
-    if (StreamoutDiag::On()) {
-        for (const auto& vb : guest_buffers) {
-            StreamoutDiag::CheckRead(vb.base_address, vb.GetSize(),
-                                     pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash, 1,
-                                     "vertex buffer");
-        }
-    }
     if (motion_draw && !guest_buffers.empty()) {
         // Include every stream: identical position buffers can be paired with different
         // skinning/instance data. Index topology and base offsets are matched separately.
@@ -2685,10 +2673,6 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, const PreparedStage* pre
         } else {
             const auto vsharp =
                 prepared ? prepared->buffer_sharps[buffer_index] : desc.GetSharp(stage);
-            if (StreamoutDiag::On()) {
-                StreamoutDiag::CheckRead(vsharp.base_address, vsharp.GetSize(), stage.pgm_hash,
-                                         u64(stage.sw_stage), "bound buffer");
-            }
             if (vsharp.GetSize() == 864 && gbuffer_draw &&
                 memory->IsValidGpuMapping(vsharp.base_address, 0)) {
                 camera_motion->OnConstants(reinterpret_cast<const float*>(vsharp.base_address));
