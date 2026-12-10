@@ -182,12 +182,18 @@ struct Values {
 Values& Get();
 
 /// gow3.ini / launcher names of the upscaler quality modes (launcher UPSCALE_QUALITIES).
-inline constexpr const char* UpscaleQualityKeys[] = {"native", "quality", "balanced", "performance", "ultra"};
-inline constexpr int UpscaleQualityCount = 5;
+/// "full": the scene at the output size (FSR / DLSS only anti-alias it, like DLAA; above 1080p the
+/// loader grows the game's video memory for it, run.py scene_memory_patch).
+inline constexpr const char* UpscaleQualityKeys[] = {"native", "quality", "balanced", "performance", "ultra", "full"};
+inline constexpr int UpscaleQualityCount = 6;
+inline constexpr int UpscaleQualityFull = 5;
 /// The scene size of a quality mode at an output size, as the launcher's UPSCALE_RENDER (outputs
 /// without a row, and Native, give 1920x1080).
 struct SceneSize { int width, height; };
 inline SceneSize UpscaleSceneSize(int quality, int output_width, int output_height) {
+    if (quality == UpscaleQualityFull && output_width >= 1920 && output_height >= 1080) {
+        return {output_width, output_height};
+    }
     struct Row { int width, height; SceneSize sizes[4]; };
     static constexpr Row rows[] = {
         {1920, 1080, {{1280, 720}, {1120, 630}, {960, 540}, {640, 360}}},
@@ -204,7 +210,7 @@ inline SceneSize UpscaleSceneSize(int quality, int output_width, int output_heig
     // shape at 1080 lines at most (taller scenes brought lighting artefacts), the modes at the 1080p
     // heights; the width a multiple of 8.
     if (output_height > 0 && output_width * 9 > output_height * 16 * 101 / 100) {
-        static constexpr int heights[UpscaleQualityCount] = {1080, 720, 630, 540, 360};
+        static constexpr int heights[UpscaleQualityCount] = {1080, 720, 630, 540, 360, 1080};
         const int base = output_height < 1080 ? output_height : 1080;
         const int h = heights[quality > 0 && quality < UpscaleQualityCount ? quality : 0] * base / 1080;
         const int w = int(double(h) * output_width / output_height / 8.0 + 0.5) * 8;

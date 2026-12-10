@@ -602,12 +602,15 @@ bool QualityNeedsRestart() {
     const auto startup = QualitySceneSize(s.startup_upscale_quality);
     const bool same = size.width == startup.width && size.height == startup.height;
     return !same && !(scene_size_cell.load() && ReducedScene(size));
+    // (Full resolution, like Native, takes a restart: above 1080p the loader grows the game's
+    // video memory at start; back to the size this launch started at switches at once.)
 }
 
 void QualityRow() {
     auto& s = Gow3Settings::Get();
     static const std::array<std::string, Gow3Settings::UpscaleQualityCount> names = [] {
-        static const char* const base[] = {"Native", "Quality", "Balanced", "Performance", "Ultra performance"};
+        static const char* const base[] = {"Native", "Quality", "Balanced", "Performance", "Ultra performance",
+                                           "Full resolution (DLAA)"};
         std::array<std::string, Gow3Settings::UpscaleQualityCount> out;
         for (int q = 0; q < Gow3Settings::UpscaleQualityCount; ++q) {
             const auto size = QualitySceneSize(q);
@@ -2004,7 +2007,8 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     if (uint32_t* cell = scene_size_cell.load()) {
         auto& s = Gow3Settings::Get();
         const auto size = QualitySceneSize(s.upscale_quality.load());
-        if (ReducedScene(size)) {
+        const auto startup = QualitySceneSize(s.startup_upscale_quality);
+        if (ReducedScene(size) || (size.width == startup.width && size.height == startup.height)) {
             const uint64_t packed = uint64_t(uint32_t(size.width)) | uint64_t(uint32_t(size.height)) << 32;
             __atomic_store_n(reinterpret_cast<uint64_t*>(cell), packed, __ATOMIC_RELAXED);
         }

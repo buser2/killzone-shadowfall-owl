@@ -251,12 +251,13 @@ TEXTS = {
                            'el juego mismo renderiza a esa resolución; más exigente, y pueden aparecer parpadeos '
                            'de luz, una sombra que sigue a la cámara y videos con zoom.',
         'upscale_quality': 'Calidad de FSR / DLSS',
-        'uq_native': 'Nativa (máxima calidad)', 'uq_quality': 'Calidad', 'uq_balanced': 'Equilibrado',
+        'uq_full': 'Resolución completa (DLAA, la más nítida)', 'uq_native': 'Nativa (escena 1080p)', 'uq_quality': 'Calidad', 'uq_balanced': 'Equilibrado',
         'uq_performance': 'Rendimiento', 'uq_ultra': 'Ultra rendimiento',
         'upscale_quality_help': 'Con FSR o DLSS (Avanzado → Método de resolución) o con generación de frames: '
                                 'la escena 3D se renderiza más chica y FSR / DLSS la reconstruyen; HUD, menús y '
                                 'videos siguen nítidos. Da FPS si tu placa de video es el límite (GPU modesta, '
-                                '1440p/4K); si el límite es el procesador no suma. Nativa: escena a 1080p.',
+                                '1440p/4K); si el límite es el procesador no suma. Nativa: escena a 1080p. Resolución completa: la '
+                                'escena al tamaño de salida (4K real en 4K), FSR / DLSS solo suavizan bordes; la más nítida y pesada.',
         'perf_heading': 'Rendimiento',
         'draw_pipe': 'Dibujo en paralelo (2 hilos de GPU)',
         'nowait_writes': 'Copias del juego sin esperar a la GPU',
@@ -446,12 +447,13 @@ TEXTS = {
         'deferred_readback': 'Deferred GPU readbacks',
         'deferred_help': 'Fewer waits. Turn it off if textures or shadows look wrong.',
         'upscale_quality': 'FSR / DLSS quality',
-        'uq_native': 'Native (best quality)', 'uq_quality': 'Quality', 'uq_balanced': 'Balanced',
+        'uq_full': 'Full resolution (DLAA, sharpest)', 'uq_native': 'Native (1080p scene)', 'uq_quality': 'Quality', 'uq_balanced': 'Balanced',
         'uq_performance': 'Performance', 'uq_ultra': 'Ultra performance',
         'upscale_quality_help': 'With FSR or DLSS (Advanced → Resolution method) or frame generation: the 3D '
                                 'scene renders smaller and FSR / DLSS rebuild it; HUD, menus and videos stay sharp. '
                                 'More FPS when your graphics card is the limit (modest GPU, 1440p/4K); no gain '
-                                'when the CPU is. Native: the scene at 1080p.',
+                                'when the CPU is. Native: the scene at 1080p. Full resolution: the scene at the '
+                                'output size (true 4K at 4K), FSR / DLSS only smooth edges; sharpest and heaviest.',
         'res_method': 'Resolution method',
         'res_method_upscale': 'AMD FSR 3.1 (recommended)',
         'res_method_dlss': 'NVIDIA DLSS (RTX only)',
@@ -800,7 +802,8 @@ RES_METHODS = ('upscale', 'fsr4', 'dlss', 'patch')
 # FSR / DLSS quality modes: the game's render size per output (resolution patches of that name in
 # patches/Killzone_Shadow_Fall.xml, tools/make_kzsf_res_patches.py). The usual 67 / 58 / 50 / 33 %
 # per axis, never above the game's own 1080p (larger patches bring lighting artifacts).
-UPSCALE_QUALITIES = ('native', 'quality', 'balanced', 'performance', 'ultra')
+# 'full': the 3D scene at the output size (FSR / DLSS only anti-alias it, like DLAA).
+UPSCALE_QUALITIES = ('full', 'native', 'quality', 'balanced', 'performance', 'ultra')
 UPSCALE_RENDER = {
     '1920x1080': {'quality': '1280x720', 'balanced': '1120x630', 'performance': '960x540', 'ultra': '640x360'},
     '2560x1440': {'quality': '1708x960', 'balanced': '1488x836', 'performance': '1280x720', 'ultra': '852x480'},
@@ -1171,6 +1174,8 @@ def game_env(settings, graphics, needs_update):
     # Quality modes: the scene renders smaller (GOW3_RENDER_RES, read by the loader) and FSR / DLSS
     # reach the output.
     render = UPSCALE_RENDER.get(output or '', {}).get(quality, '1920x1080')
+    if quality == 'full' and output:
+        render = output
     # Ultrawide: always through the port (the classic patch cannot widen the view); the scene at
     # the output's shape, Hor+ by the loader.
     ultrawide = settings.get('ultrawide') if settings.get('ultrawide') in ULTRAWIDE else 'off'
@@ -1777,7 +1782,7 @@ class Launcher:
             self.settings['upscale_quality'] = value
             save_launcher(self.settings)
         self.choice(parent, tr('upscale_quality'), UPSCALE_QUALITIES,
-                    [tr('uq_native'), tr('uq_quality'), tr('uq_balanced'), tr('uq_performance'), tr('uq_ultra')],
+                    [tr('uq_full'), tr('uq_native'), tr('uq_quality'), tr('uq_balanced'), tr('uq_performance'), tr('uq_ultra')],
                     quality, set_quality, tr('upscale_quality_help'))
         self.choice(parent, tr('anisotropy'), ANISOTROPY, [tr('aniso_game'), '2x', '4x', '8x', '16x'],
                     self.graphics['anisotropy'], lambda v: self.set_graphic('anisotropy', v))

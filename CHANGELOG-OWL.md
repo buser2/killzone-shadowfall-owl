@@ -6,6 +6,18 @@ to build.
 
 ## Unreleased
 
+### Image quality
+- True 4K scene (step 20): FSR / DLSS quality "Full resolution (DLAA)" (launcher Graphics, in-game
+  Upscaling quality). The 3D scene renders at the output size through the scene-size hook (the
+  quality modes' path) with the game's video memory grown by the "Scene memory" patch, while the
+  HUD, menus and videos stay on the port's output-size UI path; FSR / DLSS then only anti-alias
+  (DLSS 3840x2160 -> 3840x2160). Unlike the classic 4K game patch, the HUD stays right (that
+  patch draws ammo and grenade counts half size in the wrong place). Checked at 4K on the chapter
+  2 checkpoint: HUD correct, light shafts present, sharper than "Native" (which renders the scene
+  at 1080p at a 4K output), no lighting flashes standing still (0.1 flash frames/s, recorded at
+  60 fps), no camera-following shadow band in a slow turn. Back to the size a launch started at
+  now switches live in the in-game menu.
+
 ### Performance
 - AI texture pack from the game files (step 16, second part): launcher > Graphics > AI texture
   pack, presets Quick / Balanced / Best (suggested from the graphics card's memory). No
