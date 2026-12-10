@@ -29,6 +29,7 @@ public:
 
 private:
     vk::UniquePipeline pipeline{};
+    vk::UniquePipeline pipeline_hdr{}; ///< gow3: for 10-bit (HDR) frames
     vk::UniquePipelineLayout pipeline_layout{};
     vk::UniqueDescriptorSetLayout desc_set_layout{};
     vk::UniqueSampler sampler{};

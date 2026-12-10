@@ -71,7 +71,8 @@ void PostProcessingPass::Create(vk::Device device, const vk::Format surface_form
     pipeline_layout =
         Check<"create pp pipeline layout">(device.createPipelineLayoutUnique(layout_info));
 
-    const std::array pp_color_formats{
+    // gow3: frames are RGBA8 in SDR and 10-bit in HDR (PQ in 8 bits banded): a pipeline each.
+    std::array pp_color_formats{
         surface_format,
     };
     const vk::PipelineRenderingCreateInfo pipeline_rendering_ci{
@@ -165,6 +166,9 @@ void PostProcessingPass::Create(vk::Device device, const vk::Format surface_form
 
     pipeline = Check<"create post process pipeline">(device.createGraphicsPipelineUnique(
         /*pipeline_cache*/ {}, pipeline_info));
+    pp_color_formats[0] = vk::Format::eA2B10G10R10UnormPack32;
+    pipeline_hdr = Check<"create post process pipeline (10-bit)">(
+        device.createGraphicsPipelineUnique(/*pipeline_cache*/ {}, pipeline_info));
 
     // Once pipeline is compiled, we don't need the shader module anymore
     device.destroyShaderModule(vs_module);
@@ -231,7 +235,9 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
         },
     };
 
-    cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, *pipeline);
+    cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics,
+                        frame.format == vk::Format::eA2B10G10R10UnormPack32 ? *pipeline_hdr
+                                                                            : *pipeline);
 
     const std::array viewports = {
         vk::Viewport{

@@ -478,7 +478,10 @@ void Presenter::RecreateFrame(Frame* frame, u32 width, u32 height) {
     }
     DestroyGenerated(frame); // made again at the new size when needed
 
-    const vk::Format format = FrameGenerator::ColorFormat;
+    // gow3: HDR frames are 10-bit like the swapchain: PQ in RGBA8 showed banding. Frame
+    // generation (RGBA8 only) is off in HDR.
+    const vk::Format format = swapchain.GetHDR() ? vk::Format::eA2B10G10R10UnormPack32
+                                                 : FrameGenerator::ColorFormat;
     const vk::ImageCreateInfo image_info = {
         .flags = vk::ImageCreateFlagBits::eMutableFormat,
         .imageType = vk::ImageType::e2D,

@@ -7,6 +7,13 @@ to build.
 ## Unreleased
 
 ### Performance
+- HDR output: the frame between the game's picture and the screen is now 10-bit in HDR
+  (A2B10G10R10, like the HDR swapchain) instead of RGBA8, so the PQ signal is no longer cut to
+  8 bits (banding in dark gradients). The post-process pass has a pipeline for each format.
+  Measured from 16-bit desktop captures at paper white 200: HUD white 195 -> 199 nits, overlay
+  202.8 both (unchanged); distinct levels among dark pixels 8061 -> 10017 (the capture passes
+  through Windows' compositor, so this only indicates the change). Frame generation (RGBA8) was
+  already off in HDR.
 - CPU speed (step 13): about 18-22% higher frame rate at 4K output (DLSS from the 1080p scene),
   chapter 2 checkpoint, uncapped by env but at the 144 FPS limit of settings.ini: standing 114 FPS
   before vs 134-136 FPS after, 139 FPS with core pinning; walking 115 vs 134-139; 99th-percentile
