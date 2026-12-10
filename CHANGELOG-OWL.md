@@ -14,8 +14,10 @@ to build.
   same index format as ps4-texturepack-generator. New for Killzone: GOW3_TEXPACK_DUMP=<dir> writes
   every block-compressed texture the game samples (948 textures / 2.4 GB at the chapter 2
   checkpoint), and tools\texpack\build_pack.py turns a dump into a pack (texconv + Real-ESRGAN
-  ncnn, 4x up to 4096 px). Killzone clamps most texture views to LOD >= 1; pack views drop the
-  clamp (2.1M pack samples per minute instead of 37k). Only sRGB colour textures are upscaled by
+  ncnn, 4x up to 4096 px). Killzone clamps views of textures whose top level has not streamed in
+  to LOD >= 1, and that level's memory holds other data (pieces of other textures, noise): such
+  views are keyed, dumped and replaced from the first level they may sample (a first pack built
+  from level 0 put glowing grids on the gun). Only sRGB colour textures are upscaled by
   default: its plain BC1/BC3 textures include masks and packed normals, which a photo upscaler
   turned into wrong materials (green scope). Not shipped: no pack is included yet.
 - HDR highlight boost keeps the HUD at paper white when DLSS or FSR runs: the post-process pass

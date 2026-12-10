@@ -179,18 +179,23 @@ TexturePack::~TexturePack() {
     wake.notify_all();
 }
 
-u64 TexturePack::Key(const VideoCore::Image& image) {
+u64 TexturePack::Key(const VideoCore::Image& image, u32 base) {
     const auto& info = image.info;
     if (!info.props.is_block || info.props.is_volume || info.resources.layers != 1 ||
         info.num_samples > 1 || !info.guest_address ||
         !(IsColorBc(info.pixel_format) || IsDataBc(info.pixel_format))) {
         return 0;
     }
-    const u32 size = info.mips_layout[0].size;
-    if (size == 0 || size > info.guest_size) {
+    if (base >= info.resources.levels) {
         return 0;
     }
-    return XXH3_64bits(reinterpret_cast<const void*>(info.guest_address), size);
+    const auto& mip = info.mips_layout[base];
+    if (mip.size == 0 || mip.offset + mip.size > info.guest_size) {
+        return 0;
+    }
+    const auto* data = reinterpret_cast<const u8*>(info.guest_address) + mip.offset;
+    // Level 0 keys match ps4-texturepack-generator's; later levels are seeded with the level.
+    return base == 0 ? XXH3_64bits(data, mip.size) : XXH3_64bits_withSeed(data, mip.size, base);
 }
 
 void TexturePack::Switch(int pack) {
@@ -461,9 +466,10 @@ void TexturePack::Upload(Entry& entry, bool limited) {
     }
 }
 
-void TexturePack::Dump(VideoCore::Image& image) {
+void TexturePack::Dump(VideoCore::Image& image, u32 base) {
     const auto& info = image.info;
-    const u32 width = info.size.width, height = info.size.height;
+    const u32 width = std::max(info.size.width >> base, 1u),
+              height = std::max(info.size.height >> base, 1u);
     const u32 dxgi = Dxgi(info.pixel_format);
     if (!dxgi || (width < DumpMinSize && height < DumpMinSize) ||
         True(image.flags & VideoCore::ImageFlagBits::GpuModified) ||
@@ -477,14 +483,14 @@ void TexturePack::Dump(VideoCore::Image& image) {
     if (std::filesystem::exists(path, ec)) {
         return; // an earlier run wrote it
     }
-    const u32 levels = std::clamp(info.resources.levels, 1u, MaxLevels);
+    const u32 levels = std::clamp(info.resources.levels - base, 1u, MaxLevels);
     const u32 block_bytes = BlockBytes(info.pixel_format);
     std::array<vk::BufferImageCopy, MaxLevels> copies{};
     u64 total = 0;
     for (u32 m = 0; m < levels; ++m) {
         const u32 w = std::max(width >> m, 1u), h = std::max(height >> m, 1u);
         copies[m] = {.bufferOffset = total,
-                     .imageSubresource = {vk::ImageAspectFlagBits::eColor, m, 0, 1},
+                     .imageSubresource = {vk::ImageAspectFlagBits::eColor, base + m, 0, 1},
                      .imageExtent = {w, h, 1}};
         total += u64((w + 3) / 4) * ((h + 3) / 4) * block_bytes;
     }
@@ -514,9 +520,9 @@ void TexturePack::Dump(VideoCore::Image& image) {
     const u32 mip0 = u32(((width + 3) / 4) * ((height + 3) / 4) * block_bytes);
     const auto header = MakeDdsHeader(width, height, levels, dxgi, mip0);
     char line[160];
-    std::snprintf(line, sizeof(line), "%016llx %u %u %d %u %s\n",
+    std::snprintf(line, sizeof(line), "%016llx %u %u %d %u %s %u\n",
                   (unsigned long long)image.pack_key, width, height, int(info.pixel_format),
-                  levels, name);
+                  levels, name, base);
     scheduler.DeferOperation([allocator = instance.GetAllocator(), buffer, allocation,
                               mapped = static_cast<const u8*>(alloc_info.pMappedData), total,
                               header, path, index = dump_dir + "/dump-index.txt",
@@ -545,8 +551,11 @@ vk::ImageView TexturePack::Sample(VideoCore::Image& image, const VideoCore::Imag
     if (!Busy()) {
         return {};
     }
-    if (image.pack_key == ~0ull) {
-        image.pack_key = Key(image); // guest memory holds the uploaded data (refreshed before)
+    // The first level the view may sample (min_lod in 1/256 levels).
+    const u32 base = std::min(info.min_lod >> 8, image.info.resources.levels - 1);
+    if (image.pack_key == ~0ull || image.pack_base != base) {
+        image.pack_key = Key(image, base); // guest memory holds the uploaded data (refreshed before)
+        image.pack_base = base;
     }
     if (!image.pack_key) {
         return {};
@@ -554,7 +563,7 @@ vk::ImageView TexturePack::Sample(VideoCore::Image& image, const VideoCore::Imag
     const auto it = entries.find(image.pack_key);
     if (it == entries.end()) {
         if (!dump_dir.empty()) {
-            Dump(image);
+            Dump(image, base);
         }
         if (!active) {
             return {};
@@ -583,16 +592,11 @@ vk::ImageView TexturePack::Sample(VideoCore::Image& image, const VideoCore::Imag
 
 vk::ImageView TexturePack::View(Entry& entry, const VideoCore::Image& image,
                                 const VideoCore::ImageViewInfo& info) {
-    // Whole-texture 2D views only: a partial mip range has no pack counterpart. Killzone clamps
-    // most texture views to LOD >= 1 (min_lod 256, 1/256 units): the pack replaces the texture,
-    // so its views drop that clamp (GOW3_TEXPACK_KEEP_MIN_LOD=1: such views keep the original).
-    static const bool keep_min_lod = [] {
-        const char* env = std::getenv("GOW3_TEXPACK_KEEP_MIN_LOD");
-        return env && env[0] == '1';
-    }();
+    // Whole-texture 2D views only: a partial mip range has no pack counterpart. A view clamped to
+    // LOD >= n was keyed from level n, whose data the pack image holds from its own level 0, so
+    // the pack view samples all of its levels without the clamp.
     if (entry.state != Entry::State::Ready || info.type != AmdGpu::ImageType::Color2D ||
         info.range.base.level != 0 || info.range.extent.levels < image.info.resources.levels ||
-        (keep_min_lod && info.min_lod != 0) ||
         (IsDataBc(entry.format) ? info.format != entry.format : !IsColorBc(info.format))) {
         if (entry.state == Entry::State::Ready) {
             ++refused;

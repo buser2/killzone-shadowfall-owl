@@ -201,6 +201,7 @@ public:
     u64 sample_hash{}; ///< gow3: hash of the first 8x8 texels at the last MaybeCpuDirty check
     u64 upload_hash{}; ///< gow3: hash of the guest bytes at the last upload (images under 4 KiB)
     u64 pack_key = ~0ull; ///< Vulkan::TexturePack::Key, ~0 until computed after an upload
+    u32 pack_base = 0;    ///< the first mip level pack_key was computed from
 
 private:
     static Common::IncrementalIdProvider<u64> global_image_uid;

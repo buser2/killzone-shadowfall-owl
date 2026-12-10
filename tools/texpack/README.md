@@ -9,7 +9,8 @@ holding DDS files and an `index.txt` with one line per texture:
 
     <key> <width> <height> <file>
 
-`<key>` is the XXH3-64 of the texture's tiled mip 0 in the game's memory (hex), `<width> <height>`
+`<key>` is the XXH3-64 of the texture's tiled mip 0 in the game's memory (hex; for views the game
+clamps to LOD >= n, of level n, seeded with n: Killzone's not yet streamed top levels hold other data), `<width> <height>`
 the pack image's size, `<file>` its DDS (DX10 header; BC7 colour, BC5 normal maps, BC4 single
 channel; a full mip chain). The format comes from tabnul's ps4-texturepack-generator and The Last
 Guardian port, whose loader this one is ported from (GPL-2.0-or-later).
@@ -37,6 +38,4 @@ least recently used images freed above 70%), and pack images unused for 30 s are
   for packs there.
 - `GOW3_TEXPACK_LOG=1`: loads, misses (textures without an entry) and refusals in the log.
 - `GOW3_TEXPACK_TINT=1`: red and blue swapped in pack textures, to see which ones are replaced.
-- `GOW3_TEXPACK_KEEP_MIN_LOD=1`: views the game clamps to LOD >= 1 (most of Killzone's) keep the
-  original texture instead of the pack's (the pack ignores the clamp by default).
 - `GOW3_TEXPACK_BUDGET_MB=N`: act as if the card had N MB (low-memory tests).

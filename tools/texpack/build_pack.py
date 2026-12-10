@@ -79,8 +79,8 @@ def main():
     entries = []
     for line in open(os.path.join(args.dump, "dump-index.txt")):
         parts = line.split()
-        if len(parts) == 6:
-            key, w, h, fmt, levels, name = parts
+        if len(parts) in (6, 7):  # 7th: the first mip level the dump starts at (informational)
+            key, w, h, fmt, levels, name = parts[:6]
             entries.append((key, int(w), int(h), int(fmt), name))
     new = 0
     skipped = {}

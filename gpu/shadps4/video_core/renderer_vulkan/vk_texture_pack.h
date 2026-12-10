@@ -43,8 +43,10 @@ public:
     TexturePack(const Instance&, Scheduler&, Runtime&, StagingBufferPool&);
     ~TexturePack();
 
-    /// Key of `image` for the pack lookup (0: never replaced).
-    static u64 Key(const VideoCore::Image& image);
+    /// Key of `image` for the pack lookup from mip `base` on (0: never replaced). Killzone clamps
+    /// views of textures whose top levels have not streamed in (their memory holds other data):
+    /// such views are keyed, dumped and replaced from the first level they may sample.
+    static u64 Key(const VideoCore::Image& image, u32 base = 0);
 
     /// Once per frame: applies the setting and uploads finished loads.
     void Tick();
@@ -82,7 +84,7 @@ private:
     void Evict();
     void Free(Entry& entry);
     void UpdateRoom();
-    void Dump(VideoCore::Image& image);
+    void Dump(VideoCore::Image& image, u32 base);
     vk::ImageView View(Entry& entry, const VideoCore::Image& image,
                        const VideoCore::ImageViewInfo& info);
 
