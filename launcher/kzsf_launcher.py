@@ -1752,8 +1752,8 @@ class Launcher:
         self.choice(parent, tr('window_size'), WINDOW_SIZES, [s.replace('x', ' × ') for s in WINDOW_SIZES], size,
                     self.set_window_size, tr('window_size_help'))
         self.choice(parent, tr('render_res'), RENDER_RESOLUTIONS,
-                    ['720p (1280 × 720)', tr('res_native'), '1440p (2560 × 1440)', '1800p (3200 × 1800)',
-                     '4K (3840 × 2160)'], self.graphics['render_resolution'],
+                    [tr('res_native'), '1440p (2560 × 1440)', '1800p (3200 × 1800)', '4K (3840 × 2160)'],
+                    self.graphics['render_resolution'],
                     lambda v: self.set_graphic('render_resolution', v), tr('render_res_help'))
         ultrawide = self.settings.get('ultrawide') if self.settings.get('ultrawide') in ULTRAWIDE else 'off'
 
