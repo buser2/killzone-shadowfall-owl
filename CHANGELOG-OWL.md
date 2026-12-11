@@ -4,7 +4,18 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
-## OWL 1.0 (unreleased)
+## OWL 1.0.1 (2026-12-11)
+
+- Incomplete game dumps: the launcher now checks the game folder against the 01.81 release's
+  stream file names and warns with the number of missing files and what to do (copy the game
+  again to a short folder path). Issue #1: a dump missing the 34 stream files with the longest
+  names (most likely cut off at Windows' 260-character path limit) made the game retry them
+  without end (518,000 failed opens in one session), so the big outdoor areas stuttered and
+  some of their textures never loaded.
+- Each missing game file is logged once (plus a count every 10,000 failed opens) instead of on
+  every retry: that session's log was 100 MB.
+
+## OWL 1.0 (2026-12-11)
 
 ### Launcher and in-game menu
 - Clearer layout: the old Graphics page is now **Display** (screen, output resolution, frame rate, HDR) and
