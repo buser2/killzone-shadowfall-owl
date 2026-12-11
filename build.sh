@@ -41,10 +41,20 @@ MINGW*|MSYS*)
         -DGOW3_PGO_DIR="$PWD/pgo" -DGOW3_LTO="${GOW3_LTO:-OFF}" -DCMAKE_C_COMPILER=clang \
         -DCMAKE_CXX_COMPILER=clang++ >/dev/null
     echo "GPU library and loader: PGO $pgo, LTO ${GOW3_LTO:-OFF}"
+    # Ninja does not see a new profile (the compile flags stay the same): recompile everything
+    # when the profile in use changed since the last build, or the build silently keeps the old one.
+    stamp="$build/pgo-profile.stamp"
+    profile=$pgo
+    [[ $pgo == use ]] && profile="use $(md5sum < pgo/kzsf.profdata | cut -d' ' -f1)"
+    if [[ -f $stamp && $(cat "$stamp") != "$profile" ]]; then
+        echo "Profile changed: recompiling everything"
+        ninja -C "$build" -t clean >/dev/null
+    fi
     if ! ninja -C "$build" gow3-probe gow3-gpu-capabilities gow3-play > out/gpu-build.log 2>&1; then
         grep -v '^\[' out/gpu-build.log | tail -40 >&2
         echo 'Build failed (full log: out/gpu-build.log)' >&2; exit 1
     fi
+    echo "$profile" > "$stamp"
     if [[ $pgo == generate ]]; then
         echo "Built $PWD/$build/gow3-probe.exe (instrumented: play it, then GOW3_PGO=use bash build.sh)"
         exit 0
