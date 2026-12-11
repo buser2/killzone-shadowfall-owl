@@ -81,6 +81,75 @@ WEB_TEXTS = {
                     'move_forward': 'Avanzar', 'move_back': 'Retroceder', 'move_left': 'Izquierda',
                     'move_right': 'Derecha', 'swipe_up': 'Deslizar arriba', 'swipe_down': 'Deslizar abajo',
                     'swipe_left': 'Deslizar a la izquierda', 'swipe_right': 'Deslizar a la derecha'},
+        # Ordenado del launcher en OWL 1.0 (ganan sobre las entradas de arriba y los textos de la ventana Tk).
+        'tab_display': 'Pantalla', 'tab_graphics': 'Gráficos',
+        'sec_screen': 'Pantalla', 'sec_frames': 'Frames por segundo', 'sec_hdr': 'HDR',
+        'render_res': 'Resolución de salida',
+        'render_res_help': 'El tamaño de la imagen que llega a tu pantalla; normalmente la resolución del monitor. '
+                           'La nitidez de la escena 3D depende de Gráficos → Calidad del escalado.',
+        'ultrawide_help': 'Para monitores 21:9 y 32:9: se ve más a los costados, el HUD y los menús quedan en '
+                          '16:9 al centro. Reemplaza la resolución de salida.',
+        'fps_limit_help': 'Más de 60 supera lo que hacía la PS4; la velocidad del juego no cambia. Con VSync, '
+                          'la frecuencia del monitor también limita.',
+        'vsync_help': 'Evita el tearing. Desactivado: un poco menos de retraso al mover.',
+        'hdr_output': 'Salida HDR',
+        'hdr_output_help': 'Necesita HDR activado en Windows (Configuración → Pantalla → Usar HDR) y un monitor '
+                           'HDR. Más opciones en el juego (Insert → Image).',
+        'hdr_paper_white': 'Brillo HDR (blanco de papel)',
+        'hdr_paper_white_help': 'Qué tan brillante se ve el blanco normal. 200 nits va bien en casi todo cuarto; '
+                                'bajalo en un cuarto oscuro.',
+        'res_method': 'Escalador',
+        'res_method_upscale': 'AMD FSR 3.1 (cualquier placa)',
+        'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
+        'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
+        'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, o FSR 4 en una '
+                           'Radeon anterior, pasa a FSR 3.1.',
+        'upscale_quality': 'Calidad del escalado',
+        'upscale_quality_help': 'Resolución completa dibuja la escena 3D a la resolución de salida (4K real en 4K): '
+                                'la más nítida y la más pesada. Calidad, Equilibrado y Rendimiento la dibujan más '
+                                'chica para más FPS. Nativo la dibuja en 1080p. El HUD y los menús quedan nítidos '
+                                'en todos los modos.',
+        'frame_gen_help': 'Agrega un frame inventado entre cada par de frames reales: casi el doble de FPS en '
+                          'pantalla, un poco más de retraso. Ideal desde 60 FPS reales. DLSS necesita una '
+                          'GeForce RTX 40 o 50.',
+        'reflex': 'NVIDIA Reflex', 'reflex_labels': ['Desactivado', 'Activado', 'Activado + Boost'],
+        'reflex_help': 'Menos retraso al mover cuando la placa de video es el límite. Solo GeForce; en otras '
+                       'no hace nada.',
+        'anisotropy_help': 'Mantiene nítidos pisos y paredes en ángulo. 16x casi no cuesta nada.',
+        'smaa': 'Suavizado de bordes SMAA',
+        'smaa_help': 'Suaviza los bordes dentados cuando no hay escalador (resolución de salida 1080p). DLSS y '
+                     'FSR ya los suavizan.',
+        'fsr1': 'Escalado FSR 1 a la pantalla',
+        'fsr1_help': 'Solo si la resolución de salida es menor que la de tu pantalla (por ejemplo 1080p en un '
+                     'monitor 4K): más nítido que el estirado común.',
+        'sharpen_help': 'Agrega nitidez a ese escalado.',
+        'perf_help': 'Todas activadas por defecto. Si la imagen se ve mal o el juego se cierra, desactivalas de a '
+                     'una para encontrar la causa y contanos en la página de OWL en GitHub.',
+        'draw_pipe': 'Dibujo en paralelo', 'draw_pipe_help': 'Prepara el trabajo de la GPU en dos hilos. Más FPS.',
+        'nowait_writes': 'No esperar copias de la GPU',
+        'nowait_help': 'El juego sigue mientras la GPU copia datos. Más FPS.',
+        'fast_locks': 'Sincronización rápida', 'fast_locks_help': 'Bloqueos más livianos entre los hilos del juego. Más FPS.',
+        'stale_readback': 'No esperar resultados de la GPU',
+        'stale_help': 'Usa el último resultado que mandó la GPU. Más FPS; desactivalo si la iluminación u objetos '
+                      'se ven mal.',
+        'deferred_readback': 'Recoger resultados de la GPU después',
+        'deferred_help': 'Menos pausas; desactivalo si texturas o sombras se ven mal.',
+        'home_setup': 'Configuración actual', 'on': 'Activado', 'off': 'Desactivado',
+        'online_warning': 'Beta: partidas privadas entre amigos, sin los servidores oficiales. Una PC crea la sala; '
+                          'los demás se unen por una LAN virtual. Reportá errores en la página de OWL en GitHub '
+                          '(Issues) con la carpeta de logs de cada PC.',
+        'online_steps_help': '1. Host: Multiplayer → Create your Warzone → elegí mapas → Create Warzone (Q, '
+                             'Triángulo o Y) → poné un nombre → Create new Warzone.\n2. Los demás: Multiplayer → '
+                             'Browse Warzones → Browse active → Join.\n3. No cambien de equipo en mitad de la partida.',
+        'online_notes_help': '• No entren a la pestaña Co-op (Intercept): todavía no funciona y cierra el juego.\n'
+                             '• Los trucos también funcionan en multijugador: es para partidas privadas.\n'
+                             '• El ping depende de la distancia entre las PCs y de la conexión del host.\n'
+                             '• Las Warzones que creás quedan en tu perfil para otras salas.',
+        'online_saves_help': 'JUGAR (abajo) abre la campaña con tu partida guardada. JUGAR EN LA SALA usa una '
+                             'partida aparte de multijugador que empieza en el menú principal con rango, armas y '
+                             'desafíos desbloqueados; tu campaña no se toca. En multijugador la escena se dibuja '
+                             'a resolución completa (Calidad, Equilibrado y Rendimiento son solo para la campaña '
+                             'por ahora).',
     },
     'en': {
         'nav_home': 'Home', 'sec_display': 'Display', 'sec_upscaling': 'Upscaling',
@@ -137,6 +206,70 @@ WEB_TEXTS = {
                     'move_forward': 'Forward', 'move_back': 'Back', 'move_left': 'Left', 'move_right': 'Right',
                     'swipe_up': 'Swipe up', 'swipe_down': 'Swipe down', 'swipe_left': 'Swipe left',
                     'swipe_right': 'Swipe right'},
+        # OWL 1.0 launcher tidy-up (these win over the entries above and the Tk window's texts).
+        'tab_display': 'Display', 'tab_graphics': 'Graphics',
+        'sec_screen': 'Screen', 'sec_frames': 'Frame rate', 'sec_hdr': 'HDR',
+        'render_res': 'Output resolution',
+        'render_res_help': 'The size of the picture sent to your screen; usually your monitor\'s resolution. '
+                           'How sharp the 3D scene is depends on Graphics → Upscaling quality.',
+        'ultrawide_help': 'For 21:9 and 32:9 monitors: more view at the sides, HUD and menus stay 16:9 in the '
+                          'middle. Replaces the output resolution.',
+        'fps_limit_help': 'Above 60 goes past what the PS4 ran; game speed stays right. With VSync on, '
+                          'your monitor\'s refresh rate is also a limit.',
+        'vsync_help': 'Stops tearing. Off: a little less input delay.',
+        'hdr_output': 'HDR output',
+        'hdr_output_help': 'Needs Windows HDR on (Settings → Display → Use HDR) and an HDR monitor. '
+                           'More options in game (Insert → Image).',
+        'hdr_paper_white': 'HDR brightness (paper white)',
+        'hdr_paper_white_help': 'How bright normal white looks. 200 nits suits most rooms; lower it in a dark room.',
+        'res_method': 'Upscaler',
+        'res_method_upscale': 'AMD FSR 3.1 (any graphics card)',
+        'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
+        'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
+        'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, or FSR 4 on '
+                           'an older Radeon, falls back to FSR 3.1.',
+        'upscale_quality': 'Upscaling quality',
+        'upscale_quality_help': 'Full resolution draws the 3D scene at the output resolution (true 4K at 4K): '
+                                'sharpest, heaviest. Quality, Balanced and Performance draw it smaller for more '
+                                'FPS. Native draws it at 1080p. HUD and menus stay sharp in every mode.',
+        'frame_gen_help': 'Adds a made-up frame between each pair of real ones: about twice the FPS on screen, '
+                          'a little more input delay. Best from 60 real FPS up. DLSS needs a GeForce RTX 40 or 50.',
+        'reflex': 'NVIDIA Reflex', 'reflex_labels': ['Off', 'On', 'On + Boost'],
+        'reflex_help': 'Less input delay when the graphics card is the limit. GeForce only; ignored elsewhere.',
+        'anisotropy_help': 'Keeps floors and walls sharp at an angle. 16x costs almost nothing.',
+        'smaa': 'SMAA edge smoothing',
+        'smaa_help': 'Smooths jagged edges when no upscaler runs (output resolution 1080p). '
+                     'DLSS and FSR already smooth edges.',
+        'fsr1': 'FSR 1 scaling to the screen',
+        'fsr1_help': 'Only when the output resolution is lower than your screen (for example 1080p on a 4K '
+                     'monitor): sharper than plain stretching.',
+        'sharpen_help': 'Sharpens that scaling.',
+        'perf_help': 'All on by default. If the picture looks wrong or the game closes, turn them off one at a '
+                     'time to find the cause, and tell us on the OWL GitHub page.',
+        'draw_pipe': 'Parallel drawing', 'draw_pipe_help': 'Prepares GPU work on two threads. More FPS.',
+        'nowait_writes': 'Don\'t wait for GPU copies',
+        'nowait_help': 'The game goes on while the GPU copies data. More FPS.',
+        'fast_locks': 'Fast thread sync', 'fast_locks_help': 'Lighter locking between the game\'s threads. More FPS.',
+        'stale_readback': 'Don\'t wait for GPU results',
+        'stale_help': 'Uses the last result the GPU sent back. More FPS; turn off if lighting or objects look wrong.',
+        'deferred_readback': 'Collect GPU results later',
+        'deferred_help': 'Fewer pauses; turn off if textures or shadows look wrong.',
+        'home_setup': 'Current setup', 'on': 'On', 'off': 'Off',
+        'online_warning': 'Beta: private matches between friends, without the official servers. One PC hosts '
+                          'the room; the others join over a virtual LAN. Report bugs on the OWL GitHub page '
+                          '(Issues) with the log folder of every PC.',
+        'online_steps_help': '1. Host: Multiplayer → Create your Warzone → pick maps → Create Warzone (Q, Triangle '
+                             'or Y) → type a name → Create new Warzone.\n2. Everyone else: Multiplayer → Browse '
+                             'Warzones → Browse active → Join.\n3. Don\'t switch teams mid-match.',
+        'online_notes_help': '• Don\'t open the Co-op tab (Intercept): it doesn\'t work yet and closes the game.\n'
+                             '• Cheats work in multiplayer too: this is for private matches.\n'
+                             '• Ping depends on the distance between PCs and the host\'s connection.\n'
+                             '• Warzones you create stay in your profile for later rooms.',
+        'online_saves_help': 'PLAY (at the bottom) opens the campaign with your save. PLAY IN THE ROOM uses a '
+                             'separate multiplayer save that starts at the main menu with rank, weapons and '
+                             'challenges unlocked; your campaign save is untouched. In multiplayer the scene '
+                             'renders at full resolution (Quality, Balanced and Performance are campaign-only '
+                             'for now).',
     },
 }
 # Places the Tk window's texts name that are elsewhere here.
@@ -191,6 +324,8 @@ class Api:
     def _t(self, key, **values):
         core = self._core
         text = WEB_TEXTS.get(core.LANG, WEB_TEXTS['en']).get(key)
+        if text is not None and values and isinstance(text, str):
+            text = text.format(**values)
         if text is None:
             text = core.tr(key, **values)
             for old, new in WEB_REPLACE.get(core.LANG, ()) if isinstance(text, str) else ():
@@ -212,14 +347,9 @@ class Api:
             return {'type': 'slider', 'key': key, 'label': t(label), 'help': t(help_key) if help_key else '',
                     'min': low, 'max': high, 'step': step, 'unit': unit, 'default': default, **extra}
 
-        upscaled = {'key': 'res_method', 'not': ['patch']}
-        graphics = {'id': 'graphics', 'icon': 'monitor', 'title': t('tab_graphics'), 'note': t('graphics_note'),
-                    'sections': [
-            {'title': t('graphics_preset'), 'items': [
-                select('graphics_preset', 'graphics_preset', c.GRAPHICS_PRESETS, t('gp_labels'), None,
-                       help_text=t('graphics_preset_help', gpu=self._card_text())),
-            ]},
-            {'title': t('sec_display'), 'items': [
+        display = {'id': 'display', 'icon': 'monitor', 'title': t('tab_display'), 'note': t('graphics_note'),
+                   'sections': [
+            {'title': t('sec_screen'), 'items': [
                 select('display_mode', 'display_mode', c.DISPLAY_MODES,
                        [t('mode_windowed'), t('mode_borderless'), t('mode_fullscreen')]),
                 select('window_size', 'window_size', c.WINDOW_SIZES, [s.replace('x', ' × ') for s in c.WINDOW_SIZES],
@@ -230,36 +360,51 @@ class Api:
                 select('ultrawide', 'ultrawide', c.ULTRAWIDE,
                        [t('ultrawide_off')] + [f"{s.replace('x', ' × ')} · {aspects[s]}" for s in c.ULTRAWIDE[1:]],
                        'ultrawide_help'),
+                slider('fov', 'fov', c.FOV_MIN, c.FOV_MAX, 5, '%', 'fov_help', default=100),
+            ]},
+            {'title': t('sec_frames'), 'items': [
                 select('fps_limit', 'fps_limit', c.FPS_LIMITS,
-                       ['30 FPS', '60 FPS', f"144 FPS ({t('fps_experimental')})",
-                        f"240 FPS ({t('fps_experimental')})", t('fps_unlimited')], 'fps_limit_help'),
+                       ['30 FPS', '60 FPS', '144 FPS', '240 FPS', t('fps_unlimited')], 'fps_limit_help'),
                 toggle('vsync', 'vsync', 'vsync_help'),
                 toggle('show_fps', 'show_fps'),
-                slider('fov', 'fov', c.FOV_MIN, c.FOV_MAX, 5, '%', 'fov_help', default=100),
+            ]},
+            {'title': t('sec_hdr'), 'items': [
+                toggle('hdr_output', 'hdr_output', 'hdr_output_help'),
+                slider('hdr_paper_white', 'hdr_paper_white', 80, 500, 10, ' nits', 'hdr_paper_white_help',
+                       default=200, show_if={'key': 'hdr_output', 'in': ['1']}),
+            ]},
+        ]}
+        graphics = {'id': 'graphics', 'icon': 'image', 'title': t('tab_graphics'), 'note': t('graphics_note'),
+                    'sections': [
+            {'title': t('graphics_preset'), 'items': [
+                select('graphics_preset', 'graphics_preset', c.GRAPHICS_PRESETS, t('gp_labels'), None,
+                       help_text=t('graphics_preset_help', gpu=self._card_text())),
             ]},
             {'title': t('sec_upscaling'), 'subtitle': t('sec_upscaling_sub'), 'items': [
                 select('res_method', 'res_method', c.RES_METHODS,
                        [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss')],
-                       'res_method_help'),
+                       help_text=t('res_method_help', pick=self._suggested_method())),
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
                  'show_if': {'key': 'res_method', 'in': ['fsr4']}},
                 select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
                        [t('uq_full'), t('uq_native'), t('uq_quality'), t('uq_balanced'), t('uq_performance'), t('uq_ultra')],
-                       'upscale_quality_help', show_if=upscaled),
+                       'upscale_quality_help'),
                 select('frame_gen', 'frame_gen', c.FRAME_GENS,
-                       [t('frame_gen_off'), t('frame_gen_fsr3'), t('frame_gen_dlss')], 'frame_gen_help',
-                       show_if=upscaled),
-                toggle('fsr1', 'fsr1', 'fsr1_help'),
-                toggle('rcas', 'sharpen'),
+                       [t('frame_gen_off'), t('frame_gen_fsr3'), t('frame_gen_dlss')], 'frame_gen_help'),
+                select('reflex', 'reflex', ['0', '1', '2'], t('reflex_labels'), 'reflex_help'),
             ]},
             {'title': t('sec_image'), 'items': [
-                select('anisotropy', 'anisotropy', c.ANISOTROPY, [t('aniso_game'), '2x', '4x', '8x', '16x']),
+                select('anisotropy', 'anisotropy', c.ANISOTROPY, [t('aniso_game'), '2x', '4x', '8x', '16x'],
+                       'anisotropy_help'),
                 select('mip_lod_bias', 'mip_bias', c.MIP_BIASES,
                        [f"-2 ({t('mip_sharper')})", f"-1 ({t('mip_sharper')})", f"-0.5 ({t('mip_sharper')})",
                         t('mip_game'), f"+0.5 ({t('mip_softer')})", f"+1 ({t('mip_softer')})",
                         f"+2 ({t('mip_softer')})"], 'mip_bias_help'),
                 select('lod_distance', 'lod_distance', c.LOD_DISTANCES, t('lod_labels'), 'lod_distance_help'),
                 self._texpack_row(),
+                toggle('smaa', 'smaa', 'smaa_help'),
+                toggle('fsr1', 'fsr1', 'fsr1_help'),
+                toggle('rcas', 'sharpen', 'sharpen_help', show_if={'key': 'fsr1', 'in': ['1']}),
             ]},
             {'title': t('sec_effects'), 'help': t('effects_help'), 'grid': True, 'items': [
                 toggle(k, k) for k in ('motion_blur', 'depth_of_field', 'bloom', 'film_grain', 'camera_shake')]},
@@ -324,9 +469,9 @@ class Api:
                 toggle('smart_pending', 'smart_pending', 'smart_pending_help'),
             ]},
             {'title': t('sec_perf'), 'help': t('perf_help'), 'items': [
-                toggle('draw_pipe', 'draw_pipe'),
-                toggle('nowait_writes', 'nowait_writes'),
-                toggle('fast_locks', 'fast_locks'),
+                toggle('draw_pipe', 'draw_pipe', 'draw_pipe_help'),
+                toggle('nowait_writes', 'nowait_writes', 'nowait_help'),
+                toggle('fast_locks', 'fast_locks', 'fast_locks_help'),
                 toggle('stale_readback', 'stale_readback', 'stale_help'),
                 toggle('deferred_readback', 'deferred_readback', 'deferred_help'),
                 select('frames_queued', 'frames_queued', c.FRAMES_QUEUED,
@@ -349,7 +494,7 @@ class Api:
         ]}
         home = {'id': 'home', 'icon': 'home', 'title': t('nav_home'), 'type': 'home'}
         online = {'id': 'online', 'icon': 'users', 'title': t('tab_online'), 'type': 'online', 'badge': t('online_beta')}
-        return [home, graphics, controls, cheats, online, advanced]
+        return [home, display, graphics, controls, cheats, online, advanced]
 
     def _texts(self):
         t = self._t
@@ -477,6 +622,11 @@ class Api:
         if not hasattr(self, '_card_cache'):
             self._card_cache = self._core.graphics_card()
         return self._card_cache
+
+    def _suggested_method(self):
+        """The upscaler Auto picks for this graphics card, as its menu label."""
+        method = self._core.auto_preset(self._card())[1]
+        return self._t({'dlss': 'res_method_dlss', 'fsr4': 'res_method_fsr4'}.get(method, 'res_method_upscale'))
 
     def _card_text(self):
         name, mb = self._card()

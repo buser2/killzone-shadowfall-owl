@@ -86,7 +86,9 @@ const T = (key) => (S.texts[key] ?? key);
 function shown(item) {
   const cond = item.show_if;
   if (!cond) return true;
-  const value = S.values[cond.key];
+  // A switch can hold true / false or '1' / '0': compare as '1' / '0'.
+  const raw = S.values[cond.key];
+  const value = raw === true ? '1' : raw === false ? '0' : raw;
   if (cond.in) return cond.in.includes(value);
   if (cond.not) return !cond.not.includes(value);
   return true;
@@ -423,7 +425,25 @@ function homePage() {
       h('button', { onclick: () => api().open('saves') }, icon('save'), T('open_saves')),
       h('button', { onclick: () => api().open('shots') }, icon('image'), T('open_shots')),
       h('button', { onclick: () => api().open('logs') }, icon('file'), T('open_logs'))));
-  return [hero, folder, quick, h('div.page-note', T('home_hint'))];
+  return [hero, folder, setupCard(), quick, h('div.page-note', T('home_hint'))];
+}
+
+// What the game will start with: a few key options and their current choice; a row opens its page.
+function setupCard() {
+  const rows = [];
+  for (const [pageId, key] of [['graphics', 'graphics_preset'], ['display', 'render_resolution'],
+                               ['graphics', 'res_method'], ['graphics', 'upscale_quality'],
+                               ['graphics', 'frame_gen'], ['display', 'hdr_output']]) {
+    const page = S.pages.find(p => p.id === pageId);
+    const item = page && page.sections.flatMap(sec => sec.items || []).find(i => i.key === key);
+    if (!item || !shown(item)) continue;
+    const value = S.values[key];
+    const text = item.type === 'toggle' ? ((value === true || value === '1') ? T('on') : T('off'))
+      : ((item.options || []).find(o => String(o[0]) === String(value)) || [null, value])[1];
+    rows.push(h('button.setup-row', { onclick: () => { ui.page = pageId; document.querySelector('.scroll').scrollTop = 0; renderPage(); } },
+      h('span.setup-label', item.label), h('span.setup-value', text)));
+  }
+  return h('section.card', h('div.card-head', h('div.card-title', T('home_setup'))), h('div.setup', rows));
 }
 
 function settingsPage(page) {

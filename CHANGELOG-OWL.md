@@ -7,6 +7,14 @@ to build.
 ## OWL 1.0 (unreleased)
 
 ### Launcher and in-game menu
+- Clearer layout: the old Graphics page is now **Display** (screen, output resolution, frame rate, HDR) and
+  **Graphics** (preset, upscaler, image quality, effects). Shorter help text, with the details behind "More".
+- HDR output (with its brightness), NVIDIA Reflex and SMAA can now be set in the launcher too, not only in game.
+- Home shows the current setup (preset, resolution, upscaler, quality, frame generation, HDR); a row opens its page.
+- Plainer names: "Output resolution", "Upscaler", "Upscaling quality"; the upscaler help names the one suggested
+  for your graphics card. Out-of-date text about the retired classic method and 720p is gone.
+- Advanced → Performance: plain names and one line of help per switch. Multiplayer: numbered steps, bug reports
+  go to the OWL GitHub page.
 - Graphics presets: Auto / Low / Medium / High / Ultra / Custom at the top of the Graphics page.
   Auto reads the graphics card (nvidia-smi, else the Windows registry): DLSS on GeForce RTX, FSR 4
   on Radeon RX 9000, FSR 3.1 otherwise; Ultra from 16 GB of video memory, High from 10, Medium

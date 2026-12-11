@@ -157,7 +157,7 @@ TEXTS = {
         'frame_gen_help': 'Experimental. Crea un frame entre cada par de frames del juego: casi el doble de '
                           'FPS en pantalla, con un poco más de latencia. Ideal si el juego ya va a 40 FPS o más. '
                           'FSR 3.1 funciona en cualquier placa; DLSS solo en RTX 40/50 (en otras usa FSR 3.1). '
-                          'No funciona con el método clásico ni a 720p. Con un monitor de 60 Hz desactivá VSync.',
+                          'Con un monitor de 60 Hz desactivá VSync.',
         'vsync_help': 'Evita el tearing. Desactivado: un poco menos de latencia.',
         'anisotropy': 'Filtrado anisotrópico', 'aniso_game': 'El del juego',
         'mip_bias': 'Nitidez de texturas lejanas', 'mip_game': 'La del juego',
@@ -396,7 +396,7 @@ TEXTS = {
         'frame_gen_help': 'Experimental. Makes up a frame between each pair of the game\'s frames: almost twice '
                           'the FPS on screen, with a little more latency. Best when the game already runs at 40 '
                           'FPS or more. FSR 3.1 works on any card; DLSS on RTX 40/50 only (others get FSR 3.1). '
-                          'Not with the classic method or at 720p. On a 60 Hz monitor turn VSync off.',
+                          'On a 60 Hz monitor turn VSync off.',
         'vsync_help': 'Prevents tearing. Off: slightly lower latency.',
         'anisotropy': 'Anisotropic filtering', 'aniso_game': 'Game default',
         'mip_bias': 'Distant texture sharpness', 'mip_game': 'Game default',
@@ -788,6 +788,7 @@ GRAPHICS_DEFAULTS = {
     'motion_blur': '1', 'depth_of_field': '1', 'bloom': '1', 'film_grain': '1', 'camera_shake': '1',
     'cheat_god': '0', 'cheat_ammo': '0', 'cheat_no_reload': '0', 'cheat_sprint': '0', 'cheat_echo': '0',
     'cheat_chapters': '0',
+    'hdr_output': '0', 'hdr_paper_white': '200', 'reflex': '0', 'smaa': '0',
 }
 LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'language': '', 'window_size': '1920x1080',
                      'key_map': {}, 'pad_map': {}, 'mouse_look': True, 'mouse_sens': 1.0,
@@ -1102,6 +1103,12 @@ def load_graphics():
     values['lod_distance'] = min(LOD_DISTANCES, key=lambda d: abs(float(d) - lod))
     if values['frames_queued'] not in FRAMES_QUEUED:
         values['frames_queued'] = '1'
+    if values['reflex'] not in ('0', '1', '2'):
+        values['reflex'] = '0'
+    try:  # the in-game menu's range, in the launcher slider's steps
+        values['hdr_paper_white'] = str(min(500, max(80, round(int(values['hdr_paper_white']) / 10) * 10)))
+    except ValueError:
+        values['hdr_paper_white'] = '200'
     return values
 
 

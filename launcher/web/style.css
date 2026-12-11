@@ -304,3 +304,12 @@ input.text:focus-visible { border-color: var(--accent); }
 .room-code { font: 700 30px/1 var(--font); letter-spacing: 0.16em; color: var(--accent); user-select: text; }
 .btn[disabled] { opacity: 0.5; cursor: default; }
 .help.open { white-space: pre-line; }
+
+/* Home: the current setup, one row per key option (opens its page). */
+.setup { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; padding: 6px 20px 16px; }
+.setup-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 8px;
+  background: var(--field, rgba(255,255,255,0.04)); border: 1px solid transparent; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; }
+.setup-row:hover { border-color: var(--accent); }
+.setup-label { opacity: 0.7; font-size: 13px; }
+.setup-value { font-weight: 600; font-size: 13px; text-align: right; }
