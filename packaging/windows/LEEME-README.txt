@@ -4,9 +4,6 @@ KILLZONE SHADOW FALL OWL 1.0 - by Buser
   fix, true 4K (DLAA), HDR output, SMAA, NVIDIA Reflex, AI texture packs built from your own
   game files, graphics presets with auto-detect, and speed fixes. See CHANGELOG-OWL.md.
 
-  Ports Discord (report problems, suggest features, hear about new ports first):
-  https://discord.gg/UYFcV5rbDw
-
 [ENGLISH]
 
 What it is
@@ -116,11 +113,10 @@ Coming next
 
 Support
   The port is and will stay free. If you want to support it (optional): the "Support with
-  PayPal" button in the launcher, or https://www.paypal.com/paypalme/SantiagoLescano577
+  PayPal" button in the launcher or https://paypal.me/buser2
 
 Reporting bugs
-  Ports Discord: https://discord.gg/UYFcV5rbDw
-  or https://github.com/lesca-191204/killzone-shadowfall-pc/issues
+  https://github.com/buser2/killzone-shadowfall-owl/issues
   Say what happened, in which chapter or place, your GPU, CPU and driver version, and attach
   the logs folder of that session (Logs button in the launcher).
 
@@ -134,9 +130,6 @@ Credits
 
 
 [ESPAÑOL]
-
-  Discord de los Ports (reportar problemas, proponer mejoras y enterarte antes de los nuevos
-  ports): https://discord.gg/UYFcV5rbDw
 
 Qué es
   Un port no oficial que ejecuta Killzone Shadow Fall (PS4) en Windows. El código del juego
@@ -251,11 +244,10 @@ Próximamente
 
 Apoyar el proyecto
   El port es y seguirá siendo gratuito. Si querés apoyarlo (opcional): el botón "Apoyar con
-  PayPal" del launcher, o https://www.paypal.com/paypalme/SantiagoLescano577
+  PayPal" del launcher o https://paypal.me/buser2
 
 Reportar errores
-  Discord de los Ports: https://discord.gg/UYFcV5rbDw
-  o https://github.com/lesca-191204/killzone-shadowfall-pc/issues
+  https://github.com/buser2/killzone-shadowfall-owl/issues
   Contá qué pasó, en qué capítulo o lugar, tu GPU, CPU y versión del driver, y adjuntá la
   carpeta de logs de esa partida (botón Logs en el launcher).
 

@@ -527,8 +527,7 @@ function render() {
         { onclick: () => setLanguage(code) }, code.toUpperCase()))),
       h('div.foot-label', T('support')),
       h('div.links',
-        h('button.link-btn.paypal', { title: T('donate'), onclick: () => api().open_url('donate') }, icon('heart'), 'PayPal'),
-        h('button.link-btn.discord', { title: T('discord_join'), onclick: () => api().open_url('discord') }, icon('chat'), 'Discord')),
+        h('button.link-btn.paypal', { title: T('donate'), onclick: () => api().open_url('donate') }, icon('heart'), 'PayPal')),
       h('div.version', h('b', `OWL ${S.owl_version || ''}`), ` by ${S.owl_author || 'Buser'}`, h('br'),
         `based on Lesca's port v${S.version}`)));
   const main = h('main.main', h('div.scroll'), h('footer.actionbar'));

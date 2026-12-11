@@ -78,10 +78,7 @@ ERROR = '#e46060'
 MARK = '#2f8bff'  # "Lesca": marks this build as ours
 DONATE_BG = '#0070ba'     # PayPal blue
 DONATE_HOVER = '#1a8ad6'
-DONATE_URL = 'https://www.paypal.com/paypalme/SantiagoLescano577'
-DISCORD_BG = '#5865f2'    # Discord blurple
-DISCORD_HOVER = '#7983f5'
-DISCORD_URL = 'https://discord.gg/UYFcV5rbDw'
+DONATE_URL = 'https://paypal.me/buser2'  # Buser's PayPal (OWL)
 UI_FONT = 'Segoe UI'
 
 
@@ -327,7 +324,6 @@ TEXTS = {
         'fix_folder': 'Primero elegí una carpeta del juego válida (pestaña Juego).',
         'footer_hint': 'Port nativo para Windows · usa tu propio dump',
         'donate': 'Apoyar con PayPal',
-        'discord_join': 'Ports Discord',
     },
     'en': {
         'tab_game': 'Game', 'tab_graphics': 'Graphics', 'tab_controls': 'Controls', 'tab_advanced': 'Advanced',
@@ -562,7 +558,6 @@ TEXTS = {
         'fix_folder': 'Choose a valid game folder first (Game tab).',
         'footer_hint': 'Native Windows port · uses your own dump',
         'donate': 'Support with PayPal',
-        'discord_join': 'Ports Discord',
     },
 }
 LANG = 'es'
@@ -1443,12 +1438,6 @@ class Launcher:
         donate.bind('<Button-1>', lambda e: webbrowser.open(DONATE_URL))
         donate.bind('<Enter>', lambda e: donate.configure(bg=DONATE_HOVER))
         donate.bind('<Leave>', lambda e: donate.configure(bg=DONATE_BG))
-        discord = tk.Label(footer, text=tr('discord_join'), fg='white', bg=DISCORD_BG,
-                           font=self.font(9, 'bold'), padx=self.px(10), pady=self.px(3), cursor='hand2')
-        discord.pack(side='left', padx=(self.px(8), 0))
-        discord.bind('<Button-1>', lambda e: webbrowser.open(DISCORD_URL))
-        discord.bind('<Enter>', lambda e: discord.configure(bg=DISCORD_HOVER))
-        discord.bind('<Leave>', lambda e: discord.configure(bg=DISCORD_BG))
         self.play_button = tk.Label(footer, text=tr('play'), fg=BG, bg=ACCENT, font=self.font(13, 'bold'),
                                     padx=self.px(46), pady=self.px(10), cursor='hand2')
         self.play_button.pack(side='right')

@@ -253,8 +253,9 @@ figures have not been reproduced here.
 - Branded as OWL (window title, header, footer; Lesca credited) and the program is now
   `Killzone Shadow Fall OWL.exe`. Update check disabled (`UPDATES_ENABLED = False`), so upstream
   releases cannot overwrite the fork.
-- Before publishing: the PayPal/Discord buttons and "report on GitHub" texts still point to the
-  original author; `LEEME-README.txt` still uses the old program name.
+- The launcher's PayPal button and the readme's support line go to Buser's PayPal; the Discord
+  button and links (the original author's server) are removed, and bug reports point to OWL's
+  GitHub issues.
 
 ## Building (Windows)
 MSYS2 CLANG64 with the packages in `packaging/windows/README.md`, then `bash build.sh`.

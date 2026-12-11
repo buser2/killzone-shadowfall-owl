@@ -68,7 +68,7 @@ WEB_TEXTS = {
         'reserved_key': 'Esa tecla la usa el juego o el port.',
         'home_hint': 'Durante el juego, Insert abre el menú del port (con el mando: R3 + L2).',
         'free_camera_keys': 'Teclas',
-        'support': 'Apoyá el port', 'theme': 'Tema',
+        'support': 'Apoyá OWL', 'theme': 'Tema',
         'cache_label': 'Caché de shaders', 'all_options': 'Todas las opciones',
         'all_options_help': 'Gráficos, avanzado y controles vuelven a los valores por defecto.',
         # What each button does in the game (issue #74), from the game's own controller legend.
@@ -194,7 +194,7 @@ WEB_TEXTS = {
         'reserved_key': 'The game or the port uses that key.',
         'home_hint': 'In game, Insert opens the port menu (on a controller: R3 + L2).',
         'free_camera_keys': 'Keys',
-        'support': 'Support the port', 'theme': 'Theme',
+        'support': 'Support OWL', 'theme': 'Theme',
         'cache_label': 'Shader cache', 'all_options': 'All options',
         'all_options_help': 'Graphics, advanced and controls go back to their defaults.',
         'buttons': {'cross': 'Cross · jump / vault', 'circle': 'Circle · crouch / slide',
@@ -499,7 +499,7 @@ class Api:
     def _texts(self):
         t = self._t
         keys = ('play', 'playing', 'preparing', 'game_folder', 'game_folder_help', 'update_folder',
-                'update_folder_help', 'browse', 'open_saves', 'open_shots', 'open_logs', 'donate', 'discord_join',
+                'update_folder_help', 'browse', 'open_saves', 'open_shots', 'open_logs', 'donate',
                 'footer_hint', 'language', 'update_now', 'update_notes', 'update_later', 'fsr4_ready',
                 'fsr4_missing', 'fsr4_download', 'press_key', 'clear_confirm', 'reset_all_confirm',
                 'update_previous_failed', 'cleared')
@@ -727,7 +727,7 @@ class Api:
 
     def open_url(self, name):
         c = self._core
-        url = {'donate': c.DONATE_URL, 'discord': c.DISCORD_URL, 'radmin': 'https://www.radmin-vpn.com/',
+        url = {'donate': c.DONATE_URL, 'radmin': 'https://www.radmin-vpn.com/',
                'notes': (self._update or {}).get('page')}.get(name)
         if url:
             webbrowser.open(url)
