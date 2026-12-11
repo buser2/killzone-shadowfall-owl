@@ -83,6 +83,13 @@ def dds_uniform(path):
             blocks.update(chunk[j:j + 8] for j in range(0, len(chunk) - 8, 8))
             if len(blocks) > 8:
                 return False
+        # The samples look flat: read the whole file before calling it blank, since a mostly black
+        # texture with a few small details (a thin light strip) can miss every sample.
+        f.seek(start)
+        while chunk := f.read(1 << 20):
+            blocks.update(chunk[j:j + 8] for j in range(0, len(chunk) - 8, 8))
+            if len(blocks) > 8:
+                return False
     return True
 
 
@@ -201,7 +208,12 @@ def main():
             run(command)
             # A blank result from a detailed source: encode again on the CPU.
             if dds_uniform(produced) and not dds_uniform(orig or src):
-                run(command[:1] + ["-nogpu"] + command[1:])
+                # Data textures often leave alpha at zero, and the resize weights colour by alpha,
+                # which turns every pixel black: resize alpha on its own. The CPU encoder (minutes
+                # for a 4K BC7 texture) is the last resort, for a GPU that returned nothing.
+                run(command[:1] + ["-sepalpha"] + command[1:])
+                if dds_uniform(produced):
+                    run(command[:1] + ["-nogpu", "-sepalpha"] + command[1:])
                 if dds_uniform(produced):
                     raise RuntimeError(f"{key}: blank result")
             shutil.move(produced, os.path.join(args.pack, key + ".dds"))
