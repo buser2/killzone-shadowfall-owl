@@ -45,7 +45,7 @@ sys.path.insert(0, str(PORT_DIR / 'scripts'))
 VERSION = '0.8.1'  # Lesca's port this fork is based on
 OWL_VERSION = '1.0'
 OWL_AUTHOR = 'Buser'  # the OWL launcher and fork
-UPDATES_ENABLED = False  # OWL fork: upstream releases would overwrite it
+UPDATES_ENABLED = True  # OWL releases only (kzsf_update.REPO = buser2/killzone-shadowfall-owl)
 TITLE_ID = 'CUSA00190'
 # Other releases of the game players run (their languages), accepted untested: the port was built and
 # tested on CUSA00190. Every one must be at version 01.81.

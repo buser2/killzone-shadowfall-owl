@@ -251,8 +251,9 @@ figures have not been reproduced here.
 
 ### Launcher
 - Branded as OWL (window title, header, footer; Lesca credited) and the program is now
-  `Killzone Shadow Fall OWL.exe`. Update check disabled (`UPDATES_ENABLED = False`), so upstream
-  releases cannot overwrite the fork.
+  `Killzone Shadow Fall OWL.exe`. The update check reads OWL's own
+  releases only (buser2/killzone-shadowfall-owl, `KillzoneShadowFall-OWL-<version>-windows.zip`,
+  compared with OWL's version), so the original port's releases can never replace OWL.
 - The launcher's PayPal button and the readme's support line go to Buser's PayPal; the Discord
   button and links (the original author's server) are removed, and bug reports point to OWL's
   GitHub issues.
