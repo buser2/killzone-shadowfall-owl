@@ -796,9 +796,9 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'language': '', 'window_s
                      'graphics_preset': 'custom'}
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
-DISCORD_ID = '1562348304153706608'
+DISCORD_ID = '1580939961455218822'  # Buser's Discord application (OWL)
 DISCORD_IMAGE = 'logo'
-DISCORD_DETAILS = 'PC Port by Lesca'
+DISCORD_DETAILS = 'OWL by Buser'
 # The classic game resolution patch ('patch') was retired on 2026-12-10: it broke the HUD counters
 # and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
 # the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
