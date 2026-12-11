@@ -114,6 +114,7 @@ TEXTS = {
         'choose_update': 'Elegí la carpeta de la actualización',
         'no_folder': 'Todavía no elegiste la carpeta del juego.',
         'no_eboot': 'En esa carpeta no hay eboot.bin.',
+        'missing_streams': '⚠ Faltan {n} archivos del juego (localcachepink/streams): el volcado está incompleto. El juego va a ir lento y con tirones, y algunas texturas no cargan. Copiá el juego de nuevo a una carpeta con una ruta corta (por ejemplo C:\\Games\\KZ).',
         'no_sfo': 'Falta sce_sys/param.sfo: el dump está incompleto.',
         'wrong_game': 'Esa carpeta es de otro juego ({id}). Este port es para Killzone Shadow Fall ({want}).',
         'other_region': 'Versión {id}: no probada (el port se desarrolló y probó en CUSA00190), puede funcionar; contanos cómo te va en GitHub.',
@@ -352,6 +353,7 @@ TEXTS = {
         'choose_update': 'Choose the update folder',
         'no_folder': 'No game folder chosen yet.',
         'no_eboot': 'There is no eboot.bin in that folder.',
+        'missing_streams': '⚠ {n} game files are missing (localcachepink/streams): the dump is incomplete. The game will run slowly and stutter, and some textures will not load. Copy the game again, to a folder with a short path (for example C:\\Games\\KZ).',
         'no_sfo': 'sce_sys/param.sfo is missing: the dump is incomplete.',
         'wrong_game': 'That folder holds another game ({id}). This port is for Killzone Shadow Fall ({want}).',
         'other_region': 'Release {id}: untested (the port was built and tested on CUSA00190), it may work; tell us how it goes on GitHub.',
@@ -735,6 +737,38 @@ def game_language_id(settings):
     return next((ident for folder, ident, _, _ in available if folder == 'english'), available[0][1])
 
 
+def missing_streams(game_dir, update_dir=''):
+    """Names of game stream files (localcachepink/streams) that are in neither folder. A dump that lost
+    some (issue #1: the longest names, cut off by a copy or extraction tool at Windows' path limit)
+    runs, but the game retries those files without end: slow and stuttering, textures never load.
+    The list is the 01.81 release's file names (no game data)."""
+    import gzip
+    try:
+        with gzip.open(Path(__file__).resolve().parent / 'data' / 'kz_streams_0181.txt.gz', 'rt', encoding='utf-8') as f:
+            # localized.<language>.* depend on the region's languages: not checked.
+            names = [line.strip() for line in f if line.strip() and not line.startswith('localized.')]
+    except OSError:
+        return []
+    folders = []
+    for folder in (game_dir, update_folder_root(update_dir) if update_dir else ''):
+        if folder:
+            d = os.path.abspath(os.path.join(str(folder), 'localcachepink', 'streams'))
+            if os.name == 'nt' and not d.startswith('\\\\'):
+                d = '\\\\?\\' + d  # long names past 260 characters
+            try:
+                folders.append({n.casefold() for n in os.listdir(d)})
+            except OSError:
+                pass
+    if not folders:
+        return []
+    return [n for n in names if not any(n.casefold() in f for f in folders)]
+
+
+def streams_warning(game_dir, update_dir):
+    missing = missing_streams(game_dir, update_dir)
+    return ' ' + tr('missing_streams', n=len(missing)) if missing else ''
+
+
 def check_game(game_dir, update_dir):
     """(ok, message, needs_update): whether these folders hold Killzone Shadow Fall 01.81."""
     if not game_dir:
@@ -754,7 +788,7 @@ def check_game(game_dir, update_dir):
     other = '' if title_id == TITLE_ID else ' ' + tr('other_region_jp' if title_id == 'CUSA00085' else 'other_region',
                                                      id=title_id)
     if version == GAME_VERSION:
-        return True, tr('ready', title=title, id=title_id, ver=version) + other, False
+        return True, tr('ready', title=title, id=title_id, ver=version) + other + streams_warning(game_dir, ''), False
     if not update_dir:
         return False, tr('need_update', ver=version, want=GAME_VERSION), True
     update_root = update_folder_root(update_dir)
@@ -764,7 +798,7 @@ def check_game(game_dir, update_dir):
         return False, tr('bad_update', want=title_id, ver_want=GAME_VERSION, id=up_id, ver=up_ver), True
     if not (update_root / 'eboot.bin').is_file():
         return False, tr('update_no_eboot', folder=str(update_root)), True
-    return True, tr('ready_update', title=title, id=title_id, ver=up_ver) + other, True
+    return True, tr('ready_update', title=title, id=title_id, ver=up_ver) + other + streams_warning(game_dir, update_dir), True
 
 
 def clean_title(title):

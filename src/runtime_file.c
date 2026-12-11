@@ -248,6 +248,28 @@ static int game_path(const char *p) {
     return (!strncmp(p,"/app0",5) && (!p[5] || p[5]=='/')) ||
            (!strncmp(p,"/hostapp",8) && (!p[8] || p[8]=='/'));
 }
+/* A game file that is not there. Killzone retries missing stream files without end (an incomplete
+ * dump: issue #1 logged 518,000 failed opens of 34 files in one session), so each path is logged
+ * once, with a count every 10,000 failed opens. */
+static void report_missing(const char *guest) {
+    static uint64_t seen[4096];
+    static pthread_mutex_t seen_lock=PTHREAD_MUTEX_INITIALIZER;
+    uint64_t h=1469598103934665603ull;
+    for (const char *c=guest; *c; ++c) h=(h^(unsigned char)*c)*1099511628211ull;
+    if (!h) h=1;
+    pthread_mutex_lock(&seen_lock);
+    size_t total=++missing;
+    int fresh=0;
+    for (size_t i=h%4096, n=0; n<4096; i=(i+1)%4096, ++n) {
+        if (seen[i]==h) break;
+        if (!seen[i]) { seen[i]=h; fresh=1; break; }
+    }
+    pthread_mutex_unlock(&seen_lock);
+    if (fresh) printf("Runtime: open(%s) -> not found\n",guest);
+    if (total%10000==0)
+        printf("Runtime: %zu opens of missing game files so far (each file logged once). If these are "
+               "streams/ files, the game dump is incomplete: copy the game again.\n",total);
+}
 /* All operations return >=0 or -(host errno); wrappers adapt the convention. */
 static int64_t do_open(const char *guest,int flags,int mode) {
     if (game_path(guest) && (flags & (3|0x8|0x200|0x400|0x800))) return -EROFS;
@@ -265,13 +287,13 @@ static int64_t do_open(const char *guest,int flags,int mode) {
         if (!(dir=list_directory(path))) return -EACCES;
     } else if (flags&0x20000) {
         e=errno==ENOENT ? ENOENT : ENOTDIR;
-        if (e==ENOENT) { ++missing; printf("Runtime: open(%s) -> not found\n",guest); }
+        if (e==ENOENT) report_missing(guest);
         return -e;
     } else {
         host=host_open(path,host_flags(flags)&~O_DIRECTORY,_S_IREAD|_S_IWRITE);
         if (host<0) {
             e=errno;
-            if (e==ENOENT) { ++missing; printf("Runtime: open(%s) -> not found\n",guest); }
+            if (e==ENOENT) report_missing(guest);
             return -e;
         }
         if (host_fstat(host,&s)) memset(&s,0,sizeof(s));
@@ -280,7 +302,7 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     int host=open(path,host_flags(flags),mode ? mode : 0644);
     if (host<0) {
         e=errno;
-        if (e==ENOENT) { ++missing; printf("Runtime: open(%s) -> not found\n",guest); }
+        if (e==ENOENT) report_missing(guest);
         return -e;
     }
     struct stat s;

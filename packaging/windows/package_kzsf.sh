@@ -37,7 +37,7 @@ done
 out/pyenv/Scripts/python.exe -m PyInstaller --noconfirm --clean --log-level WARN --windowed --copy-metadata pillow \
     --name "$name" --icon "$(cygpath -w "$PWD/launcher/kzsf.ico")" --distpath out/kzsf-pyi-dist \
     --workpath out/kzsf-pyi-work --specpath out/kzsf-pyi-work --paths "$(cygpath -w "$PWD/scripts")" "${hidden[@]}" \
-    --add-data "$(cygpath -w "$PWD/launcher/web");web" --hidden-import kzsf_web \
+    --add-data "$(cygpath -w "$PWD/launcher/web");web" --add-data "$(cygpath -w "$PWD/launcher/data");data" --hidden-import kzsf_web \
     "$(cygpath -w "$PWD/launcher/kzsf_launcher.py")"
 
 dest="out/kzsf-stage/$name"
