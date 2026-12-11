@@ -846,14 +846,14 @@ class Api:
 
         def work():
             try:
-                release, error = c.kzsf_update.check(os.environ.get('KZSF_UPDATE_AS_VERSION') or c.VERSION), None
+                release, error = c.kzsf_update.check(os.environ.get('KZSF_UPDATE_AS_VERSION') or c.OWL_VERSION), None
             except (OSError, ValueError) as e:
                 release, error = None, e
             if release:
                 self._update = release
                 self._emit('update', self._update_view())
             elif not quiet:
-                text = c.tr('update_check_failed', error=error) if error else c.tr('update_none', version=c.VERSION)
+                text = c.tr('update_check_failed', error=error) if error else c.tr('update_none', version=c.OWL_VERSION)
                 self._emit('message', {'text': text})
         threading.Thread(target=work, daemon=True).start()
 

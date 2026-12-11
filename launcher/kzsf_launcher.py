@@ -2431,7 +2431,7 @@ class Launcher:
         def work():
             try:
                 # KZSF_UPDATE_AS_VERSION: test the update flow from an older version number.
-                release, error = kzsf_update.check(os.environ.get('KZSF_UPDATE_AS_VERSION') or VERSION), None
+                release, error = kzsf_update.check(os.environ.get('KZSF_UPDATE_AS_VERSION') or OWL_VERSION), None
             except (OSError, ValueError) as e:
                 release, error = None, e
             self.root.after(0, lambda: self.update_checked(release, error, quiet))
@@ -2442,7 +2442,7 @@ class Launcher:
             self.update_info = release
             self.show_update_bar()
         elif not quiet:
-            text = tr('update_check_failed', error=error) if error else tr('update_none', version=VERSION)
+            text = tr('update_check_failed', error=error) if error else tr('update_none', version=OWL_VERSION)
             self.messagebox.showinfo('Killzone Shadow Fall', text, parent=self.root)
 
     def show_update_bar(self):

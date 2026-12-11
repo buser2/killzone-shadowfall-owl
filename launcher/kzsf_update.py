@@ -2,7 +2,8 @@
 """Update check and install for the Killzone Shadow Fall launcher.
 
 The newest GitHub release (pre-releases included: the betas are published as such) is compared
-with the launcher's VERSION. Installing downloads the release zip into user/update/, unpacks it,
+with the launcher's OWL_VERSION (OWL releases only: never Lesca's, which would
+replace OWL with the original port). Installing downloads the release zip into user/update/, unpacks it,
 and hands over to a small .cmd script that waits for the launcher to exit, copies the new files
 over the port folder (user/ is never touched: saves, settings, caches and logs stay), and starts
 the launcher again.
@@ -15,11 +16,11 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-REPO = 'lesca-191204/killzone-shadowfall-pc'
+REPO = 'buser2/killzone-shadowfall-owl'
 RELEASES_API = f'https://api.github.com/repos/{REPO}/releases?per_page=10'
 RELEASES_PAGE = f'https://github.com/{REPO}/releases'
-ASSET = re.compile(r'^KillzoneShadowFall-v[\d.]+-windows\.zip$')
-USER_AGENT = 'KillzoneShadowFall-launcher'
+ASSET = re.compile(r'^KillzoneShadowFall-OWL-[\d.]+-windows\.zip$')
+USER_AGENT = 'KillzoneShadowFall-OWL-launcher'
 SYSTEM32 = r'%SystemRoot%\System32'
 
 

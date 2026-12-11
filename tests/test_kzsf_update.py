@@ -14,7 +14,7 @@ EXE = 'Killzone Shadow Fall.exe'
 
 
 def release(tag, asset=True, draft=False):
-    assets = [{'name': f'KillzoneShadowFall-{tag}-windows.zip', 'browser_download_url': f'https://x/{tag}.zip',
+    assets = [{'name': f'KillzoneShadowFall-OWL-{tag.lstrip("v")}-windows.zip', 'browser_download_url': f'https://x/{tag}.zip',
                'size': 10}] if asset else []
     return {'tag_name': tag, 'draft': draft, 'html_url': f'https://x/{tag}', 'body': 'notes', 'assets': assets}
 
@@ -30,6 +30,12 @@ class UpdateTests(unittest.TestCase):
                                  release('v0.2.0')])
         self.assertEqual(best['version'], '0.2.0')
         self.assertEqual(best['url'], 'https://x/v0.2.0.zip')
+
+    def test_original_port_zip_is_not_an_owl_update(self):
+        # Lesca's release zip would replace OWL with the original port.
+        lesca = {'tag_name': 'v9.0.0', 'draft': False, 'html_url': 'https://x', 'body': '',
+                 'assets': [{'name': 'KillzoneShadowFall-v9.0.0-windows.zip', 'browser_download_url': 'https://x/l.zip'}]}
+        self.assertEqual(u.newest_release([lesca, release('v1.1')])['version'], '1.1.0')
 
     def test_unsafe_zip_is_rejected(self):
         with tempfile.TemporaryDirectory() as d:
