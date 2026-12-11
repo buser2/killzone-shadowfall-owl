@@ -36,7 +36,7 @@ to build.
   helpers), its package script, the Linux AppImage packaging, the two CI workflows that built them
   and their 17 tests. The Killzone launcher and package_kzsf.sh are unchanged; a Linux build
   around the Killzone launcher comes with the Bazzite step.
-- Classic game resolution patch retired (Jan, 2026-12-10). It made the game itself render above
+- Classic game resolution patch retired (Buser, 2026-12-10). It made the game itself render above
   1080p and broke the HUD counters (half size, wrong place) and zoomed the videos. The launcher no
   longer offers "Classic: game patch" or the 720p size; a saved "patch" method becomes DLSS (which
   falls back to FSR 3.1 by itself), run.py never selects a Resolution Patch, and the in-game
