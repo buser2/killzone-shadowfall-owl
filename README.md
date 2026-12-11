@@ -19,11 +19,11 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 > OWL is not affiliated with, endorsed by or connected to Sony Interactive Entertainment or
 > Guerrilla Games. Killzone and Killzone Shadow Fall are trademarks of Sony Interactive Entertainment.
 
-| The PS4's resolution (1080p scene shown at 4K) | OWL: true 4K (Full resolution, DLAA) |
+| The PS4's resolution (1080p scene shown at 4K) | OWL: true 4K (Full resolution, DLAA) + AI texture pack |
 |:---:|:---:|
 | <img src="docs/images/owl/before-ps4-resolution.jpg" alt="Before: the 3D scene at the PS4's 1080p" width="400"> | <img src="docs/images/owl/after-owl-true-4k.jpg" alt="After: the same moment with OWL at true 4K" width="400"> |
 
-<sub>Chapter 2, the same moment, cropped at full size from 4K screenshots on a GeForce RTX 4090.</sub>
+<sub>Chapter 9 (Old Pyrrhus), the same moment from both runs: a crop of the 4K screenshots, enlarged 2×. After = true 4K with the AI texture pack (Best). GeForce RTX 4090.</sub>
 
 ## What OWL adds
 
