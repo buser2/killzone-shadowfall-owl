@@ -4,6 +4,15 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## OWL 1.0.3 (2026-12-12)
+
+- Browse no longer freezes in the launcher's classic window either (issue #2, second report). On PCs
+  where the new window can't open (no working Edge WebView2), the classic window opens instead, and
+  it ran on a main thread that the check for the new window had made multi-threaded (MTA) by loading
+  .NET; there Windows' folder picker can hang. The launcher now sets single-threaded COM (STA) at
+  start, before anything loads .NET.
+- New `user\launcher.log`: the launcher's own messages, including why the classic window was used.
+
 ## OWL 1.0.2 (2026-12-12)
 
 - Launcher no longer freezes on Browse (issue #2): Windows' file and folder dialogs now run on a
