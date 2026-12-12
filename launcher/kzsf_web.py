@@ -681,9 +681,36 @@ class Api:
 
     # -- game folder, folders, links ----------------------------------------------------------
 
+    def _file_dialog(self, *args, **kwargs):
+        # Windows' file and folder dialogs must run on a single-threaded (STA) COM thread. pywebview calls
+        # this API from a plain Python thread, which .NET makes multi-threaded (MTA); there the shell dialog
+        # can hang for good on some PCs (shell extensions such as cloud drives), freezing the launcher
+        # (issue #2). So the dialog gets its own STA thread.
+        if os.name != 'nt':
+            return self._window.create_file_dialog(*args, **kwargs)
+        import ctypes
+        import threading
+        box = {}
+
+        def run():
+            ctypes.windll.ole32.CoInitializeEx(None, 0x2)  # COINIT_APARTMENTTHREADED
+            try:
+                box['result'] = self._window.create_file_dialog(*args, **kwargs)
+            except Exception as error:  # shown as "no folder chosen" rather than a stuck call
+                print(f'File dialog failed: {error!r}')
+            finally:
+                ctypes.windll.ole32.CoUninitialize()
+
+        thread = threading.Thread(target=run, name='file-dialog', daemon=True)
+        thread.start()
+        thread.join()
+        return box.get('result')
+
     def _ask_folder(self, current):
         import webview
-        result = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=current or '')
+        if current and not Path(current).is_dir():
+            current = ''  # a folder on a removed drive or a deleted folder
+        result = self._file_dialog(webview.FileDialog.FOLDER, directory=current or '')
         return Path(result[0] if isinstance(result, (list, tuple)) else result) if result else None
 
     def choose_game(self):
@@ -995,7 +1022,7 @@ class Api:
 
     def online_choose_connection(self):
         import webview
-        result = self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
+        result = self._file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
                                                  file_types=('Host connection (*.zip)', 'All files (*.*)'))
         if result:
             self._connection = str(result[0] if isinstance(result, (list, tuple)) else result)
@@ -1007,7 +1034,7 @@ class Api:
         online = self._online
         if not online or not online.room or not online.room.get('archive'):
             return {}
-        result = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename='Host-connection.zip')
+        result = self._file_dialog(webview.FileDialog.SAVE, save_filename='Host-connection.zip')
         if not result:
             return {}
         target = Path(result[0] if isinstance(result, (list, tuple)) else result)
