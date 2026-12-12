@@ -1,4 +1,4 @@
-KILLZONE SHADOW FALL OWL 1.0.1 - by Buser
+KILLZONE SHADOW FALL OWL 1.0.2 - by Buser
 =======================================
   OWL is Buser's fork of Lesca's native Windows port (v0.8.1): bullet holes, lighting flicker
   fix, true 4K (DLAA), HDR output, SMAA, NVIDIA Reflex, AI texture packs built from your own

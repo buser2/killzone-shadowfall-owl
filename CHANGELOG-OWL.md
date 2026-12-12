@@ -4,6 +4,14 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## OWL 1.0.2 (2026-12-12)
+
+- Launcher no longer freezes on Browse (issue #2): Windows' file and folder dialogs now run on a
+  single-threaded (STA) COM thread of their own. They were opened from the launcher's API thread,
+  which .NET makes multi-threaded (MTA); there the shell dialog can hang for good on some PCs,
+  leaving a busy cursor and no error. Also applies to the online-play connection file dialogs.
+  A saved folder that no longer exists is no longer used as the dialog's start folder.
+
 ## OWL 1.0.1 (2026-12-11)
 
 - Incomplete game dumps: the launcher now checks the game folder against the 01.81 release's
