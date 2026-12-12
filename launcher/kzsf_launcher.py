@@ -23,6 +23,7 @@ from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import platform
 import sys
 import threading
 import time
@@ -2622,6 +2623,24 @@ def direct_play():
 
 def main():
     global LANG
+    if FROZEN and sys.stdout is None:
+        # The packaged launcher has no console: its messages (why the new window could not open,
+        # errors) go to user/launcher.log, for bug reports.
+        try:
+            USER_DIR.mkdir(parents=True, exist_ok=True)
+            sys.stdout = sys.stderr = open(USER_DIR / 'launcher.log', 'w', encoding='utf-8', buffering=1)
+            print(f'OWL {OWL_VERSION} launcher, {sys.platform}, {platform.platform()}')
+        except OSError:
+            pass
+    if WINDOWS:
+        # Single-threaded COM on the main thread, before anything loads .NET: checking for the new
+        # window loads pythonnet, and .NET makes a thread with no COM mode multi-threaded (MTA). The
+        # Tk window then ran on an MTA thread, where Windows' folder picker hangs (issue #2, on PCs
+        # without a working WebView2).
+        try:
+            ctypes.windll.ole32.CoInitializeEx(None, 0x2)  # COINIT_APARTMENTTHREADED
+        except (AttributeError, OSError):
+            pass
     args = sys.argv[1:]
     if args and args[0] in ('--run', '--script'):
         sys.exit(run_role(args))
@@ -2647,6 +2666,7 @@ def main():
             import kzsf_web
             if kzsf_web.run(sys.modules[__name__]):
                 return
+            print('New launcher window not available (Edge WebView2 missing or not drawing): classic window.')
         except Exception:  # noqa: BLE001  (any failure of the new window: the Tk one still works)
             import traceback
             traceback.print_exc()
