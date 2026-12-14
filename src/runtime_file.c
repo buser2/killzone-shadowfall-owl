@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -128,6 +129,14 @@ static int translate(const char *guest,char *out,size_t size) {
     else snprintf(buffer,sizeof(buffer),"%s",guest);
     for (const char *p=buffer;(p=strstr(p,".."));p+=2)
         if ((p==buffer || p[-1]=='/') && (p[2]==0 || p[2]=='/')) return EACCES;
+    /* OWL (issue #5): some PKG extractors leave the system module dlcldr.prx in the game root.
+     * link_modules.py skips it, but a game that can see the file loads it and then calls into it
+     * (STOP, exit 20). A clean dump has no such file: hide it so both behave the same. */
+    if (!strcasecmp(buffer,"/app0/dlcldr.prx")) {
+        static int told;
+        if (!told) { told=1; printf("Runtime: /app0/dlcldr.prx hidden from the game (system module left by a PKG extractor)\n"); }
+        return ENOENT;
+    }
     pthread_mutex_lock(&lock);
     size_t best=0; const Mount *m=NULL;
     for (size_t i=0;i<mount_count;++i) {

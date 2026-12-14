@@ -115,6 +115,7 @@ TEXTS = {
         'choose_update': 'Elegí la carpeta de la actualización',
         'no_folder': 'Todavía no elegiste la carpeta del juego.',
         'no_eboot': 'En esa carpeta no hay eboot.bin.',
+        'partial_update': '⚠ La carpeta dice versión 01.81 pero le falta sce_discmap_patch.plt de la actualización: si copiaste la actualización acá, copiá TODOS sus archivos (no solo sce_sys) y reemplazá los existentes.',
         'missing_streams': '⚠ Faltan {n} archivos del juego (localcachepink/streams): el volcado está incompleto. El juego va a ir lento y con tirones, y algunas texturas no cargan. Copiá el juego de nuevo a una carpeta con una ruta corta (por ejemplo C:\\Games\\KZ).',
         'no_sfo': 'Falta sce_sys/param.sfo: el dump está incompleto.',
         'wrong_game': 'Esa carpeta es de otro juego ({id}). Este port es para Killzone Shadow Fall ({want}).',
@@ -354,6 +355,7 @@ TEXTS = {
         'choose_update': 'Choose the update folder',
         'no_folder': 'No game folder chosen yet.',
         'no_eboot': 'There is no eboot.bin in that folder.',
+        'partial_update': '⚠ This folder says version 01.81 but has no sce_discmap_patch.plt from the update: if you copied the update into it, copy ALL of the update\'s files (not only sce_sys) and replace the existing ones.',
         'missing_streams': '⚠ {n} game files are missing (localcachepink/streams): the dump is incomplete. The game will run slowly and stutter, and some textures will not load. Copy the game again, to a folder with a short path (for example C:\\Games\\KZ).',
         'no_sfo': 'sce_sys/param.sfo is missing: the dump is incomplete.',
         'wrong_game': 'That folder holds another game ({id}). This port is for Killzone Shadow Fall ({want}).',
@@ -789,7 +791,10 @@ def check_game(game_dir, update_dir):
     other = '' if title_id == TITLE_ID else ' ' + tr('other_region_jp' if title_id == 'CUSA00085' else 'other_region',
                                                      id=title_id)
     if version == GAME_VERSION:
-        return True, tr('ready', title=title, id=title_id, ver=version) + other + streams_warning(game_dir, ''), False
+        # Issue #5: an update merged by hand where only sce_sys was copied reads as 01.81 here.
+        partial = ' ' + tr('partial_update') if (game / 'sce_discmap.plt').is_file() and \
+            not (game / 'sce_discmap_patch.plt').is_file() else ''
+        return True, tr('ready', title=title, id=title_id, ver=version) + other + partial + streams_warning(game_dir, ''), False
     if not update_dir:
         return False, tr('need_update', ver=version, want=GAME_VERSION), True
     update_root = update_folder_root(update_dir)
@@ -2666,7 +2671,8 @@ def main():
             import kzsf_web
             if kzsf_web.run(sys.modules[__name__]):
                 return
-            print('New launcher window not available (Edge WebView2 missing or not drawing): classic window.')
+            reason = getattr(kzsf_web, 'UNAVAILABLE_REASON', '') or 'Edge WebView2 did not draw the window'
+            print(f'New launcher window not available: {reason}. Classic window.')
         except Exception:  # noqa: BLE001  (any failure of the new window: the Tk one still works)
             import traceback
             traceback.print_exc()
