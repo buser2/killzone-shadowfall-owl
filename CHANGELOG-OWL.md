@@ -4,6 +4,28 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## OWL 1.1 (unreleased, in progress)
+
+- Controller: OWL stick aiming (on by default). The game's own right-stick curve turns 6 deg/s at
+  half deflection and 55 at 95%, then jumps to 123 deg/s at the edge (measured with a scripted
+  stick, GOW3_MOUSE_TEST_STICK=1). The right stick now goes through the same linear look path as
+  the mouse: stick sensitivity 20-400% (100% = about 200 deg/s at full tilt) and a response curve
+  (1.0 linear to 3.0, 1.6 default). Off restores the game's own curve. In-game menu and launcher.
+- Launcher "Check my setup": game files and version/region, paths, driver, Vulkan, VRAM, disk
+  space, WebView2, overlays, each with a fix in plain words.
+- Launcher "Make bug report" (a zip of logs and settings, user folder paths removed) and a
+  benchmark view.
+- Sound output: Auto / Stereo / 7.1 surround. 7.1 sends the game's full 7.1 mix through Windows
+  spatial sound (Dolby Atmos for Headphones, Windows Sonic, DTS Headphone:X).
+- Frame pacing: frames shown on an even rhythm (flip pacer, adapted from tabnul's pacer in the
+  Shadow of the Colossus PC port, GPL-2.0), and no frame cap on loading screens.
+- DLC: "DLC folders" in the launcher; add-ons found by their param.sfo, reported as installed,
+  their folders mounted (map packs, co-op packs, skins and unlocks from the player's own dumps).
+- Thread placement on Intel hybrid CPUs: the GPU threads get performance cores of their own
+  (before, pinning turned itself off on CPUs like the 14900K). Windows efficiency mode (EcoQoS)
+  off and 1 ms timer resolution for the game process (GOW3_POWER_TWEAKS=0 turns both off).
+- Hardware-report issue form; bug-report forms ask for the right log files.
+
 ## OWL 1.0.4 (2026-12-13)
 
 - Issue #5 ("error 20", black screen): some PKG extractors leave the system module `dlcldr.prx`
