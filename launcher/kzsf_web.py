@@ -289,14 +289,76 @@ BUTTON_GROUPS = (('grp_face', ('cross', 'circle', 'square', 'triangle')),
                  ('grp_swipe', ('swipe_up', 'swipe_down', 'swipe_left', 'swipe_right')))
 
 
+# Why available() said no, for user/launcher.log (issue #2: "missing" hid the real cause).
+UNAVAILABLE_REASON = ''
+
+
+def _unblock_own_files():
+    """Removes Windows' "downloaded from the internet" mark from the launcher's own DLLs. A zip
+    unpacked with Explorer passes the mark to every file, and .NET Framework can refuse to load
+    marked assemblies (pythonnet, WebView2 Core/WinForms): the new window then never opens."""
+    base = getattr(sys, '_MEIPASS', None)
+    if os.name != 'nt' or not base:
+        return 0
+    count = 0
+    for folder, _dirs, names in os.walk(base):
+        for name in names:
+            if name.lower().endswith(('.dll', '.pyd', '.exe')):
+                try:
+                    os.remove(os.path.join(folder, name) + ':Zone.Identifier')
+                    count += 1
+                except OSError:
+                    pass
+    if count:
+        print(f'Launcher: removed the download mark from {count} of its own files')
+    return count
+
+
+def _windows_details():
+    """WebView2 Runtime and .NET Framework versions from the registry, for the log."""
+    try:
+        import winreg
+    except ImportError:
+        return ''
+    found = []
+    client = r'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+    for hive, key in ((winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE\\WOW6432Node\\' + client),
+                      (winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE\\' + client), (winreg.HKEY_CURRENT_USER, 'Software\\' + client)):
+        try:
+            with winreg.OpenKey(hive, key) as k:
+                found.append('WebView2 Runtime ' + str(winreg.QueryValueEx(k, 'pv')[0]))
+                break
+        except OSError:
+            pass
+    else:
+        found.append('WebView2 Runtime not in the registry')
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full') as k:
+            found.append('.NET Framework release ' + str(winreg.QueryValueEx(k, 'Release')[0]))
+    except OSError:
+        found.append('.NET Framework 4 not found')
+    return ', '.join(found)
+
+
 def available():
-    """Whether pywebview can show the page in Edge WebView2 (not the old Internet Explorer engine)."""
+    """Whether pywebview can show the page in Edge WebView2 (not the old Internet Explorer engine).
+    On no, UNAVAILABLE_REASON names the cause and user/launcher.log gets the details."""
+    global UNAVAILABLE_REASON
+    _unblock_own_files()
     try:
         import webview  # noqa: F401
         from webview.platforms import winforms
-    except Exception:  # noqa: BLE001  (no pywebview, no pythonnet / .NET)
+    except Exception as e:  # noqa: BLE001  (no pywebview, no pythonnet / .NET)
+        import traceback
+        traceback.print_exc()
+        UNAVAILABLE_REASON = (f'the part that hosts WebView2 did not load ({type(e).__name__}: {e}) '
+                              f'[{_windows_details()}]')
         return False
-    return getattr(winforms, 'renderer', '') == 'edgechromium'
+    renderer = getattr(winforms, 'renderer', '')
+    if renderer != 'edgechromium':
+        UNAVAILABLE_REASON = f'pywebview chose the renderer "{renderer or "none"}", not Edge WebView2 [{_windows_details()}]'
+        return False
+    return True
 
 
 class Api:
