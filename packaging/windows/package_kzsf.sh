@@ -80,6 +80,8 @@ done
 # Whichever OpenSSL major MSYS2 ships (3 until 2026, 4 since).
 cp /clang64/bin/openssl.exe /clang64/bin/libcrypto-*-x64.dll /clang64/bin/libssl-*-x64.dll "$dest/multiplayer/openssl/"
 cp run.py LICENSE "$dest/"
+# RecompLauncher's setup file (recomplauncher.com): next to the launcher exe it names.
+cp recomplauncher.json "$dest/"
 # The render resolution patches (tools/make_kzsf_res_patches.py): our own file, no game data.
 cp patches/Killzone_Shadow_Fall.xml "$dest/patches/"
 cp packaging/windows/LEEME-README.txt "$dest/LEEME - README.txt"

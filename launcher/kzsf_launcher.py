@@ -50,7 +50,11 @@ sys.path.insert(0, str(PORT_DIR / 'scripts'))
 VERSION = '0.8.1'  # Lesca's port this fork is based on
 OWL_VERSION = '1.1.0'
 OWL_AUTHOR = 'Buser'  # the OWL launcher and fork
-UPDATES_ENABLED = True  # OWL releases only (kzsf_update.REPO = buser2/killzone-shadowfall-owl)
+# RecompLauncher (recomplauncher.json) starts OWL with RECOMPLAUNCHER=1 and installs OWL's releases
+# itself, so OWL must not check for or apply updates then.
+RECOMPLAUNCHER = os.environ.get('RECOMPLAUNCHER') == '1'
+BIG_PICTURE = RECOMPLAUNCHER and os.environ.get('RECOMPLAUNCHER_MODE') == 'bigpicture'
+UPDATES_ENABLED = not RECOMPLAUNCHER  # OWL releases only (kzsf_update.REPO = buser2/killzone-shadowfall-owl)
 TITLE_ID = 'CUSA00190'
 # Other releases of the game players run (their languages), accepted untested: the port was built and
 # tested on CUSA00190. Every one must be at version 01.81.
@@ -726,6 +730,58 @@ def attach_stdio():
         sys.stdin = stream or open(os.devnull)
 
 
+class TeeStream:
+    """Writes to several streams; one that fails does not stop the others."""
+    encoding = 'utf-8'
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, text):
+        for stream in self.streams:
+            try:
+                stream.write(text)
+            except (OSError, ValueError):
+                pass
+        return len(text)
+
+    def flush(self):
+        for stream in self.streams:
+            try:
+                stream.flush()
+            except (OSError, ValueError):
+                pass
+
+    def isatty(self):
+        return False
+
+
+def open_log():
+    """The packaged launcher has no console: its messages (why the new window could not open,
+    errors) go to user/launcher.log, for bug reports. RecompLauncher captures them too and keeps
+    getting them, as UTF-8: a game folder with letters outside the Windows code page stopped the
+    launcher."""
+    captured = sys.stdout, sys.stderr
+    if RECOMPLAUNCHER:
+        for stream in captured:
+            try:
+                stream.reconfigure(encoding='utf-8', errors='replace', line_buffering=True)
+            except (AttributeError, ValueError):
+                pass
+    if not FROZEN:
+        return
+    # A --run or --script child with a stream is writing to its parent's file, not to the log.
+    if sys.stdout is not None and (not RECOMPLAUNCHER or sys.argv[1:2] in (['--run'], ['--script'])):
+        return
+    try:
+        USER_DIR.mkdir(parents=True, exist_ok=True)
+        log = open(USER_DIR / 'launcher.log', 'w', encoding='utf-8', buffering=1)
+    except OSError:
+        return
+    sys.stdout, sys.stderr = (TeeStream(log, stream) if stream else log for stream in captured)
+    print(f'OWL {OWL_VERSION} launcher, {sys.platform}, {platform.platform()}')
+
+
 def run_role(argv):
     """--run [args]: run.py; --script <file> [args]: a preparation script. Returns an exit code."""
     attach_stdio()
@@ -1161,9 +1217,51 @@ SHARED_SETTINGS = {
 }
 
 
+# Folders given on the command line (recomplauncher.json: --game={input:game}
+# --update={input:update}) are used for this run only: launcher.json keeps the player's own.
+FOLDER_ARGS = {'--game=': 'game_dir', '--update=': 'update_dir'}
+passed_folders = {}  # settings key: folder
+
+
+def take_folder_args(args):
+    """Notes the --game= / --update= folders in passed_folders; returns the other arguments."""
+    rest = []
+    for arg in args:
+        flag = next((f for f in FOLDER_ARGS if arg.startswith(f)), None)
+        if flag is None:
+            rest.append(arg)
+        elif arg[len(flag):]:
+            passed_folders[FOLDER_ARGS[flag]] = os.path.abspath(arg[len(flag):])
+    return rest
+
+
+def folder_args():
+    """The passed folders as arguments again, for a launcher this one starts."""
+    return [flag + passed_folders[key] for flag, key in FOLDER_ARGS.items() if key in passed_folders]
+
+
+def keep_own_folders(settings):
+    """What launcher.json gets: the saved folder where the settings hold a passed one. A different
+    folder was picked in the window: that one is saved, and replaces the passed one."""
+    if not passed_folders:
+        return settings
+    try:
+        saved = json.loads(LAUNCHER_FILE.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        saved = {}
+    out = dict(settings)
+    for key, folder in list(passed_folders.items()):
+        if out.get(key) == folder:
+            out[key] = saved.get(key, '') if isinstance(saved, dict) else ''
+        else:
+            passed_folders.pop(key, None)
+    return out
+
+
 def write_launcher_file(settings):
     USER_DIR.mkdir(parents=True, exist_ok=True)
-    LAUNCHER_FILE.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    data = keep_own_folders(settings)
+    LAUNCHER_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
 
 def create_play_shortcut():
@@ -1191,7 +1289,7 @@ def load_launcher():
         data = json.loads(LAUNCHER_FILE.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         data = {}
-    settings = {**LAUNCHER_DEFAULTS, **(data if isinstance(data, dict) else {})}
+    settings = {**LAUNCHER_DEFAULTS, **(data if isinstance(data, dict) else {}), **passed_folders}
     for key in ('key_map', 'pad_map'):
         if not isinstance(settings[key], dict):
             settings[key] = {}
@@ -1476,6 +1574,8 @@ def game_env(settings, graphics, needs_update):
     else:
         env.pop('GOW3_VBLANK_HZ', None)
         env.pop('GOW3_FPS_LIMIT', None)
+    if BIG_PICTURE:  # the game borderless full screen rather than in a window
+        env['GOW3_FULLSCREEN'] = '1'
     if needs_update and settings['update_dir']:
         env['GOW3_PATCH_DIR'] = str(update_folder_root(settings['update_dir']))
     else:
@@ -1518,7 +1618,8 @@ def launch_online_game(settings, graphics, online):
                if not line.startswith('upscale_quality=')]
         (user / 'settings.ini').write_text('\n'.join(ini + ['upscale_quality=native']) + '\n', encoding='utf-8')
     env = dict(os.environ, KZSF_USER_DIR=str(user), **room_env)
-    command = [sys.executable, '--play'] if FROZEN else [sys.executable, str(Path(__file__).resolve()), '--play']
+    command = [sys.executable] if FROZEN else [sys.executable, str(Path(__file__).resolve())]
+    command += ['--play', *folder_args()]
     return subprocess.Popen(command, cwd=str(PORT_DIR), env=env, stdin=subprocess.DEVNULL), user / 'logs'
 
 
@@ -1568,7 +1669,7 @@ class Launcher:
         self.update_info = None
         if self.settings.get('check_updates', True):
             self.check_updates(quiet=True)
-        if kzsf_update.failed_update(UPDATE_DIR):
+        if UPDATES_ENABLED and kzsf_update.failed_update(UPDATE_DIR):
             root.after(500, lambda: self.messagebox.showwarning('Killzone Shadow Fall', tr('update_previous_failed'),
                                                                  parent=root))
 
@@ -2906,7 +3007,8 @@ def direct_play():
         # "Apply and restart" in the game: the options it changed (gow3.ini) are read again.
         settings, graphics = load_launcher(), load_graphics()
     # As Launcher.game_ended: restore the options (kzsf_undo), else whether to open the logs.
-    if code not in (0, None) and WINDOWS:
+    # Not in Big Picture mode, where a controller cannot answer: RecompLauncher shows the exit code itself.
+    if code not in (0, None) and WINDOWS and not BIG_PICTURE:
         core = sys.modules[__name__]
 
         def ask(text):  # MB_YESNO | MB_ICONWARNING; IDYES
@@ -2924,15 +3026,7 @@ def main():
     global LANG
     if sys.argv[1:2] == ['--gpu-probe']:  # Check my setup asks Vulkan in a process of its own
         sys.exit(kzsf_health.probe_main(sys.argv[2:]))
-    if FROZEN and sys.stdout is None:
-        # The packaged launcher has no console: its messages (why the new window could not open,
-        # errors) go to user/launcher.log, for bug reports.
-        try:
-            USER_DIR.mkdir(parents=True, exist_ok=True)
-            sys.stdout = sys.stderr = open(USER_DIR / 'launcher.log', 'w', encoding='utf-8', buffering=1)
-            print(f'OWL {OWL_VERSION} launcher, {sys.platform}, {platform.platform()}')
-        except OSError:
-            pass
+    open_log()
     if WINDOWS:
         # Single-threaded COM on the main thread, before anything loads .NET: checking for the new
         # window loads pythonnet, and .NET makes a thread with no COM mode multi-threaded (MTA). The
@@ -2945,9 +3039,16 @@ def main():
     args = sys.argv[1:]
     if args and args[0] in ('--run', '--script'):
         sys.exit(run_role(args))
+    args = take_folder_args(args)
+    if RECOMPLAUNCHER:
+        print(f"Started by RecompLauncher {os.environ.get('RECOMPLAUNCHER_VERSION', '')} "
+              f"({os.environ.get('RECOMPLAUNCHER_MODE', 'desktop')}): OWL updates are off.")
+    for key, folder in passed_folders.items():
+        print(f'{key} from the command line: {folder}')
     settings = load_launcher()
     LANG = settings.get('language') or windows_language()
-    if args and args[0] in ('--play', '-play', '/play'):
+    # Big Picture mode goes straight to the game; the window opens only when a folder is not ready.
+    if BIG_PICTURE or (args and args[0] in ('--play', '-play', '/play')):
         code = direct_play()
         if code is not None:
             sys.exit(code)
