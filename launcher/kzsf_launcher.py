@@ -35,6 +35,7 @@ import kzsf_fsr4
 import kzsf_health
 import kzsf_report
 import kzsf_texpack
+import kzsf_undo
 import kzsf_update
 
 WINDOWS = sys.platform == 'win32'
@@ -1442,6 +1443,7 @@ def launch_game(settings, graphics, needs_update):
     """Saves the options and starts the game: (process, game.log, errors.log, run folder); OSError."""
     save_graphics(graphics)
     save_launcher(settings)  # the controls the game reads from gow3.ini (SHARED_SETTINGS)
+    kzsf_undo.snapshot(sys.modules[__name__])
     run_dir = LOGS_DIR / time.strftime('%Y-%m-%d_%H-%M-%S')
     run_dir.mkdir(parents=True, exist_ok=True)
     prune_logs()
@@ -2741,7 +2743,7 @@ class Launcher:
         threading.Thread(target=self.wait_game, args=(self.process, out, err, run_dir), daemon=True).start()
 
     def wait_game(self, process, out, err, run_dir):
-        code = process.wait()
+        code = kzsf_undo.wait(sys.modules[__name__], process)
         out.close()
         err.close()
         self.root.after(0, lambda: self.game_ended(code, run_dir))
@@ -2759,10 +2761,24 @@ class Launcher:
             return
         if getattr(self, 'cache_note', None) is not None and self.cache_note.winfo_exists():
             self.refresh_cache_size()
-        # 0: closed normally; 1 with an empty error log: the window was closed by the player.
-        if code not in (0, None) and self.messagebox.askyesno('Killzone Shadow Fall', game_ended_text(code, run_dir),
-                                                               parent=self.root):
+        if code in (0, None):  # closed normally (closing the window exits with 0)
+            return
+        core = sys.modules[__name__]
+        undo = kzsf_undo.offer(core, code, run_dir)
+        if undo and self.messagebox.askyesno('Killzone Shadow Fall', undo, parent=self.root):
+            self.undo_settings()
+        elif self.messagebox.askyesno('Killzone Shadow Fall', game_ended_text(code, run_dir), parent=self.root):
             open_folder(run_dir)
+
+    def undo_settings(self):
+        """Back to the options of the last start that worked (kzsf_undo)."""
+        core = sys.modules[__name__]
+        done = kzsf_undo.restore(core)
+        self.settings = load_launcher()
+        self.graphics = load_graphics()
+        self.build()
+        self.messagebox.showinfo('Killzone Shadow Fall', kzsf_undo.tr(core, 'restored' if done else 'failed'),
+                                 parent=self.root)
 
     def set_window_icon(self):
         """The game's icon (sce_sys/icon0.png) on the launcher window, when Pillow can read it."""
@@ -2792,17 +2808,25 @@ def direct_play():
         return None
     while True:
         process, out, err, run_dir = launch_game(settings, graphics, needs_update)
-        code = process.wait()
+        code = kzsf_undo.wait(sys.modules[__name__], process)
         out.close()
         err.close()
         if code != RESTART_CODE:
             break
         # "Apply and restart" in the game: the options it changed (gow3.ini) are read again.
         settings, graphics = load_launcher(), load_graphics()
-    # game_ended asks whether to open the logs: Yes opens the run's folder.
-    if code not in (0, None) and WINDOWS and ctypes.windll.user32.MessageBoxW(
-            None, game_ended_text(code, run_dir), 'Killzone Shadow Fall', 0x34) == 6:
-        os.startfile(run_dir)
+    # As Launcher.game_ended: restore the options (kzsf_undo), else whether to open the logs.
+    if code not in (0, None) and WINDOWS:
+        core = sys.modules[__name__]
+
+        def ask(text):  # MB_YESNO | MB_ICONWARNING; IDYES
+            return ctypes.windll.user32.MessageBoxW(None, text, 'Killzone Shadow Fall', 0x34) == 6
+        undo = kzsf_undo.offer(core, code, run_dir)
+        if undo and ask(undo):
+            text = kzsf_undo.tr(core, 'restored' if kzsf_undo.restore(core) else 'failed')
+            ctypes.windll.user32.MessageBoxW(None, text, 'Killzone Shadow Fall', 0x40)
+        elif ask(game_ended_text(code, run_dir)):
+            os.startfile(run_dir)
     return code
 
 
