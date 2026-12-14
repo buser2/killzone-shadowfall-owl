@@ -464,7 +464,9 @@ function homePage() {
     h('div.quick',
       h('button', { onclick: () => api().open('saves') }, icon('save'), T('open_saves')),
       h('button', { onclick: () => api().open('shots') }, icon('image'), T('open_shots')),
-      h('button', { onclick: () => api().open('logs') }, icon('file'), T('open_logs'))));
+      h('button', { onclick: () => api().open('logs') }, icon('file'), T('open_logs')),
+      h('button', { onclick: () => action('bug_report') }, icon('alert'), T('bug_report')),
+      h('button', { onclick: () => action('benchmark') }, icon('bolt'), T('benchmark'))));
   return [hero, folder, setupCard(), quick, h('div.page-note', T('home_hint'))];
 }
 
@@ -593,6 +595,18 @@ function modal(text, buttons) {
 const confirmBox = (text) => modal(text, [{ label: T('cancel'), value: false }, { label: T('yes'), value: true, primary: true }]);
 const message = (text) => modal(text, [{ label: T('ok'), value: true, primary: true }]);
 
+// The benchmark numbers of kzsf_report.benchmark, with a button that copies them as text.
+async function showBenchmark() {
+  const r = await api().benchmark();
+  if (!r) return;
+  if (r.none) return message(r.none);
+  const body = h('div', h('div.card-title', r.title),
+    h('div.bench', r.rows.map(([label, value]) => [h('span', label), h('b', value)])),
+    r.notes.map(note => h('div.bench-note', note)));
+  if (!await modal(body, [{ label: T('close'), value: false }, { label: T('bench_copy'), value: true, primary: true }])) return;
+  navigator.clipboard.writeText(r.text).then(() => toast(T('bench_copied')));
+}
+
 function toast(text) {
   document.querySelectorAll('.toast').forEach(t => t.remove());
   const el = h('div.toast', text);
@@ -602,6 +616,15 @@ function toast(text) {
 
 async function action(id) {
   switch (id) {
+    case 'bug_report': {
+      const r = await api().bug_report();
+      if (!r) return;
+      if (r.error) return message(r.error);
+      if (await confirmBox(r.text)) api().open_url('issues');
+      return;
+    }
+    case 'benchmark':
+      return showBenchmark();
     case 'clear_cache': {
       if (!await confirmBox(await api().cache_confirm_text())) return;
       const r = await api().clear_cache();

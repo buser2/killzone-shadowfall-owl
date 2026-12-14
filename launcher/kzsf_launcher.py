@@ -32,6 +32,7 @@ import zipfile
 
 import kzsf_fsr4
 import kzsf_health
+import kzsf_report
 import kzsf_texpack
 import kzsf_update
 
@@ -330,6 +331,20 @@ TEXTS = {
         'fix_folder': 'Primero elegí una carpeta del juego válida (pestaña Juego).',
         'footer_hint': 'Port nativo para Windows · usa tu propio dump',
         'donate': 'Apoyar con PayPal',
+        'bug_report': 'Crear reporte de error', 'benchmark': 'Resultados de benchmark',
+        'bug_report_done': 'Reporte creado: {name}\n\nTiene los registros y las opciones de la última partida, sin '
+                           'el nombre de usuario de Windows ni el de la PC. Se puede revisar antes de adjuntarlo '
+                           'al reporte en GitHub.\n\n¿Abrir la página de GitHub?',
+        'bug_report_failed': 'No se pudo crear el reporte:\n{error}',
+        'bench_session': 'Partida del {date}', 'bench_avg': 'FPS promedio',
+        'bench_low1': '1% low (ventana típica de 5 s)', 'bench_low1_worst': '1% low (peor ventana de 5 s)',
+        'bench_low01': '0.1% low', 'bench_low01_na': 'No disponible: el juego solo guarda resúmenes de 5 s',
+        'bench_note': '{time} medidos, {frames} cuadros. Incluye menús y pantallas de carga; con generación de '
+                      'frames también cuenta los generados. Los 1% low se calculan por tramos de 5 s: el típico '
+                      'no refleja tirones aislados y puede superar al promedio.',
+        'bench_older': 'La última partida no tiene datos de FPS: esta es la más reciente que sí los tiene.',
+        'bench_none': 'Todavía no hay datos de FPS. Activar "Mostrar FPS", jugar al menos un minuto y volver.',
+        'bench_copy': 'Copiar como texto', 'bench_copied': 'Resultados copiados',
     },
     'en': {
         'tab_game': 'Game', 'tab_graphics': 'Graphics', 'tab_controls': 'Controls', 'tab_advanced': 'Advanced',
@@ -567,6 +582,20 @@ TEXTS = {
         'fix_folder': 'Choose a valid game folder first (Game tab).',
         'footer_hint': 'Native Windows port · uses your own dump',
         'donate': 'Support with PayPal',
+        'bug_report': 'Make bug report', 'benchmark': 'Benchmark results',
+        'bug_report_done': 'Report created: {name}\n\nIt holds the logs and options of the last session, without '
+                           'your Windows user name or PC name. Check it, then attach it to your report on GitHub.'
+                           '\n\nOpen the GitHub page?',
+        'bug_report_failed': 'The report could not be created:\n{error}',
+        'bench_session': 'Session of {date}', 'bench_avg': 'Average FPS',
+        'bench_low1': '1% low (typical 5 s window)', 'bench_low1_worst': '1% low (worst 5 s window)',
+        'bench_low01': '0.1% low', 'bench_low01_na': 'Not available: the game only logs 5 s summaries',
+        'bench_note': '{time} measured, {frames} frames. Menus and loading screens included; with frame '
+                      'generation the generated frames count too. The 1% lows are worked out per 5 s stretch: the '
+                      'typical one leaves one-off stutter out and can be above the average.',
+        'bench_older': 'The last session has no FPS data: this is the newest one that does.',
+        'bench_none': 'No FPS data yet. Turn on "Show FPS", play for at least a minute and come back.',
+        'bench_copy': 'Copy as text', 'bench_copied': 'Results copied',
     },
 }
 LANG = 'es'
@@ -1252,6 +1281,8 @@ def game_env(settings, graphics, needs_update):
         # Sensitivity, fast turns, invert Y, FOV, dead zone, controller speaker and the quick
         # menu: the game reads them from gow3.ini (SHARED_SETTINGS), live.
         'GOW3_MOUSE_LOOK': '1' if settings.get('mouse_look', True) else '0',
+        # "FPS log:" lines in game.log every 5 s (kzsf_report.benchmark), while the overlay shows.
+        'GOW3_FPS_LOG': os.environ.get('GOW3_FPS_LOG', '1'),
         # An "Apply and restart" in the game ends it with code 75: game_ended starts it again.
         'GOW3_LAUNCHER_RESTART': '1',
         'GOW3_DISCORD': '1' if DISCORD_ID and settings.get('discord_rpc', True) else '0',
@@ -1770,9 +1801,55 @@ class Launcher:
                               (tr('open_logs'), lambda: open_folder(LOGS_DIR)),
                               (tr('clear_cache'), self.clear_cache)):
             self.button(tools, text, command).pack(side='left', padx=(0, self.px(8)))
+        reports = tk.Frame(parent, bg=PANEL)
+        reports.pack(fill='x', pady=(self.px(8), 0))
+        for text, command in ((tr('bug_report'), self.bug_report), (tr('benchmark'), self.benchmark)):
+            self.button(reports, text, command).pack(side='left', padx=(0, self.px(8)))
         self.cache_note = self.note(parent, '')
         self.refresh_cache_size()
         self.refresh_game()
+
+    def bug_report(self):
+        def work():  # in the background: the health check can take some seconds
+            try:
+                path, error = kzsf_report.make_bug_report(sys.modules[__name__]), None
+                kzsf_report.show_in_folder(path)
+            except OSError as e:
+                path, error = None, e
+            self.root.after(0, lambda: self.bug_report_done(path, error))
+        threading.Thread(target=work, daemon=True).start()
+
+    def bug_report_done(self, path, error):
+        if error:
+            self.messagebox.showerror('Killzone Shadow Fall', tr('bug_report_failed', error=error), parent=self.root)
+        elif self.messagebox.askyesno('Killzone Shadow Fall', tr('bug_report_done', name=path.name),
+                                      parent=self.root):
+            webbrowser.open(kzsf_report.ISSUES_URL)
+
+    def benchmark(self):
+        tk = self.tk
+        result = kzsf_report.benchmark(sys.modules[__name__])
+        if 'none' in result:
+            self.messagebox.showinfo(tr('benchmark'), result['none'], parent=self.root)
+            return
+        window = tk.Toplevel(self.root, bg=PANEL, padx=self.px(24), pady=self.px(18))
+        window.title(tr('benchmark'))
+        window.transient(self.root)
+        tk.Label(window, text=result['title'], bg=PANEL, fg=TEXT, font=self.font(12, 'bold')).grid(
+            row=0, column=0, columnspan=2, sticky='w', pady=(0, self.px(10)))
+        for row, (label, value) in enumerate(result['rows'], 1):
+            tk.Label(window, text=label, bg=PANEL, fg=MUTED, font=self.font(10)).grid(row=row, column=0, sticky='w')
+            tk.Label(window, text=value, bg=PANEL, fg=TEXT, font=self.font(10, 'bold')).grid(
+                row=row, column=1, sticky='w', padx=(self.px(18), 0))
+        tk.Label(window, text='\n'.join(result['notes']), bg=PANEL, fg=MUTED, font=self.font(9), justify='left',
+                 wraplength=self.px(520)).grid(row=10, column=0, columnspan=2, sticky='w', pady=self.px(10))
+
+        def copy():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(result['text'])
+            button.configure(text=tr('bench_copied'))
+        button = self.button(window, tr('bench_copy'), copy)
+        button.grid(row=11, column=0, sticky='w')
 
     def fov_section(self, parent):
         tk = self.tk
