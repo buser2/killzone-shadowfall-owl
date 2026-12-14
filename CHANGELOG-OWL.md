@@ -6,6 +6,12 @@ to build.
 
 ## OWL 1.1 (unreleased, in progress)
 
+- In-game menu (Insert) reorganised: new Image, Sound, Mouse & keyboard and Controller tabs.
+- Key and controller-button bindings can be changed in the game menu; they apply at once and are
+  the same settings the launcher uses (on-screen key icons can show the old key until a restart).
+- DualSense / DualShock 4 light strip: the game's colours, your own colour, or off (menu and
+  launcher). GOW3_LIGHTBAR_LOG=1 logs every colour the game sends.
+- Fixed: controller remaps to South/East/West/North or the back paddles were ignored.
 - Controller: OWL stick aiming (on by default). The game's own right-stick curve turns 6 deg/s at
   half deflection and 55 at 95%, then jumps to 123 deg/s at the edge (measured with a scripted
   stick, GOW3_MOUSE_TEST_STICK=1). The right stick now goes through the same linear look path as

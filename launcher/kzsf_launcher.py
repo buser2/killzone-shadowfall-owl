@@ -198,6 +198,11 @@ TEXTS = {
                          'Touchpad (dron OWL): mantené Suprimir y arrastrá el mouse. Tab / Retroceso: click izquierdo / '
                          'derecho del touchpad.',
         'controller_help': 'Botón del mando que hace de cada botón de PS4. Los gatillos y sticks no se cambian.',
+        'light_strip': 'Barra de luz', 'light_strip_color': 'Color de la barra de luz',
+        'light_strip_modes': ['Colores del juego', 'Color propio', 'Apagada'],
+        'light_strip_help': 'DualSense y DualShock 4. Colores del juego: los que manda el juego. Color propio: siempre el '
+                            'tuyo. Apagada: sin luz. También en el menú del juego (Insert → Controller).',
+        'light_strip_presets': ['Rojo Helghast', 'Azul VSA', 'Blanco'],
         'vibration': 'Vibración',
         'dead_zone': 'Zona muerta de sticks', 'pad_speaker': 'Altavoz del mando',
         'pad_look': 'Puntería OWL con el stick',
@@ -467,6 +472,11 @@ TEXTS = {
                          'Touchpad (OWL drone): hold Delete and drag the mouse. Tab / Backspace: left / right '
                          'touchpad click.',
         'controller_help': 'The controller button that acts as each PS4 button. Triggers and sticks are fixed.',
+        'light_strip': 'Light strip', 'light_strip_color': 'Light strip colour',
+        'light_strip_modes': ['Game colours', 'Custom colour', 'Off'],
+        'light_strip_help': 'DualSense and DualShock 4. Game colours: what the game sends. Custom colour: always '
+                            'yours. Off: dark. Also in the in-game menu (Insert → Controller).',
+        'light_strip_presets': ['Helghast red', 'VSA blue', 'White'],
         'vibration': 'Vibration',
         'dead_zone': 'Stick dead zone', 'pad_speaker': 'Controller speaker',
         'pad_look': 'OWL stick aiming',
@@ -911,6 +921,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'draw_pipe': True, 'nowait_writes': True, 'fast_locks': True,
                      'res_method': 'upscale', 'discord_rpc': True, 'pad_dead_zone': 0,
                      'pad_look': True, 'pad_look_sens': 100, 'pad_look_curve': 16,
+                     'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom'}
@@ -925,6 +936,20 @@ DISCORD_DETAILS = 'OWL by Buser'
 RES_METHODS = ('upscale', 'fsr4', 'dlss')
 # Sound output (src/runtime_audio.c): '7.1' is for Windows spatial sound on headphones.
 SOUND_OUTPUTS = ('auto', 'stereo', '7.1')
+
+# Controller light strip (src/runtime_pad.c apply_light_strip): the colour is 'r,g,b'.
+LIGHT_STRIPS = ('game', 'custom', 'off')
+LIGHT_PRESETS = ('200,30,20', '0,90,255', '255,255,255')  # light_strip_presets' colours
+
+
+def light_color(value):
+    """'r,g,b' within 0..255; the default red for anything else."""
+    try:
+        parts = [max(0, min(255, int(part))) for part in str(value).split(',')]
+    except ValueError:
+        parts = []
+    return ','.join(map(str, parts)) if len(parts) == 3 else LAUNCHER_DEFAULTS['light_strip_color']
+
 
 # Graphics presets (launcher Graphics page and the in-game menu): Auto picks one from the graphics
 # card. Changing one of the preset's options by hand makes it Custom.
@@ -1125,6 +1150,8 @@ SHARED_SETTINGS = {
     'pad_speaker': (int, lambda v: str(int(v))),
     'music_volume': (int, lambda v: str(int(v))),
     'sound_output': (str, lambda v: v if v in SOUND_OUTPUTS else 'auto'),
+    'light_strip': (str, lambda v: v if v in LIGHT_STRIPS else 'game'),
+    'light_strip_color': (str, light_color),
     'quick_menu': (bool, lambda v: '1' if v else '0'),
     'quick_menu_hint': (bool, lambda v: '1' if v else '0'),
     'menu_combo': (int, lambda v: str(max(0, min(3, int(v))))),
@@ -1177,6 +1204,10 @@ def load_launcher():
                                  else kind(float(ini[key])))
             except ValueError:
                 pass
+    # The bindings are in gow3.ini too (the in-game menu rebinds): key_map / pad_map as map_spec.
+    for key, column in (('key_map', 0), ('pad_map', 1)):
+        if key in ini:
+            settings[key] = parse_map_spec(ini[key], column)
     if settings.get('res_method') == 'patch':
         settings['res_method'] = 'dlss'
     # Upscaler / frame generation chosen in the in-game menu (gow3_overlay.cpp UpscalingSection).
@@ -1196,8 +1227,10 @@ def save_launcher(settings):
     if not SETTINGS_FILE.exists():
         SETTINGS_FILE.write_text('# Killzone Shadow Fall (PC port) settings: launcher and in-game menu (Insert)\n',
                                  encoding='utf-8')
-    write_keys(SETTINGS_FILE, {key: text(settings[key]) for key, (_, text) in SHARED_SETTINGS.items()
-                               if key in settings})
+    write_keys(SETTINGS_FILE, {**{key: text(settings[key]) for key, (_, text) in SHARED_SETTINGS.items()
+                                  if key in settings},
+                               'key_map': map_spec(settings.get('key_map', {}), 0),
+                               'pad_map': map_spec(settings.get('pad_map', {}), 1)})
 
 
 def load_graphics():
@@ -1254,8 +1287,25 @@ def map_spec(mapping, column):
     parts = []
     for name, value in mapping.items():
         if name in defaults and value != defaults[name][column]:
-            parts.append(f'{name}={value}')
+            parts.append(f"{name}={'Comma' if value == ',' else value}")  # ',' separates the entries
     return ','.join(parts)
+
+
+def parse_map_spec(spec, column):
+    """map_spec's text (settings.ini key_map / pad_map, written by the in-game menu too) as the dict
+    of the buttons that differ from the defaults."""
+    defaults = {name: (key, pad) for name, _, key, pad in BUTTONS}
+    mapping = {}
+    for part in spec.split(','):
+        name, eq, value = part.partition('=')
+        name, value = name.strip(), value.strip()
+        if name == 'touchpad':
+            name = 'touchpad_left'
+        if eq and name in defaults:
+            value = ',' if value == 'Comma' else value
+            if value != defaults[name][column]:
+                mapping[name] = value
+    return mapping
 
 
 # ---------------------------------------------------------------------------------------------
@@ -2796,10 +2846,15 @@ class Launcher:
             return
         if getattr(self, 'cache_note', None) is not None and self.cache_note.winfo_exists():
             self.refresh_cache_size()
+        core = sys.modules[__name__]
+        undo = '' if code in (0, None) else kzsf_undo.offer(core, code, run_dir)
+        # The in-game menu's changes (gow3.ini): read them again, or the next save here would
+        # put the old ones back.
+        self.settings = load_launcher()
+        self.graphics = load_graphics()
+        self.build()
         if code in (0, None):  # closed normally (closing the window exits with 0)
             return
-        core = sys.modules[__name__]
-        undo = kzsf_undo.offer(core, code, run_dir)
         if undo and self.messagebox.askyesno('Killzone Shadow Fall', undo, parent=self.root):
             self.undo_settings()
         elif self.messagebox.askyesno('Killzone Shadow Fall', game_ended_text(code, run_dir), parent=self.root):

@@ -58,8 +58,14 @@ typedef struct {
     int pad_look;           /* OWL: 1 controller look through the direct look path, 0 the game's own */
     float pad_look_sens;    /* OWL: controller look sensitivity, 0.2..4 */
     float pad_look_curve;   /* OWL: controller look response curve exponent, 1 (linear)..3 */
+    unsigned bindings_generation; /* OWL: changes with the button bindings; 0: settings not loaded */
+    int light_strip;        /* OWL: controller light strip, 0 the game's colours, 1 custom, 2 off */
+    uint32_t light_strip_color; /* OWL: the custom colour, 0xRRGGBB */
 } Gow3InputSettings;
 void gow3gpu_input_settings(Gow3InputSettings *out);
+/* OWL: the button bindings that differ from the defaults, as GOW3_KEY_MAP / GOW3_PAD_MAP (live:
+ * the in-game menu rebinds). */
+void gow3gpu_button_maps(char *keys, uint64_t keys_size, char *pad, uint64_t pad_size);
 /* Controller speaker sounds, 0..100 percent (live). */
 int gow3gpu_pad_speaker_percent(void);
 /* OWL: the Sound output setting (live): 0 auto, 1 stereo, 2 7.1 surround (src/runtime_audio.c). */

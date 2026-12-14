@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <string>
 
 namespace Gow3Settings {
 
@@ -25,6 +26,11 @@ enum DebugView : int { DebugNone = 0, DebugReactive = 1, DebugMotion = 2, DebugV
 /// How frames are handed to the display (vk_swapchain.cpp).
 enum PresentMode : int { PresentAuto = 0, PresentFifo = 1, PresentMailbox = 2, PresentImmediate = 3,
                          PresentModeCount };
+
+/// OWL: the DualSense / DualShock 4 light strip (runtime_pad.c): the game's colours, one colour
+/// of the player's, or dark.
+enum LightStrip : int { LightStripGame = 0, LightStripCustom = 1, LightStripOff = 2, LightStripCount };
+inline constexpr uint32_t LightStripDefaultColor = 0xC81E14; ///< 0xRRGGBB, a Helghast red
 
 /// Live output resolutions: the upscaler's output and the UI host targets.
 inline constexpr int OutputWidths[] = {1280, 1920, 2560, 3840, 3200};
@@ -129,6 +135,11 @@ struct Values {
     std::atomic<int> music_volume{100};       ///< music percent; 100: the game's own setting (issue #4)
     std::atomic<int> sound_output{0};         ///< OWL: 0 auto, 1 stereo, 2 7.1 surround (runtime_audio.c)
     std::atomic<int> adaptive_triggers{0};    ///< OWL, DualSense: 0 off, 1 light, 2 medium, 3 strong
+    std::atomic<int> light_strip{LightStripGame};
+    std::atomic<uint32_t> light_strip_color{LightStripDefaultColor}; ///< 0xRRGGBB
+    /// OWL: counts changes of the button bindings (ButtonSpec), 0 before Load: runtime_pad.c
+    /// rebuilds its maps when it changes.
+    std::atomic<unsigned> bindings_generation{0};
     std::atomic<int> prompt_style{0};         ///< button prompts: 0 auto, 1 keyboard/mouse, 2 PS4, 3 Xbox
     std::atomic<bool> quick_menu{true};       ///< hold Select/Back/Share: quick menu (Resume / Exit)
     std::atomic<bool> quick_menu_hint{true};  ///< startup reminder of that shortcut
@@ -197,6 +208,12 @@ struct Values {
 };
 
 Values& Get();
+
+/// OWL: the keyboard's (pad false) or controller's bindings that differ from the defaults, as
+/// GOW3_KEY_MAP / GOW3_PAD_MAP (gow3_bindings.h); key_map / pad_map in gow3.ini, shared with the
+/// launcher.
+std::string ButtonSpec(bool pad);
+void SetButtonSpec(bool pad, const std::string& spec);
 
 /// gow3.ini / launcher names of the upscaler quality modes (launcher UPSCALE_QUALITIES).
 /// "full": the scene at the output size (FSR / DLSS only anti-alias it, like DLAA; above 1080p the

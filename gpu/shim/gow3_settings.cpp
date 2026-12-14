@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <string_view>
 
@@ -23,6 +24,27 @@ const char* Path() {
 float Clamp(float v, float lo, float hi) {
     return std::clamp(v, lo, hi);
 }
+
+// Button bindings (ButtonSpec): strings, so not in Values. known: the file, the environment or
+// the menu gave a value, so Save writes it (else the launcher keeps its own).
+struct Bindings {
+    std::mutex mutex;
+    std::string spec[2];
+    bool known[2] = {false, false};
+};
+Bindings& ButtonBindings() {
+    static Bindings bindings;
+    return bindings;
+}
+
+void StoreSpec(int pad, const std::string& spec) {
+    auto& b = ButtonBindings();
+    std::scoped_lock lock{b.mutex};
+    b.spec[pad] = spec;
+    b.known[pad] = true;
+}
+
+constexpr const char* LightStripNames[LightStripCount] = {"game", "custom", "off"};
 
 void Set(Values& v, const std::string& key, const std::string& value) {
     const float f = float(std::atof(value.c_str()));
@@ -53,7 +75,7 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         return;
     }
     if (key == "menu_tab") {
-        v.menu_tab = i >= 0 && i <= 4 ? i : 0;
+        v.menu_tab = i >= 0 && i <= 6 ? i : 0;
         return;
     }
     // The free camera (GOW3_CHEAT_FREE_CAMERA) always starts off: it has no key.
@@ -193,6 +215,20 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.sound_output = value == "stereo" ? 1 : value == "7.1" ? 2 : 0;
     } else if (key == "adaptive_triggers") {
         v.adaptive_triggers = std::clamp(i, 0, 3);
+    } else if (key == "key_map") {
+        StoreSpec(0, value);
+    } else if (key == "pad_map") {
+        StoreSpec(1, value);
+    } else if (key == "light_strip") {
+        v.light_strip = LightStripGame;
+        for (int m = 0; m < LightStripCount; ++m) {
+            if (value == LightStripNames[m]) v.light_strip = m;
+        }
+    } else if (key == "light_strip_color") {
+        unsigned r = 0, g = 0, b = 0;
+        v.light_strip_color = std::sscanf(value.c_str(), "%u,%u,%u", &r, &g, &b) == 3
+                                  ? std::min(r, 255u) << 16 | std::min(g, 255u) << 8 | std::min(b, 255u)
+                                  : LightStripDefaultColor;
     } else if (key == "prompt_style") {
         v.prompt_style = std::clamp(i, 0, 3);
     } else if (key == "quick_menu") {
@@ -255,10 +291,21 @@ Values& Get() {
     return values;
 }
 
+std::string ButtonSpec(bool pad) {
+    auto& b = ButtonBindings();
+    std::scoped_lock lock{b.mutex};
+    return b.spec[pad ? 1 : 0];
+}
+
+void SetButtonSpec(bool pad, const std::string& spec) {
+    StoreSpec(pad ? 1 : 0, spec);
+    ++Get().bindings_generation;
+}
+
 void Load() {
     auto& v = Get();
     if (FILE* file = std::fopen(Path(), "r")) {
-        char line[256];
+        char line[4096]; // key_map with every button moved is well over 256
         while (std::fgets(line, sizeof(line), file)) {
             std::string text{line};
             text.erase(text.find_last_not_of(" \t\r\n") + 1);
@@ -304,6 +351,8 @@ void Load() {
         {"GOW3_MUSIC_VOLUME", "music_volume"},      {"GOW3_SOUND_OUTPUT", "sound_output"},
         {"GOW3_PROMPT_STYLE", "prompt_style"},        {"GOW3_DLSS_PRESET", "dlss_preset"},
         {"GOW3_ADAPTIVE_TRIGGERS", "adaptive_triggers"},
+        {"GOW3_KEY_MAP", "key_map"},                  {"GOW3_PAD_MAP", "pad_map"},
+        {"GOW3_LIGHT_STRIP", "light_strip"},        {"GOW3_LIGHT_STRIP_COLOR", "light_strip_color"},
         {"GOW3_GYRO_AIM", "gyro_aim"},              {"GOW3_GYRO_SENS", "gyro_sens"},
         {"GOW3_GYRO_INVERT", "gyro_invert"},
         {"GOW3_QUICK_MENU_HINT", "quick_menu_hint"},  {"GOW3_MENU_COMBO", "menu_combo"},
@@ -335,6 +384,7 @@ void Load() {
     v.startup_bloom = v.bloom;
     v.startup_film_grain = v.film_grain;
     v.startup_upscale_quality = v.upscale_quality;
+    ++v.bindings_generation;
 }
 
 bool EffectsNeedRestart() {
@@ -473,6 +523,16 @@ void Save() {
     std::fprintf(file, "dlss_preset=%d\n", v.dlss_preset.load());
     std::fprintf(file, "texture_pack=%d\n", v.texture_pack.load());
     std::fprintf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());
+    const uint32_t strip = v.light_strip_color.load();
+    std::fprintf(file, "light_strip=%s\nlight_strip_color=%u,%u,%u\n",
+                 LightStripNames[std::clamp(v.light_strip.load(), 0, LightStripCount - 1)],
+                 (strip >> 16) & 0xff, (strip >> 8) & 0xff, strip & 0xff);
+    {
+        auto& b = ButtonBindings();
+        std::scoped_lock lock{b.mutex};
+        if (b.known[0]) std::fprintf(file, "key_map=%s\n", b.spec[0].c_str());
+        if (b.known[1]) std::fprintf(file, "pad_map=%s\n", b.spec[1].c_str());
+    }
     std::fprintf(file, "gyro_aim=%d\ngyro_sens=%.1f\ngyro_invert=%d\n", v.gyro_aim.load(),
                  v.gyro_sens.load(), int(v.gyro_invert.load()));
     std::fprintf(file, "upscale_quality=%s\n",
