@@ -9,12 +9,19 @@
 #include <limits>
 #include <fstream>
 #include <vector>
+#ifdef GOW3_LIBRARY_NDEBUG // Windows, see gpu/CMakeLists.txt
+#define NDEBUG
+#endif
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/texture_cache/image.h"
 #include "video_core/host_shaders/taa_comp.h"
 #include "video_core/host_shaders/taa_sharpen_comp.h"
 #include <vk_mem_alloc.h>
+#ifdef GOW3_LIBRARY_NDEBUG
+#undef NDEBUG
+#include <cassert> // the test's own assertions stay on
+#endif
 
 int main(int argc, char** argv) {
     using namespace Vulkan;

@@ -1,5 +1,6 @@
 /* The guest's TSC: sceKernelReadTsc and sceKernelGetTscFrequency (src/runtime_kernel.c). */
 #define _GNU_SOURCE
+#define _CRT_RAND_S /* runtime_kernel.c uses rand_s; before <stdlib.h> */
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -19,10 +20,13 @@ uintptr_t runtime_lookup(const RuntimeExport *table, size_t count, const char *n
 
 static double seconds(uint64_t ticks, uint64_t hz) { return (double)ticks / (double)hz; }
 
-/* The TSC and the process counter read the same instant, within 10 ms. */
+/* The TSC and the process counter read the same instant, within 10 ms. With the PS4's TSC rate
+   (the default) the counter starts with the process and the TSC does not. */
 static void assert_same_clock(uint64_t hz) {
     const uint64_t tsc = read_tsc(), counter = process_time_counter();
-    assert(fabs(seconds(tsc, hz) - seconds(counter, 1000000000)) < 0.01);
+    const uint64_t since_start = runtime_tsc_calibrate() ? tsc - tsc_start : tsc;
+    assert(hz == process_time_frequency());
+    assert(fabs(seconds(since_start, hz) - seconds(counter, hz)) < 0.01);
 }
 
 int main(void) {

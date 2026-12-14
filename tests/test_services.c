@@ -119,8 +119,9 @@ int main(void) {
 #else
     assert(unsetenv("KZSF_NET_TRACE")==0);
 #endif
-    assert(runtime_services_resolve("sceRudpWrite")== (uintptr_t)trace_sceRudpWrite);
-    assert(runtime_services_resolve("sceNetCtlGetInfo")== (uintptr_t)trace_sceNetCtlGetInfo);
+    /* Tracing is opt-in: unset, the game gets the plain stubs. */
+    assert(runtime_services_resolve("sceRudpWrite")== (uintptr_t)ok_void);
+    assert(runtime_services_resolve("sceNetCtlGetInfo")== (uintptr_t)netctl_info);
 #ifdef _WIN32
     assert(_putenv_s("KZSF_NET_TRACE","1")==0);
 #else

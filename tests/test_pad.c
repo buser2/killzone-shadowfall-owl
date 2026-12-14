@@ -11,6 +11,20 @@ static int vibration_percent=100;
 static uint16_t rumble_low, rumble_high;
 int gow3gpu_overlay_captures_input(void) { return capture; }
 int gow3gpu_vibration_percent(void) { return vibration_percent; }
+/* The rest of the overlay: nothing rebound or changed, no mouse. */
+void gow3gpu_mouse_configure(int look) { (void)look; }
+void gow3gpu_input_settings(Gow3InputSettings *out) { (void)out; }
+int gow3gpu_mouse_sample(float *dx, float *dy, uint32_t *buttons, int *wheel) {
+    (void)dx; (void)dy; (void)buttons; (void)wheel;
+    return 0;
+}
+int gow3gpu_adaptive_triggers(void) { return 0; }
+static int quick_menu_opened;
+void gow3gpu_quick_menu_open(void) { ++quick_menu_opened; }
+void gow3gpu_button_maps(char *keys, uint64_t keys_size, char *pad, uint64_t pad_size) {
+    (void)keys_size; (void)pad_size;
+    keys[0]=pad[0]=0;
+}
 
 static bool SDLCALL record_rumble(void *userdata, uint16_t low, uint16_t high) {
     (void)userdata;
@@ -178,7 +192,9 @@ int main(void) {
     usleep(220000);
     data=read_pad();
     assert(data.buttons==0 && data.touch_count==0);
-    /* Back (Share, View) is the right click: the pause menu. With L1 it is the left click. */
+    /* Back (Share, View) is the right click: the pause menu. With L1 it is the left click.
+     * With the quick menu off it acts at once. */
+    input.quick_menu=0;
     assert(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_BACK,true));
     pump();
     data=read_pad();
@@ -203,6 +219,35 @@ int main(void) {
     pump();
     data=read_pad();
     usleep(220000);
+    data=read_pad();
+    assert(data.buttons==0 && data.touch_count==0);
+    /* With the quick menu on (the default), a short press of Back clicks when released... */
+    input.quick_menu=1;
+    assert(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_BACK,true));
+    pump();
+    data=read_pad();
+    assert(data.buttons==0 && data.touch_count==0 && !quick_menu_opened);
+    assert(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_BACK,false));
+    pump();
+    data=read_pad();
+    assert(touch_at(&data,1440));
+    usleep(60000);
+    data=read_pad();
+    assert((data.buttons & BTN_TOUCHPAD) && touch_at(&data,1440));
+    usleep(100000);
+    data=read_pad();
+    usleep(220000);
+    data=read_pad();
+    assert(data.buttons==0 && data.touch_count==0);
+    /* ...and holding it opens the menu, with nothing for the game. */
+    assert(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_BACK,true));
+    pump();
+    data=read_pad();
+    usleep(1100000);
+    data=read_pad();
+    assert(quick_menu_opened==1 && data.buttons==0 && data.touch_count==0);
+    assert(SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_BACK,false));
+    pump();
     data=read_pad();
     assert(data.buttons==0 && data.touch_count==0);
     SDL_CloseJoystick(joystick);

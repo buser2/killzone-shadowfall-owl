@@ -27,6 +27,9 @@ namespace Common::Log {
 bool ShouldLog(Level) {
     return false;
 }
+bool AllowSite(std::atomic<unsigned>&, const char*, int) {
+    return false;
+}
 void Write(std::string_view, Level, const char*, int, const char*, std::string&&) {}
 } // namespace Common::Log
 
@@ -43,6 +46,8 @@ int main() {
     Image flat{};
     flat.type = static_cast<u64>(ImageType::Color2D);
     flat.last_level = 3;
+    flat.width = 1919; // the extent less one: its mip chain has room for the four levels
+    flat.height = 1079;
     ColorBuffer color{};
     color.attrib.num_fragments_log2 = 1;
     color.info.format = static_cast<u32>(DataFormat::Format8_8_8_8);
@@ -76,6 +81,10 @@ int main() {
     assert(msaa.GetType() == ImageType::Color2DArray && msaa.IsGuestMsaa());
     assert(flat.NumSamples() == 1 && flat.GetType() == ImageType::Color2D && flat.NumLevels() == 4);
     assert(!flat.IsGuestMsaa());
+    // More levels than a 1x1 image can have are not passed on to Vulkan.
+    Image tiny = flat;
+    tiny.width = tiny.height = 0;
+    assert(tiny.NumLevels() == 1);
     assert(color.GuestNumSamples() == 2 && color.NumSamples() == 1);
     assert(depth.GuestNumSamples() == 2 && depth.NumSamples() == 1);
     assert(aa.NumSamples() == 1);

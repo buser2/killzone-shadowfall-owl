@@ -6,10 +6,14 @@
 #include <initializer_list>
 #include <unistd.h>
 #include "gow3_settings.h"
+#ifdef _WIN32
+#define setenv(name, value, overwrite) _putenv_s(name, value)
+#define unsetenv(name) _putenv_s(name, "")
+#endif
 
 int main() {
     using namespace Gow3Settings;
-    char path[] = "/tmp/gow3-upscaler-test-XXXXXX";
+    char path[] = "gow3-upscaler-test-XXXXXX";
     const int fd = mkstemp(path);
     assert(fd >= 0);
     close(fd);

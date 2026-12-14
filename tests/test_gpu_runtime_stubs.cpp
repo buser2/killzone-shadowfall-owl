@@ -4,6 +4,10 @@
 #include <cstdint>
 #include <cstddef>
 #include <setjmp.h>
+#ifdef _WIN32
+#include "../src/compat_win.h" // no sigjmp_buf on Windows: the same buffer as gow3_toggles.h
+#define sigjmp_buf gow3_jmp_buf
+#endif
 // Renderer tests have no guest process. Clock/host-thread services work; guest accesses abort.
 extern "C" {
 thread_local sigjmp_buf* runtime_fault_recover = nullptr;
@@ -18,6 +22,8 @@ void runtime_memory_set_gpu_hooks(void (*)(uintptr_t, uint64_t),
 void runtime_thread_attach_host(const char*) {}
 void runtime_memory_gpu_protect(uintptr_t, uint64_t, int, int) { std::abort(); }
 void runtime_restart() { std::abort(); }
+void runtime_report() {}
+uint64_t runtime_file_bytes_read() { return 0; }
 uint64_t runtime_process_time_counter() { return runtime_process_time_us() * 1000; }
 uint64_t runtime_read_tsc() { return runtime_process_time_counter(); }
 int32_t* runtime_errno() { std::abort(); }

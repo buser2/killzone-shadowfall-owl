@@ -224,6 +224,22 @@ if (WIN32)
     # The PS4 range (64 GiB - 1 TiB) must stay free: no high-entropy ASLR for heaps and stacks.
     # The guest main thread runs on the process stack: 16 MiB, committed (no stack probes).
     target_link_options(gow3-probe PRIVATE -Wl,--disable-high-entropy-va "SHELL:-Xlinker --stack -Xlinker 16777216,16777216")
+    # gow3: the runtime and semaphore tests link what gow3-probe links, without probe.c
+    # (ninja -C out/gpu runtime-test sema-test).
+    foreach(test runtime-test sema-test)
+        string(REPLACE "-" "_" source ${test})
+        string(REPLACE "_test" "" source ${source})
+        add_executable(${test} EXCLUDE_FROM_ALL ../tests/test_${source}.c ${GOW3_RUNTIME} ../src/compat_win.c
+            ../src/isa_rewrite.c ../src/isa_emulate.c)
+        set_target_properties(${test} PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+        target_compile_options(${test} PRIVATE -UNDEBUG)
+        target_include_directories(${test} PRIVATE .. ../src)
+        target_link_libraries(${test} PRIVATE gow3gpu atrac9 PkgConfig::PNG Zydis::Zydis onecore bcrypt ws2_32
+            winhttp ole32 -pthread)
+        # The address range and main stack of gow3-probe, which the runtime relies on.
+        target_link_options(${test} PRIVATE -Wl,--subsystem,console -Wl,--disable-high-entropy-va
+            "SHELL:-Xlinker --stack -Xlinker 16777216,16777216")
+    endforeach()
     # gow3: runtime unit tests (ninja -C out/gpu mp3-test videodec-test services-test).
     add_executable(mp3-test EXCLUDE_FROM_ALL ../tests/test_mp3.c ../src/runtime_mp3.c ../src/compat_win.c)
     add_executable(videodec-test EXCLUDE_FROM_ALL ../tests/test_videodec.c ../src/compat_win.c)
@@ -421,6 +437,35 @@ target_include_directories(camera-motion-test PRIVATE shim shadps4 ${SHADER_INCL
 target_compile_options(camera-motion-test PRIVATE -UNDEBUG -fPIC)
 target_link_libraries(camera-motion-test PRIVATE gow3gpu)
 add_dependencies(camera-motion-test host_shaders)
+
+# gow3 (Windows): the tests that link gow3gpu need what the library itself gets there, as the
+# pipeline binary tests above have.
+if (WIN32)
+    foreach(test motion-shader-test copy-shader-streamout-test scene-resolution-test taa-shader-test
+            camera-motion-test)
+        target_sources(${test} PRIVATE ../src/compat_win.c)
+        target_compile_definitions(${test} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+        target_compile_options(${test} PRIVATE "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/shim/gow3_win_compat.h")
+        target_link_libraries(${test} PRIVATE onecore)
+    endforeach()
+    # -fvisibility=hidden (below, for the tests with a dispatcher of their own) does nothing on
+    # Windows: the linker keeps one copy of each Vulkan-Hpp inline function for test and library.
+    # Without NDEBUG the dispatcher is 16 bytes larger, so these tests read the Vulkan headers
+    # as the library does.
+    foreach(test scene-resolution-test taa-shader-test camera-motion-test)
+        target_compile_definitions(${test} PRIVATE $<$<NOT:$<CONFIG:Debug>>:GOW3_LIBRARY_NDEBUG>)
+    endforeach()
+endif()
+
+# gow3 (Windows): SDL3 brings -mwindows. A test prints its failures; it must not open a box that
+# waits for a click.
+if (WIN32)
+    foreach(test pad-map-test audio-downmix-test pipeline-binary-cache-test
+            pipeline-binary-initialization-test motion-shader-test copy-shader-streamout-test
+            scene-resolution-test taa-shader-test camera-motion-test)
+        target_link_options(${test} PRIVATE -Wl,--subsystem,console)
+    endforeach()
+endif()
 
 # gow3: FSR 4 benchmark outside the game (tools/fsr4_bench.cpp): ninja -C out/gpu fsr4-bench.
 add_executable(upscaler-support-test EXCLUDE_FROM_ALL ../tests/test_upscaler_support.cpp

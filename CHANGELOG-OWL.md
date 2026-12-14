@@ -17,6 +17,9 @@ to build.
   stick, GOW3_MOUSE_TEST_STICK=1). The right stick now goes through the same linear look path as
   the mouse: stick sensitivity 20-400% (100% = about 200 deg/s at full tilt) and a response curve
   (1.0 linear to 3.0, 1.6 default). Off restores the game's own curve. In-game menu and launcher.
+- RecompLauncher support (`recomplauncher.json`): it installs and updates OWL (OWL's own updates
+  are off then), passes your game and update folders, offers the main graphics settings, backs up
+  saves, and in Big Picture starts straight into the game.
 - Launcher "Check my setup": game files and version/region, paths, driver, Vulkan, VRAM, disk
   space, WebView2, overlays, each with a fix in plain words.
 - Launcher "Make bug report" (a zip of logs and settings, user folder paths removed) and a
@@ -38,6 +41,8 @@ to build.
   [uncharted_pc](https://github.com/Mevlock/uncharted_pc-dev) (GPL-2.0-or-later).
 - Fixed: the startup precompile deleted the cache records of every object-motion pipeline. The
   newest copy of each is now kept.
+- Tests: the C/C++ tests build and pass on Windows again (new `runtime-test` and `sema-test`
+  targets; out-of-date expectations brought up to the current behaviour).
 
 ## OWL 1.0.4 (2026-12-13)
 
@@ -347,8 +352,6 @@ MSYS2 CLANG64 with the packages in `packaging/windows/README.md`, then `bash bui
 Tested with clang 23.1.7 and CMake 4.5.1.
 
 ## Known issues
-- `tests/test_pad.c` and `tests/test_pad_map.c` do not link (missing stubs; already so upstream
-  for most symbols, `gow3gpu_adaptive_triggers` added by OWL).
 - The 120 FPS patch is not found in CUSA00190 01.81.
 
 ## Before publishing

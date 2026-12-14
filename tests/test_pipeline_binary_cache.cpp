@@ -151,7 +151,9 @@ void TestDriverFallback(const std::filesystem::path& root) {
     reject_binary = false;
     reject_pipeline = true;
     create();
-    assert(compiled == 3 && restored == 2 && destroyed == 11 && released == 3);
+    // The driver's unknown error is retried (RetryPipelineCreation: five attempts) before
+    // the pipeline is compiled again.
+    assert(compiled == 3 && restored == 6 && destroyed == 11 && released == 3);
     reject_pipeline = false;
     const auto file = std::filesystem::directory_entry(root / "0304.bin");
     {
@@ -164,20 +166,20 @@ void TestDriverFallback(const std::filesystem::path& root) {
     fail_capture = false;
     fail_compile = true;
     create();
-    assert(compiled == 6 && released == 4);
+    assert(compiled == 10 && released == 4); // five attempts with capture, then one without
     fail_compile = false;
     {
         auto result = Vulkan::CreateCachedGraphicsPipeline(device, cache, info, key, {}, root);
         assert(result.result == vk::Result::eSuccess);
     }
-    assert(compiled == 7 && released == 4);
+    assert(compiled == 11 && released == 4);
     // A path below a file cannot be written, but pipeline creation must still succeed.
     {
         auto result = Vulkan::CreateCachedGraphicsPipeline(device, cache, info, key, global,
                                                            file.path() / "blocked");
         assert(result.result == vk::Result::eSuccess);
     }
-    assert(compiled == 8 && released == 5 && destroyed == 13);
+    assert(compiled == 12 && released == 5 && destroyed == 13);
     dispatch = original;
 }
 

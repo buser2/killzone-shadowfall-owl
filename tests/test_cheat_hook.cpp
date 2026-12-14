@@ -52,7 +52,12 @@ int main() {
     std::memcpy(vtable.data() + 0x140, &is_player, 8);
     const uintptr_t vt = reinterpret_cast<uintptr_t>(vtable.data());
     std::memcpy(entity.data(), &vt, 8);
-    entity[0x282] = 1;
+    const uintptr_t get_controller = b + 0xb67220;
+    std::memcpy(vtable.data() + 0x138, &get_controller, 8);
+    std::vector<unsigned char> controller(0x100);
+    const uintptr_t player = reinterpret_cast<uintptr_t>(controller.data());
+    std::memcpy(entity.data() + 0x948, &player, 8);
+    controller[0xa0] = 1;  // the local player's controller: +0xa0 set, +0xa1 clear
     const uintptr_t owner = reinterpret_cast<uintptr_t>(entity.data());
     std::memcpy(ability.data() + 0x1e0, &owner, 8);
     int state = 2, pulses = 0;
@@ -62,10 +67,10 @@ int main() {
     assert(gow3_echo_continue(a, b, Read, Write));
     std::memcpy(&pulses, ability.data() + 0x2c0, 4);
     assert(pulses == 2 && ability[0x2c6] == 1);
-    entity[0x282] = 0;  // not the player (no controller)
+    controller[0xa0] = 0;  // an AI soldier: it has a controller too (issue #110)
     ability[0x2c6] = 0;
     assert(!gow3_echo_continue(a, b, Read, Write) && ability[0x2c6] == 0);
-    entity[0x282] = 1;
+    controller[0xa0] = 1;
     state = 0;  // idle: left to the game
     std::memcpy(ability.data() + 0x2b8, &state, 4);
     assert(!gow3_echo_continue(a, b, Read, Write));
