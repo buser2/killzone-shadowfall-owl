@@ -485,7 +485,7 @@ class Api:
                 {'type': 'keys', 'help': t('controls_help'), 'groups': groups},
                 {'title': t('sec_mouse'), 'help': t('mouse_look_help'), 'items': [
                     toggle('mouse_look', 'mouse_look'),
-                    slider('mouse_sens', 'mouse_sens', 0.2, 4.0, 0.1, '', default=1.0, decimals=1),
+                    slider('mouse_sens', 'mouse_sens', 0.2, 10.0, 0.1, '', default=1.0, decimals=1),
                     slider('mouse_turn_boost', 'mouse_turn', 1, 12, 1, '', default=6, prefix='x'),
                     toggle('mouse_invert', 'mouse_invert'),
                 ]},
@@ -521,7 +521,8 @@ class Api:
         languages = c.game_languages(self._settings['game_dir'], self._settings['update_dir'])
         game_section = {'title': t('sec_game'), 'items': [
             select('game_language', 'game_language', ['auto'] + [l[0] for l in languages],
-                   [t('game_language_auto')] + [l[2] for l in languages], 'game_language_help')]}
+                   [t('game_language_auto')] + [l[2] for l in languages], 'game_language_help'),
+            slider('music_volume', 'music_volume', 0, 100, 5, '%', 'music_volume_help', default=100)]}
         advanced = {'id': 'advanced', 'icon': 'sliders', 'title': t('tab_advanced'), 'warning': t('advanced_help'),
                     'sections': [
             game_section,
@@ -575,7 +576,7 @@ class Api:
         values = dict(self._graphics)
         for key in ('window_size', 'mouse_look', 'mouse_sens', 'mouse_invert', 'mouse_turn_boost', 'smart_pending',
                     'precompile', 'draw_pipe', 'nowait_writes', 'fast_locks', 'res_method', 'discord_rpc', 'pad_dead_zone',
-                    'pad_speaker', 'quick_menu', 'quick_menu_hint', 'prompt_style', 'upscale_quality',
+                    'pad_speaker', 'music_volume', 'quick_menu', 'quick_menu_hint', 'prompt_style', 'upscale_quality',
                     'check_updates', 'game_language', 'menu_combo', 'graphics_preset'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
@@ -671,8 +672,8 @@ class Api:
         elif key == 'mouse_turn_boost':
             value = c.turn_boost(value)
         elif key == 'mouse_sens':
-            value = max(0.2, min(4.0, round(float(value) * 10) / 10))
-        elif key in ('pad_dead_zone', 'pad_speaker', 'prompt_style', 'menu_combo'):
+            value = max(0.2, min(10.0, round(float(value) * 10) / 10))
+        elif key in ('pad_dead_zone', 'pad_speaker', 'music_volume', 'prompt_style', 'menu_combo'):
             value = int(value)
         elif not isinstance(value, bool):
             value = str(value)

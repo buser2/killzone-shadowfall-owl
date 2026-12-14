@@ -50,7 +50,8 @@ UPDATES_ENABLED = True  # OWL releases only (kzsf_update.REPO = buser2/killzone-
 TITLE_ID = 'CUSA00190'
 # Other releases of the game players run (their languages), accepted untested: the port was built and
 # tested on CUSA00190. Every one must be at version 01.81.
-OTHER_TITLE_IDS = {'CUSA00191': 'LATAM', 'CUSA00002': 'Europe', 'CUSA00085': 'Japan'}
+OTHER_TITLE_IDS = {'CUSA00191': 'LATAM', 'CUSA00002': 'Europe', 'CUSA00085': 'Japan',
+                   'CUSA00008': 'North America'}  # shadPS4 compatibility list #2219
 TITLE_IDS = {TITLE_ID, *OTHER_TITLE_IDS}
 GAME_VERSION = '01.81'
 USER_DIR = Path(os.environ.get('KZSF_USER_DIR', PORT_DIR / 'user'))
@@ -302,6 +303,7 @@ TEXTS = {
         'shortcut_failed': 'No se pudo crear el acceso directo: {error}',
         'game_language': 'Idioma del juego',
         'game_language_auto': 'Automático (el de Windows si el juego lo trae)',
+        'music_volume': 'Música', 'music_volume_help': 'Por debajo de 100 %, reemplaza el volumen de música del juego (su menú no baja de 50 %). 0 % la silencia. También en el menú del juego (Insert).',
         'game_language_help': 'Textos y voces. Solo aparecen los idiomas que trae tu copia del juego; cada '
                               'región trae los suyos (la americana: inglés y francés).',
         'discord_rpc_help': 'Discord muestra "Killzone Shadow Fall" y el tiempo jugado en tu perfil (Discord '
@@ -539,6 +541,7 @@ TEXTS = {
         'shortcut_failed': 'The shortcut could not be created: {error}',
         'game_language': 'Game language',
         'game_language_auto': "Automatic (Windows' language when the game has it)",
+        'music_volume': 'Music', 'music_volume_help': 'Below 100%, replaces the game\'s own music volume (its menu stops at 50%). 0% mutes the music. Also in the in-game menu (Insert).',
         'game_language_help': 'Texts and voices. Only the languages your copy of the game has are listed; '
                               'each region has its own (the US release: English and French).',
         'discord_rpc_help': 'Discord shows "Killzone Shadow Fall" and the time played on your profile (Discord '
@@ -831,7 +834,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'language': '', 'window_s
                      'smart_pending': True, 'precompile': True,
                      'draw_pipe': True, 'nowait_writes': True, 'fast_locks': True,
                      'res_method': 'upscale', 'discord_rpc': True, 'pad_dead_zone': 0,
-                     'pad_speaker': 100, 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
+                     'pad_speaker': 100, 'music_volume': 100, 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom'}
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
@@ -1038,6 +1041,7 @@ SHARED_SETTINGS = {
     'fov': (int, lambda v: str(int(v))),
     'pad_dead_zone': (int, lambda v: str(int(v))),
     'pad_speaker': (int, lambda v: str(int(v))),
+    'music_volume': (int, lambda v: str(int(v))),
     'quick_menu': (bool, lambda v: '1' if v else '0'),
     'quick_menu_hint': (bool, lambda v: '1' if v else '0'),
     'menu_combo': (int, lambda v: str(max(0, min(3, int(v))))),
@@ -2061,7 +2065,7 @@ class Launcher:
             if value != self.settings.get('mouse_sens'):
                 self.settings['mouse_sens'] = value
                 save_launcher(self.settings)
-        self.ttk.Scale(row, from_=0.2, to=4.0, variable=sens, command=moved, length=self.px(160)).pack(
+        self.ttk.Scale(row, from_=0.2, to=10.0, variable=sens, command=moved, length=self.px(160)).pack(
             side='left', padx=self.px(8))
         sens_label.pack(side='left')
         self.ttk.Checkbutton(row, text=tr('mouse_invert'), variable=invert, command=changed).pack(

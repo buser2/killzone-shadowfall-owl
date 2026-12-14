@@ -118,6 +118,8 @@ int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size);
  * pressed since the last call. Returns 0 while the window or the menu has the input. */
 void runtime_pad_free_camera(int active);
 int runtime_pad_free_camera_input(float move[3], float look[4], float *speed, unsigned *keys);
+/* GOW3_MOUSE_TEST segment: index (value in *value), -1 before it starts, -2 when done. */
+int runtime_pad_mouse_test(float *value);
 /* Guest flexible memory (CPU and GPU read/write) for pixels the loader hands to the game; NULL
  * when the pool is full. size: whole pages. */
 void *runtime_memory_map_host_pixels(uint64_t size);

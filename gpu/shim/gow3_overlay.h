@@ -61,6 +61,8 @@ void SetFovCell(float* cell);
 void SetLodCell(float* cell);
 /// Loader (src/probe.c camera shake hook): the int the camera shake setting writes.
 void SetShakeCell(int* cell);
+/// Issue #4: the game's settings object pointer slot and the music volume's offset in it.
+void SetMusicSlot(uintptr_t* slot, unsigned offset);
 /// Loader (src/probe.c scene resolution): the scene size the quality mode setting writes live.
 void SetSceneSizeCell(uint32_t* cell);
 

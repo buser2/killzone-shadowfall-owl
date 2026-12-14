@@ -87,6 +87,7 @@ std::atomic<float*> fov_cell{nullptr};
 std::atomic<float*> lod_cell{nullptr};
 // The camera shake hook's int (src/probe.c), kept equal to the setting; null without the hook.
 std::atomic<int*> shake_cell{nullptr};
+std::atomic<uintptr_t*> music_slot{nullptr};  // set once the hook is ready; probe.c writes the value
 // The upscaler quality modes' scene size (src/scene_res_hook.h Gow3SceneSize: requested width and
 // height, then the applied ones); null when the game started with the native scene size.
 std::atomic<uint32_t*> scene_size_cell{nullptr};
@@ -505,7 +506,7 @@ void ControlsTab() {
     auto& s = Gow3Settings::Get();
     ImGui::SeparatorText("Mouse");
     if (BeginRows("##mouse")) {
-        FloatSliderRow("Sensitivity", s.mouse_sens, 0.2f, 4.0f, "%.1f",
+        FloatSliderRow("Sensitivity", s.mouse_sens, 0.2f, 10.0f, "%.1f",
                        "How far the camera turns for the mouse's motion (about 1 is recommended).");
         SliderRow("Fast turns", s.mouse_turn_boost, 1, 12, "x%d",
                   "Raises the game's turn speed limit while the mouse moves (x6 by default).");
@@ -543,6 +544,9 @@ void ControlsTab() {
                   "Raise it if the camera or character moves on its own (worn stick).");
         SliderRow("Controller speaker", s.pad_speaker, 0, 100, "%d%%",
                   "Sounds the PS4 sends to the controller's speaker; here they play on your speakers.");
+        if (music_slot.load())
+            SliderRow("Music", s.music_volume, 0, 100, "%d%%",
+                      "Below 100%, replaces the game's own music volume (its menu stops at 50%). 0% mutes the music.");
         static const char* const trigger_labels[] = {"Off", "Light", "Medium", "Strong"};
         ChoiceRow("Adaptive triggers", s.adaptive_triggers, trigger_labels, nullptr, 4,
                   "OWL, DualSense: the same even resistance on L2 and R2, for every weapon. "
@@ -1868,6 +1872,11 @@ void SetLodCell(float* cell) {
     lod_cell = cell;
 }
 
+void SetMusicSlot(uintptr_t* slot, unsigned offset) {
+    (void)offset;
+    music_slot = slot;
+}
+
 void SetShakeCell(int* cell) {
     *cell = Gow3Settings::Get().camera_shake.load() ? 1 : 0;
     shake_cell = cell;
@@ -2024,6 +2033,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     if (int* cell = shake_cell.load()) {
         *cell = Gow3Settings::Get().camera_shake.load() ? 1 : 0;
     }
+
     if (float* cell = lod_cell.load()) {
         *cell = LodScale();
     }

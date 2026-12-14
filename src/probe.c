@@ -924,6 +924,25 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh) {
     } else if (!wanted) {
         free_camera.active = 0;
     }
+    if (!free_camera.active) {
+        /* Issue #3: the view's turn rate per GOW3_MOUSE_TEST value (forward = pose[4..6]). */
+        static int test_segment = -1;
+        static float test_value, last_heading, turned, test_seconds, peak;
+        float value = 0;
+        const int segment = runtime_pad_mouse_test(&value);
+        const float heading = atan2f(pose[5], pose[4]);
+        if (segment != test_segment) {
+            if (test_segment >= 0 && test_seconds > 0)
+                printf("Mouse test: x+%g -> view turns %.0f deg/s on average, %.0f deg/s at most, %.0f deg in all\n", test_value,
+                       turned / test_seconds * 57.2958f, peak * 57.2958f, turned * 57.2958f);
+            test_segment = segment; test_value = value; turned = test_seconds = peak = 0;
+        } else if (segment >= 0 && seconds > 0) {
+            const float step = fabsf(remainderf(heading - last_heading, 6.28318530718f));
+            turned += step; test_seconds += seconds;
+            if (step / seconds > peak) peak = step / seconds;
+        }
+        last_heading = heading;
+    }
     if (free_camera.active) {
         Gow3FreeCameraInput in = {0};
         if (input) {
@@ -940,6 +959,68 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh) {
     ((ABI void (*)(uintptr_t))refresh)(view);
 }
 #endif
+
+/* Issue #4: the game's settings writer stores "musicvolume" as a float at [[global]+0x7a8]+0x213c
+ * (speech +0x2140, sfx +0x2144). Its menu's music slider stops at 50 %: OWL's Music setting
+ * (launcher, in-game menu) writes the value live below 100 %. */
+static const Gow3Signature gow3_music_site = {
+    "48 8d 0d ?? ?? ?? ?? 48 8b 81 a8 07 00 00 49 89 cc c5 f8 57 c0 c5 fa 5a 80 3c 21 00 00", 0};
+static uintptr_t *music_volume_slot;
+static void install_music_volume(Segment *segments, uint64_t count, uint64_t size) {
+    const uint64_t at = gow3_signature_find(image, size, &gow3_music_site);
+    if (at == UINT64_MAX || !mapped(segments, count, at, 29)) {
+        printf("Music volume: unavailable (settings code not found in this eboot.bin)\n");
+        return;
+    }
+    int32_t rel;
+    memcpy(&rel, image + at + 3, 4);
+    const uint64_t global = at + 7 + (uint64_t)(int64_t)rel;
+    if (global + 0x7b0 > size || !mapped(segments, count, global + 0x7a8, 8)) {
+        printf("Music volume: unavailable (settings outside the image)\n");
+        return;
+    }
+    /* Registered when the game code starts (music_volume_start): until then the game's data
+     * segment is not mapped yet and the menu, drawn during startup, would read unmapped memory. */
+    music_volume_slot = (uintptr_t *)(image + global + 0x7a8);
+    printf("Music volume: live setting ready (game settings at image+0x%" PRIx64 ")\n", global);
+}
+#ifdef _WIN32
+/* Polls like debug_cheats_thread, through cheat_read/cheat_write (safe while the game's settings
+ * object does not exist yet). */
+static DWORD WINAPI music_volume_thread(void *unused) {
+    (void)unused;
+    float reported = -1.0f, own = -1.0f; /* own: the game's value before OWL's slider took over */
+    int overriding = 0;
+    for (;;) {
+        Sleep(100);
+        uintptr_t object = 0, vtable = 0;
+        if (!cheat_read((uintptr_t)music_volume_slot, &object, 8) || !object ||
+            !cheat_read(object, &vtable, 8) || vtable - (uintptr_t)image > 0x20000000) continue;
+        float now = 0;
+        if (!cheat_read(object + 0x213c, &now, 4)) continue;
+        const int want = gow3gpu_music_volume();
+        if (want < 100) {
+            if (!overriding) { own = now; overriding = 1; }
+            const float value = want / 100.0f;
+            if (now != value) cheat_write(object + 0x213c, &value, 4);
+        } else if (overriding) {
+            overriding = 0; /* back to the game's own setting */
+            if (own >= 0.0f) cheat_write(object + 0x213c, &own, 4);
+        } else if (now != reported) {
+            reported = now;
+            printf("Music volume: the game's own setting is %.2f\n", now);
+        }
+    }
+    return 0;
+}
+#endif
+static void music_volume_start(void) {
+#ifdef _WIN32
+    if (!music_volume_slot) return;
+    gow3gpu_music_volume_register(music_volume_slot, 0x213c);
+    CloseHandle(CreateThread(NULL, 0, music_volume_thread, NULL, 0, NULL));
+#endif
+}
 
 static void install_free_camera(Segment *segments, uint64_t count, uint64_t size) {
 #ifdef _WIN32
@@ -1780,6 +1861,7 @@ int main(int argc, char **argv) {
     if (gpu_enabled) install_ultrawide(segments, ns, size);
     if (gpu_enabled) install_prompts(segments, ns, size);
     if (gpu_enabled) install_free_camera(segments, ns, size);
+    if (gpu_enabled) install_music_volume(segments, ns, size);
 #ifdef _WIN32
     printf("Guest TCB loads redirected to the TEB TLS slot: %" PRIu64 "\n", patch_tcb_loads(segments, ns));
 #endif
@@ -1847,6 +1929,7 @@ int main(int argc, char **argv) {
 #endif
     printf("Guest image base %p\n", (void *)image);
     if (gpu_enabled) gow3gpu_set_guest_image(image);
+    music_volume_start();
     printf("Entering original x86-64 code at guest offset 0x%" PRIx64 "\n", entry);
     entered_game=1;
     struct { uint64_t argc; const char *argv[2]; } params = {1, {"/app0/eboot.bin", NULL}};

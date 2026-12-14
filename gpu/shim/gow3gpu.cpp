@@ -424,6 +424,14 @@ extern "C" unsigned gow3gpu_post_effects_off(void) {
            (s.startup_bloom ? 0u : 4u) | (s.startup_film_grain ? 0u : 8u);
 }
 
+extern "C" int gow3gpu_music_volume(void) {
+    return Gow3Settings::Get().music_volume.load();
+}
+
+extern "C" void gow3gpu_music_volume_register(uintptr_t* slot, unsigned offset) {
+    Gow3Overlay::SetMusicSlot(slot, offset);
+}
+
 extern "C" void gow3gpu_camera_shake_register(int* cell) {
     Gow3Overlay::SetShakeCell(cell);
 }

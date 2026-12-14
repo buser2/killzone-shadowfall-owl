@@ -273,12 +273,53 @@ static float mouse_direct_axis(const char *name) {
     const char *v=getenv(name);
     return v && *v ? (float)atof(v) : 1.0f;
 }
+/* Issue #3 diagnosis: GOW3_MOUSE_TEST="0.5,1,2,4,8,16" adds each value to the look x for 3 s, in
+ * turn, starting 20 s after the look routine first runs (a loaded checkpoint), as if the mouse
+ * moved that fast; probe.c logs the view's turn rate per value ("Mouse test:"). */
+static float mouse_test_values[16], mouse_test_accel[16];
+static int mouse_test_count=-1, mouse_test_pulse_ms;
+static uint64_t mouse_test_start_us;
+int runtime_pad_mouse_test(float *value) {
+    if (mouse_test_count<=0 || !mouse_test_start_us) return -1;
+    const uint64_t t=now_us();
+    if (t<mouse_test_start_us) return -1;
+    const int i=(int)((t-mouse_test_start_us)/3000000u);
+    if (i>=mouse_test_count) return -2;
+    if (value) *value=mouse_test_values[i];
+    return i;
+}
+static float mouse_test_x(void) {
+    if (mouse_test_count<0) {
+        mouse_test_count=0;
+        const char *e=getenv("GOW3_MOUSE_TEST");
+        for (const char *p=e;p && *p && mouse_test_count<16;) {
+            mouse_test_values[mouse_test_count++]=(float)atof(p);
+            p=strchr(p,','); if (p) ++p;
+        }
+        /* GOW3_MOUSE_TEST_ACCEL: the accelerations factor per value (else GOW3_MOUSE_DIRECT_ACCEL);
+         * GOW3_MOUSE_TEST_PULSE=ms: short flicks (on for ms, off for the rest of each second). */
+        int n=0;
+        e=getenv("GOW3_MOUSE_TEST_ACCEL");
+        for (const char *p=e;p && *p && n<16;) { mouse_test_accel[n++]=(float)atof(p); p=strchr(p,','); if (p) ++p; }
+        e=getenv("GOW3_MOUSE_TEST_PULSE");
+        mouse_test_pulse_ms=e ? atoi(e) : 0;
+        if (mouse_test_count) printf("Runtime: mouse test with %d values from GOW3_MOUSE_TEST (pulse %d ms)\n",mouse_test_count,mouse_test_pulse_ms);
+    }
+    if (!mouse_test_count) return 0.0f;
+    if (!mouse_test_start_us) mouse_test_start_us=now_us()+20000000u;
+    float v=0.0f;
+    if (runtime_pad_mouse_test(&v)<0) return 0.0f;
+    if (mouse_test_pulse_ms>0 && (now_us()-mouse_test_start_us)/1000u%1000u>=(uint64_t)mouse_test_pulse_ms) return 0.0f;
+    mouse_moved_us=now_us(); /* the limits hook treats it as mouse motion */
+    return v;
+}
 ABI void gow3_mouse_look_adjust(float *x, float *y) {
     /* GOW3_MOUSE_DIRECT_X/_Y scale (and flip, if negative) each axis; 1 by default. The routine's
      * y grows upwards (the stick's byte grows downwards), hence the minus. */
     static float sign_x, sign_y;
     if (!mouse_direct) return;
     *x+=gyro_x; *y+=gyro_y;
+    *x+=mouse_test_x();
     if (mouse_raw_vx==0.0f && mouse_raw_vy==0.0f) return;
     if (sign_x==0.0f) { sign_x=mouse_direct_axis("GOW3_MOUSE_DIRECT_X"); sign_y=mouse_direct_axis("GOW3_MOUSE_DIRECT_Y"); }
     /* The turn rate is x times a speed of its own (test 2026-10-22: scaling x down by the limits'
@@ -290,19 +331,23 @@ ABI void gow3_mouse_look_adjust(float *x, float *y) {
 /* On foot, the player's turn speeds (limits +0x0c heading, +0x1c pitch) cap how fast the view
  * turns and the accelerations (+0x10, +0x20) ramp a stick up to them: a mouse flick hits both.
  * For 0.3 s after the mouse last moved, speeds are raised by the "fast turns" setting (6x) and
- * accelerations by that times GOW3_MOUSE_DIRECT_ACCEL (50x); a gamepad keeps the game's own. */
+ * accelerations by that times GOW3_MOUSE_DIRECT_ACCEL (1000x); a gamepad keeps the game's own. */
 ABI void gow3_mouse_look_limits(float *limits) {
     static float accel;
     if (!mouse_direct || now_us()-mouse_moved_us>300000) return;
     if (accel==0.0f) {
         const char *a=getenv("GOW3_MOUSE_DIRECT_ACCEL");
-        accel=a && *a && atof(a)>0 ? (float)atof(a) : 50.0f;
+        /* 1000 (2026-12-13 flick test, issue #3): 150 ms flicks turned 466 deg vs 360 at the old
+         * 50, and 835-867 deg either way at twice the speed: no ramp left for a mouse. */
+        accel=a && *a && atof(a)>0 ? (float)atof(a) : 1000.0f;
     }
+    const int test=runtime_pad_mouse_test(NULL);
+    const float ramp=test>=0 && mouse_test_accel[test]>0 ? mouse_test_accel[test] : accel;
     mouse_speed_boost=input.mouse_turn_boost>=1.0f ? input.mouse_turn_boost : 1.0f;
     limits[3]*=mouse_speed_boost;
     limits[7]*=mouse_speed_boost;
-    limits[4]*=accel*mouse_speed_boost;
-    limits[8]*=accel*mouse_speed_boost;
+    limits[4]*=ramp*mouse_speed_boost;
+    limits[8]*=ramp*mouse_speed_boost;
     mouse_limits_us=now_us();
 }
 
