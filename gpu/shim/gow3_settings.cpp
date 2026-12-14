@@ -172,6 +172,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.pad_speaker = value.empty() ? 100 : std::clamp(i, 0, 100);
     } else if (key == "music_volume") {
         v.music_volume = value.empty() ? 100 : std::clamp(i, 0, 100);
+    } else if (key == "sound_output") {
+        v.sound_output = value == "stereo" ? 1 : value == "7.1" ? 2 : 0;
     } else if (key == "adaptive_triggers") {
         v.adaptive_triggers = std::clamp(i, 0, 3);
     } else if (key == "prompt_style") {
@@ -278,7 +280,7 @@ void Load() {
         {"GOW3_MOUSE_SENS", "mouse_sens"},            {"GOW3_MOUSE_DIRECT_SPEED", "mouse_turn_boost"},
         {"GOW3_MOUSE_INVERT_Y", "mouse_invert"},      {"GOW3_FOV", "fov"}, {"GOW3_LOD_DISTANCE", "lod_distance"},
         {"GOW3_PAD_SPEAKER_VOLUME", "pad_speaker"},   {"GOW3_QUICK_MENU", "quick_menu"},
-        {"GOW3_MUSIC_VOLUME", "music_volume"},
+        {"GOW3_MUSIC_VOLUME", "music_volume"},      {"GOW3_SOUND_OUTPUT", "sound_output"},
         {"GOW3_PROMPT_STYLE", "prompt_style"},        {"GOW3_DLSS_PRESET", "dlss_preset"},
         {"GOW3_ADAPTIVE_TRIGGERS", "adaptive_triggers"},
         {"GOW3_GYRO_AIM", "gyro_aim"},              {"GOW3_GYRO_SENS", "gyro_sens"},
@@ -440,6 +442,8 @@ void Save() {
                  int(v.motion_blur.load()), int(v.depth_of_field.load()), int(v.bloom.load()),
                  int(v.film_grain.load()), int(v.camera_shake.load()));
     std::fprintf(file, "music_volume=%d\n", v.music_volume.load());
+    static const char* const sound_outputs[] = {"auto", "stereo", "7.1"};
+    std::fprintf(file, "sound_output=%s\n", sound_outputs[std::clamp(v.sound_output.load(), 0, 2)]);
     std::fprintf(file, "dlss_preset=%d\n", v.dlss_preset.load());
     std::fprintf(file, "texture_pack=%d\n", v.texture_pack.load());
     std::fprintf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());

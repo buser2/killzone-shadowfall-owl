@@ -9,6 +9,10 @@ uintptr_t runtime_lookup(const RuntimeExport *table, size_t count, const char *n
     return 0;
 }
 
+/* The settings live in the GPU library. */
+int gow3gpu_pad_speaker_percent(void) { return 100; }
+int gow3gpu_sound_output(void) { return 0; }
+
 static int near(float a, float b) { return fabsf(a-b)<1e-3f; }
 
 /* One float frame in SDL order (FL FR C LFE BL BR SL SR) folded to stereo. */

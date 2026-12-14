@@ -402,6 +402,10 @@ extern "C" int gow3gpu_pad_speaker_percent(void) {
     return Gow3Settings::Get().pad_speaker.load(std::memory_order_relaxed);
 }
 
+extern "C" int gow3gpu_sound_output(void) {
+    return Gow3Settings::Get().sound_output.load(std::memory_order_relaxed);
+}
+
 extern "C" int gow3gpu_adaptive_triggers(void) {
     return Gow3Settings::Get().adaptive_triggers.load(std::memory_order_relaxed);
 }

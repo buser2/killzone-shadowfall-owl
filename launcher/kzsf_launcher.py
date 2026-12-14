@@ -304,6 +304,8 @@ TEXTS = {
         'game_language': 'Idioma del juego',
         'game_language_auto': 'Automático (el de Windows si el juego lo trae)',
         'music_volume': 'Música', 'music_volume_help': 'Por debajo de 100 %, reemplaza el volumen de música del juego (su menú no baja de 50 %). 0 % la silencia. También en el menú del juego (Insert).',
+        'sound_output': 'Salida de sonido', 'sound_outputs': ['Automática', 'Estéreo', 'Surround 7.1'],
+        'sound_output_help': 'Automática: todos los canales si hay parlantes surround; si no, estéreo. Surround 7.1: para sonido espacial con auriculares. Primero activá Windows Sonic, Dolby Atmos o DTS Headphone:X en la configuración de sonido de Windows (sin eso queda en estéreo). También en el menú del juego (Insert).',
         'game_language_help': 'Textos y voces. Solo aparecen los idiomas que trae tu copia del juego; cada '
                               'región trae los suyos (la americana: inglés y francés).',
         'discord_rpc_help': 'Discord muestra "Killzone Shadow Fall" y el tiempo jugado en tu perfil (Discord '
@@ -542,6 +544,8 @@ TEXTS = {
         'game_language': 'Game language',
         'game_language_auto': "Automatic (Windows' language when the game has it)",
         'music_volume': 'Music', 'music_volume_help': 'Below 100%, replaces the game\'s own music volume (its menu stops at 50%). 0% mutes the music. Also in the in-game menu (Insert).',
+        'sound_output': 'Sound output', 'sound_outputs': ['Auto', 'Stereo', '7.1 surround'],
+        'sound_output_help': 'Auto: all channels to surround speakers, else stereo. 7.1 surround: for spatial sound on headphones. Turn on Windows Sonic, Dolby Atmos or DTS Headphone:X in Windows\' sound settings first (without it, stereo). Also in the in-game menu (Insert).',
         'game_language_help': 'Texts and voices. Only the languages your copy of the game has are listed; '
                               'each region has its own (the US release: English and French).',
         'discord_rpc_help': 'Discord shows "Killzone Shadow Fall" and the time played on your profile (Discord '
@@ -834,7 +838,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'language': '', 'window_s
                      'smart_pending': True, 'precompile': True,
                      'draw_pipe': True, 'nowait_writes': True, 'fast_locks': True,
                      'res_method': 'upscale', 'discord_rpc': True, 'pad_dead_zone': 0,
-                     'pad_speaker': 100, 'music_volume': 100, 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
+                     'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom'}
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
@@ -846,6 +850,8 @@ DISCORD_DETAILS = 'OWL by Buser'
 # and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
 # the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
 RES_METHODS = ('upscale', 'fsr4', 'dlss')
+# Sound output (src/runtime_audio.c): '7.1' is for Windows spatial sound on headphones.
+SOUND_OUTPUTS = ('auto', 'stereo', '7.1')
 
 # Graphics presets (launcher Graphics page and the in-game menu): Auto picks one from the graphics
 # card. Changing one of the preset's options by hand makes it Custom.
@@ -1042,6 +1048,7 @@ SHARED_SETTINGS = {
     'pad_dead_zone': (int, lambda v: str(int(v))),
     'pad_speaker': (int, lambda v: str(int(v))),
     'music_volume': (int, lambda v: str(int(v))),
+    'sound_output': (str, lambda v: v if v in SOUND_OUTPUTS else 'auto'),
     'quick_menu': (bool, lambda v: '1' if v else '0'),
     'quick_menu_hint': (bool, lambda v: '1' if v else '0'),
     'menu_combo': (int, lambda v: str(max(0, min(3, int(v))))),
@@ -2374,6 +2381,13 @@ class Launcher:
     def advanced_tab(self, parent):
         self.note(parent, tr('advanced_help'), color=WARN)
         self.tk.Frame(parent, bg=PANEL, height=self.px(8)).pack()
+        sound = self.settings.get('sound_output') if self.settings.get('sound_output') in SOUND_OUTPUTS else 'auto'
+
+        def set_sound(value):
+            self.settings['sound_output'] = value
+            save_launcher(self.settings)
+        self.choice(parent, tr('sound_output'), SOUND_OUTPUTS, tr('sound_outputs'), sound, set_sound,
+                    tr('sound_output_help'))
         self.check(parent, tr('async_shaders'), 'async_shaders')
         self.note(parent, '      ' + tr('async_help'))
         smart = self.tk.BooleanVar(value=bool(self.settings.get('smart_pending', True)))
@@ -2450,7 +2464,7 @@ class Launcher:
                              draw_pipe=True,
                              nowait_writes=True, fast_locks=True,
                              res_method='upscale', frame_gen='off', ultrawide='off',
-                             discord_rpc=True, pad_dead_zone=0, pad_speaker=100, fov=100,
+                             discord_rpc=True, pad_dead_zone=0, pad_speaker=100, fov=100, sound_output='auto',
                              quick_menu=True, quick_menu_hint=True)
         save_launcher(self.settings)
         self.show_tab('advanced')
