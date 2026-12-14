@@ -1,0 +1,944 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Check my setup (launcher, both windows): the problems players actually hit, found before the game
+starts, each with a fix in plain words and, where the launcher can do it, a button.
+
+Every check_* function takes a Context and returns a Check (status 'ok', 'warn' or 'problem', title,
+detail, fix text, optional action) or None when it has nothing to say. 'problem' is for things that
+stop the game or visibly break it: those are also run quietly before PLAY and shown once.
+
+`core` is the kzsf_launcher module (folders, settings, check_game), passed in like kzsf_web.py does.
+The graphics card is asked through the Vulkan loader in a separate process (--gpu-probe): a broken
+driver or overlay then takes down that process, not the launcher.
+"""
+import ctypes
+import gzip
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import webbrowser
+from typing import NamedTuple
+
+OK, WARN, PROBLEM = 'ok', 'warn', 'problem'
+SEVERITY = {PROBLEM: 0, WARN: 1, OK: 2}
+MANIFEST = Path(__file__).resolve().parent / 'data' / 'kz_files_0181.tsv.gz'
+MAX_PATH = 260
+GB = 1 << 30
+CACHE_SIZE = 10 * GB        # the shader cache and prepared image at their largest
+DISK_MINIMUM = 2 * GB
+MIN_VRAM_MB = 3800          # "4 GB" cards report a little less
+BIG_OUTPUT_VRAM_MB = 7500   # 1800p and 4K want 8 GB
+PACK_VRAM_MB = {'balanced': 7500, 'best': 12000}  # as kzsf_texpack.suggested_preset
+DRIVER_URLS = {0x10de: 'https://www.nvidia.com/drivers/', 0x1002: 'https://www.amd.com/support',
+               0x8086: 'https://www.intel.com/content/www/us/en/download-center/home.html'}
+WEBVIEW2_URL = 'https://developer.microsoft.com/microsoft-edge/webview2/'
+# Vulkan layers other programs add to every game; these are the ones worth closing when it misbehaves.
+# ReShade is not among them: the port supports it.
+SUSPECT_LAYERS = (('rtss', 'RivaTuner / MSI Afterburner'), ('overwolf', 'Overwolf'), ('mirillis', 'Mirillis Action!'),
+                  ('bandicam', 'Bandicam'), ('bdcam', 'Bandicam'), ('fraps', 'Fraps'))
+# Vulkan extensions vk_instance.cpp cannot run without.
+REQUIRED_EXTENSIONS = ('VK_KHR_swapchain', 'VK_KHR_push_descriptor', 'VK_EXT_vertex_attribute_divisor',
+                       'VK_EXT_robustness2')
+
+
+class Check(NamedTuple):
+    id: str
+    status: str
+    title: str
+    detail: str
+    fix: str = ''
+    action: str = ''
+    action_label: str = ''
+
+
+TEXTS = {
+    'es': {
+        'nav': 'Revisar mi equipo', 'tab': 'Diagnóstico', 'again': 'Revisar de nuevo', 'running': 'Revisando…',
+        'status_ok': 'Bien', 'status_warn': 'Aviso', 'status_problem': 'Problema', 'fix_label': 'Qué hacer:',
+        'all_ok': 'Todo se ve bien.', 'summary': 'Problemas: {problems} · avisos: {warnings}',
+        'play_warning': 'Antes de jugar, hay algo que conviene arreglar:\n\n{items}\n\n'
+                        'Este aviso se muestra una sola vez.',
+        'play_anyway': 'Jugar igual', 'open_check': 'Revisar mi equipo', 'play_question': '¿Jugar igual?',
+        'failed': 'No se pudo revisar: {error}',
+        'choose_game': 'Elegir carpeta', 'choose_update': 'Elegir actualización', 'open_folder': 'Abrir carpeta',
+        'apply_auto_preset': 'Usar el ajuste automático', 'texture_pack_off': 'Desactivar el pack',
+        'gpu_driver': 'Descargar driver', 'webview2': 'Abrir la página de WebView2',
+
+        'version_title': 'Versión del juego',
+        'version_none': 'Todavía no elegiste la carpeta del juego.',
+        'version_none_fix': 'Elige la carpeta de tu dump de PS4: la que contiene eboot.bin.',
+        'version_fix': 'Elige la carpeta de tu dump de Killzone Shadow Fall en versión {want}.',
+        'version_update_fix': 'Elige la carpeta de la actualización {want}, o copia todos sus archivos encima del '
+                              'juego.',
+        'version_ok': '{id}, versión {ver}. Es la versión con la que se probó OWL.',
+        'version_region': '{id}, versión {ver}. OWL se probó con {tested}; esta región no está probada.',
+        'version_region_fix': 'No hace falta cambiar nada. Si algo falla, cuéntalo en GitHub indicando la región.',
+
+        'files_title': 'Archivos del juego',
+        'files_ok': '{n} archivos revisados: no falta ninguno.',
+        'files_ok_region': '{n} archivos revisados: no faltan los que el juego pide.',
+        'files_missing': 'Faltan {n} archivos (por ejemplo {names}). La copia del juego está incompleta: habrá '
+                         'tirones, texturas sin cargar o cierres.',
+        'files_missing_region': 'No aparecen {n} archivos de la versión {tested} (por ejemplo {names}). En otra '
+                                'región puede ser normal.',
+        'files_fix': 'Copia o extrae el juego de nuevo a una carpeta con ruta corta (por ejemplo C:\\Games\\KZ) y '
+                     'comprueba que la copia termine sin errores.',
+        'files_empty': '{n} archivos están vacíos (por ejemplo {names}): la copia se cortó.',
+        'files_short': '{n} archivos son más cortos que en la versión original (por ejemplo {names}). Puede ser una '
+                       'copia cortada, o una actualización copiada solo en parte.',
+        'files_eboot': 'eboot.bin o los módulos de sce_module faltan o están vacíos.',
+        'files_no_language': 'No hay ninguna carpeta de idioma en localcachepink/lumps: el juego se detiene al cargar '
+                             'un nivel.',
+
+        'update_title': 'Actualización del juego',
+        'update_ok': 'La actualización {ver} está completa.',
+        'update_partial': 'La carpeta dice versión {ver}, pero le falta sce_discmap_patch.plt: la actualización se '
+                          'copió solo en parte.',
+        'update_partial_fix': 'Copia TODOS los archivos de la actualización sobre la carpeta del juego (no solo '
+                              'sce_sys) y reemplaza los que ya estén.',
+
+        'dlcldr_title': 'Archivo dlcldr.prx',
+        'dlcldr': 'Hay un dlcldr.prx suelto en la carpeta del juego (lo deja algún extractor). OWL lo oculta al '
+                  'juego: no tienes que hacer nada.',
+
+        'pathlen_title': 'Longitud de las rutas',
+        'pathlen_ok': 'La ruta más larga del juego tiene {n} caracteres.',
+        'pathlen_long': 'La ruta más larga del juego tiene {n} caracteres, más del límite de Windows ({max}). OWL '
+                        'lo soporta, pero muchas herramientas de copia y extracción no, y pierden archivos.',
+        'pathlen_port': 'La carpeta de OWL tiene una ruta muy larga ({n} caracteres): la caché de shaders puede '
+                        'fallar.',
+        'pathlen_fix': 'Mueve la carpeta a una ruta corta, por ejemplo C:\\Games\\KZ.',
+
+        'names_title': 'Caracteres especiales',
+        'names_ok': 'Las carpetas y el usuario de Windows no tienen caracteres especiales.',
+        'names_bad': 'Tienen acentos u otros caracteres no ingleses: {what}. OWL está preparado para eso, pero '
+                     'algunos programas y overlays no.',
+        'names_fix': 'Si el juego no arranca, prueba con una carpeta sin acentos, por ejemplo C:\\Games\\KZ.',
+        'names_user': 'el usuario de Windows', 'names_owl': 'la carpeta de OWL', 'names_game': 'la carpeta del juego',
+
+        'write_title': 'Carpeta de OWL',
+        'write_ok': 'OWL puede guardar partidas, opciones y caché en su carpeta.',
+        'write_no': 'OWL no puede escribir en {folder}: no se guardarán partidas ni opciones.',
+        'write_partial': 'OWL no puede escribir en su propia carpeta ({folder}): las actualizaciones y descargas '
+                         'fallarán.',
+        'write_fix': 'Mueve OWL fuera de Archivos de programa o de carpetas protegidas, por ejemplo a '
+                     'C:\\Games\\OWL.',
+
+        'gpu_title': 'Tarjeta gráfica',
+        'gpu_ok': '{name} · Vulkan {api} · driver {driver}',
+        'gpu_no_loader': 'Windows no tiene Vulkan instalado.',
+        'gpu_no_driver': 'Ningún driver de video ofrece Vulkan.',
+        'gpu_old_api': '{name} solo ofrece Vulkan {api} (driver {driver}); el juego necesita 1.3.',
+        'gpu_extensions': '{name} (driver {driver}) no tiene funciones que el juego necesita: {missing}.',
+        'gpu_software': 'Solo hay un renderizador por software ({name}): falta el driver de la tarjeta gráfica.',
+        'gpu_integrated': '{name} (gráfica integrada) · Vulkan {api} · driver {driver}. El juego irá muy lento; si '
+                          'tienes una tarjeta dedicada, Windows no la está mostrando.',
+        'gpu_crash': 'La consulta a Vulkan se cerró sola. Suele ser un driver dañado o un overlay.',
+        'gpu_unknown': 'No se pudo consultar la tarjeta gráfica ({error}).',
+        'gpu_fix': 'Instala el driver más reciente de la web del fabricante de tu tarjeta y reinicia el PC.',
+        'gpu_fix_old': 'Actualiza el driver. Si sigue igual, la tarjeta es demasiado antigua para este port.',
+        'gpu_fix_integrated': 'En Windows: Configuración → Pantalla → Gráficos → añade OWL y el juego (bin) con '
+                              '«Alto rendimiento».',
+        'gpu_fix_crash': 'Actualiza el driver y cierra programas con overlay (grabadores, medidores de FPS).',
+
+        'vram_title': 'Memoria de video',
+        'vram_ok': '{gb} GB: suficiente para los ajustes elegidos.',
+        'vram_low': '{gb} GB: menos de los 4 GB que el juego necesita como mínimo.',
+        'vram_preset': '{gb} GB, y el ajuste «{preset}» está pensado para más (para tu tarjeta: «{auto}»).',
+        'vram_resolution': '{gb} GB, y la resolución de salida {res} pide unos 8 GB.',
+        'vram_pack': '{gb} GB, y el pack de texturas «{pack}» pide {need} GB o más: puede haber tirones o cierres.',
+        'vram_low_fix': 'Usa 1080p y el ajuste «Bajo». Puede que no sea suficiente.',
+        'vram_preset_fix': 'Usa el ajuste gráfico automático.',
+        'vram_resolution_fix': 'Baja la resolución de salida en Pantalla.',
+        'vram_pack_fix': 'Desactiva el pack, o crea uno más pequeño (Rápido o Equilibrado).',
+
+        'disk_title': 'Espacio libre',
+        'disk_ok': '{free} libres en la unidad de OWL.',
+        'disk_low': 'Quedan {free} libres en la unidad de OWL; la caché de shaders puede llegar a ocupar unos '
+                    '10 GB.',
+        'disk_full': 'Quedan solo {free} libres en la unidad de OWL: la caché y las partidas pueden fallar.',
+        'disk_fix': 'Libera espacio en esa unidad o mueve OWL a otra.',
+
+        'webview_title': 'Ventana del launcher',
+        'webview_ok': 'Edge WebView2 {ver}.',
+        'webview_missing': 'Falta Edge WebView2, por eso se abre la ventana clásica. El juego funciona igual.',
+        'webview_missing_fix': 'Instala «Edge WebView2 Runtime» de Microsoft y vuelve a abrir OWL.',
+        'webview_classic': 'Ventana clásica, elegida por ti. Edge WebView2 {ver} está instalado.',
+        'webview_failed': 'Edge WebView2 {ver} está instalado, pero la ventana nueva no se abrió. El juego funciona '
+                          'igual.',
+        'webview_failed_fix': 'El motivo está en user/launcher.log: adjúntalo si lo cuentas en GitHub.',
+
+        'layers_title': 'Overlays y grabadores',
+        'layers_none': 'Ningún programa conocido por dar problemas añade capas a Vulkan.',
+        'layers_found': 'Estos programas se meten dentro del juego: {names}. A veces causan cierres o pantalla negra.',
+        'layers_fix': 'Si el juego se cierra o se ve negro, ciérralos (o desactiva su overlay) y prueba de nuevo.',
+
+        'cpu_title': 'Procesador',
+        'cpu_hybrid': 'Procesador híbrido (núcleos de rendimiento y de eficiencia). Windows reparte el juego solo; '
+                      'si hay tirones, usa el plan de energía «Máximo rendimiento».',
+    },
+    'en': {
+        'nav': 'Check my setup', 'tab': 'Setup check', 'again': 'Check again', 'running': 'Checking…',
+        'status_ok': 'OK', 'status_warn': 'Warning', 'status_problem': 'Problem', 'fix_label': 'What to do:',
+        'all_ok': 'Everything looks fine.', 'summary': 'Problems: {problems} · warnings: {warnings}',
+        'play_warning': 'Before you play, something is worth fixing:\n\n{items}\n\nThis is only shown once.',
+        'play_anyway': 'Play anyway', 'open_check': 'Check my setup', 'play_question': 'Play anyway?',
+        'failed': 'Could not check: {error}',
+        'choose_game': 'Choose folder', 'choose_update': 'Choose the update', 'open_folder': 'Open folder',
+        'apply_auto_preset': 'Use the automatic preset', 'texture_pack_off': 'Turn the pack off',
+        'gpu_driver': 'Get the driver', 'webview2': 'Open the WebView2 page',
+
+        'version_title': 'Game version',
+        'version_none': 'No game folder chosen yet.',
+        'version_none_fix': 'Choose the folder of your PS4 dump: the one with eboot.bin in it.',
+        'version_fix': 'Choose the folder of your Killzone Shadow Fall dump at version {want}.',
+        'version_update_fix': 'Choose the folder of the {want} update, or copy all of its files over the game.',
+        'version_ok': '{id}, version {ver}. This is the release OWL was tested with.',
+        'version_region': '{id}, version {ver}. OWL was tested with {tested}; this region is untested.',
+        'version_region_fix': 'Nothing to change. If something fails, report it on GitHub with your region.',
+
+        'files_title': 'Game files',
+        'files_ok': '{n} files checked: none missing.',
+        'files_ok_region': '{n} files checked: the ones the game asks for are there.',
+        'files_missing': '{n} files are missing (for example {names}). The copy of the game is incomplete: expect '
+                         'stutter, textures that never load or crashes.',
+        'files_missing_region': '{n} files of the {tested} release are not here (for example {names}). In another '
+                                'region that can be normal.',
+        'files_fix': 'Copy or extract the game again, to a folder with a short path (for example C:\\Games\\KZ), and '
+                     'make sure the copy ends without errors.',
+        'files_empty': '{n} files are empty (for example {names}): the copy was cut off.',
+        'files_short': '{n} files are shorter than in the original release (for example {names}). This can be a cut '
+                       'off copy, or an update copied only in part.',
+        'files_eboot': 'eboot.bin or the modules in sce_module are missing or empty.',
+        'files_no_language': 'localcachepink/lumps has no language folder: the game stops when a level loads.',
+
+        'update_title': 'Game update',
+        'update_ok': 'The {ver} update is complete.',
+        'update_partial': 'The folder says version {ver} but has no sce_discmap_patch.plt: the update was copied '
+                          'only in part.',
+        'update_partial_fix': 'Copy ALL of the update\'s files over the game folder (not only sce_sys) and replace '
+                              'the existing ones.',
+
+        'dlcldr_title': 'dlcldr.prx file',
+        'dlcldr': 'There is a stray dlcldr.prx in the game folder (some extractors leave it). OWL hides it from the '
+                  'game: nothing to do.',
+
+        'pathlen_title': 'Path length',
+        'pathlen_ok': 'The longest path in the game folder has {n} characters.',
+        'pathlen_long': 'The longest path in the game folder has {n} characters, past the Windows limit ({max}). OWL '
+                        'handles it, but many copy and extraction tools do not, and lose files.',
+        'pathlen_port': 'The OWL folder has a very long path ({n} characters): the shader cache can fail.',
+        'pathlen_fix': 'Move the folder to a short path, for example C:\\Games\\KZ.',
+
+        'names_title': 'Special characters',
+        'names_ok': 'The folders and your Windows user name have no special characters.',
+        'names_bad': 'These have accents or other non-English characters: {what}. OWL is built for that, but some '
+                     'tools and overlays are not.',
+        'names_fix': 'If the game will not start, try a folder without accents, for example C:\\Games\\KZ.',
+        'names_user': 'the Windows user name', 'names_owl': 'the OWL folder', 'names_game': 'the game folder',
+
+        'write_title': 'OWL folder',
+        'write_ok': 'OWL can save games, options and cache in its folder.',
+        'write_no': 'OWL cannot write to {folder}: saves and options will not be kept.',
+        'write_partial': 'OWL cannot write to its own folder ({folder}): updates and downloads will fail.',
+        'write_fix': 'Move OWL out of Program Files or other protected folders, for example to C:\\Games\\OWL.',
+
+        'gpu_title': 'Graphics card',
+        'gpu_ok': '{name} · Vulkan {api} · driver {driver}',
+        'gpu_no_loader': 'Windows has no Vulkan installed.',
+        'gpu_no_driver': 'No graphics driver offers Vulkan.',
+        'gpu_old_api': '{name} only offers Vulkan {api} (driver {driver}); the game needs 1.3.',
+        'gpu_extensions': '{name} (driver {driver}) lacks features the game needs: {missing}.',
+        'gpu_software': 'Only a software renderer is there ({name}): the graphics card\'s driver is missing.',
+        'gpu_integrated': '{name} (integrated graphics) · Vulkan {api} · driver {driver}. The game will be very slow; '
+                          'if you have a dedicated card, Windows is not showing it.',
+        'gpu_crash': 'The Vulkan query closed by itself. Usually a damaged driver or an overlay.',
+        'gpu_unknown': 'Could not ask the graphics card ({error}).',
+        'gpu_fix': 'Install the latest driver from your graphics card maker\'s website and restart the PC.',
+        'gpu_fix_old': 'Update the driver. If nothing changes, the card is too old for this port.',
+        'gpu_fix_integrated': 'In Windows: Settings → System → Display → Graphics, add OWL and the game (bin) as '
+                              '"High performance".',
+        'gpu_fix_crash': 'Update the driver and close programs with an overlay (recorders, FPS meters).',
+
+        'vram_title': 'Video memory',
+        'vram_ok': '{gb} GB: enough for the chosen settings.',
+        'vram_low': '{gb} GB: less than the 4 GB the game needs at least.',
+        'vram_preset': '{gb} GB, and the "{preset}" preset is meant for more (for your card: "{auto}").',
+        'vram_resolution': '{gb} GB, and the {res} output resolution wants about 8 GB.',
+        'vram_pack': '{gb} GB, and the texture pack "{pack}" wants {need} GB or more: expect stutter or crashes.',
+        'vram_low_fix': 'Use 1080p and the Low preset. It may still not be enough.',
+        'vram_preset_fix': 'Use the automatic graphics preset.',
+        'vram_resolution_fix': 'Lower the output resolution under Display.',
+        'vram_pack_fix': 'Turn the pack off, or build a smaller one (Quick or Balanced).',
+
+        'disk_title': 'Free disk space',
+        'disk_ok': '{free} free on the OWL drive.',
+        'disk_low': '{free} free on the OWL drive; the shader cache can grow to about 10 GB.',
+        'disk_full': 'Only {free} free on the OWL drive: the cache and your saves can fail.',
+        'disk_fix': 'Free up space on that drive or move OWL to another one.',
+
+        'webview_title': 'Launcher window',
+        'webview_ok': 'Edge WebView2 {ver}.',
+        'webview_missing': 'Edge WebView2 is missing, so the classic window opens. The game works the same.',
+        'webview_missing_fix': 'Install Microsoft\'s "Edge WebView2 Runtime" and open OWL again.',
+        'webview_classic': 'Classic window, chosen by you. Edge WebView2 {ver} is installed.',
+        'webview_failed': 'Edge WebView2 {ver} is installed, but the new window did not open. The game works the '
+                          'same.',
+        'webview_failed_fix': 'user/launcher.log says why: attach it if you report this on GitHub.',
+
+        'layers_title': 'Overlays and recorders',
+        'layers_none': 'No program known to cause trouble adds Vulkan layers.',
+        'layers_found': 'These programs load inside the game: {names}. They sometimes cause crashes or a black '
+                        'screen.',
+        'layers_fix': 'If the game closes or stays black, close them (or turn their overlay off) and try again.',
+
+        'cpu_title': 'Processor',
+        'cpu_hybrid': 'Hybrid processor (performance and efficiency cores). Windows schedules the game by itself; if '
+                      'it stutters, use the "Best performance" power mode.',
+    },
+}
+
+
+def tr(core, key, **values):
+    text = TEXTS.get(core.LANG, TEXTS['en']).get(key) or TEXTS['en'][key]
+    return text.format(**values) if values else text
+
+
+class Context:
+    """What the checks read: the options of one launcher window, and what they found on the way."""
+
+    def __init__(self, core, settings, graphics, ui='web', probe=None):
+        self.core, self.settings, self.graphics, self.ui = core, settings, graphics, ui
+        self.game_dir = settings.get('game_dir') or ''
+        self.update_dir = settings.get('update_dir') or ''
+        self._probe = probe
+        self._game = self._files = None
+
+    def check(self, cid, status, detail, fix='', action='', action_label=''):
+        if action and not action_label:
+            action_label = tr(self.core, action)
+        return Check(cid, status, tr(self.core, cid + '_title'), detail, fix, action, action_label)
+
+    def t(self, key, **values):
+        return tr(self.core, key, **values)
+
+    def gpu(self):
+        if self._probe is None:
+            self._probe = gpu_info(self.core)
+        return self._probe
+
+    def game(self):
+        """core.check_game's verdict plus the title id and the update folder in use."""
+        if self._game is None:
+            c = self.core
+            ok, message, needs_update = c.check_game(self.game_dir, self.update_dir)
+            title_id = version = ''
+            update = c.update_folder_root(self.update_dir) if needs_update and self.update_dir else None
+            if ok:
+                sfo = c.read_sfo(Path(self.game_dir) / 'sce_sys' / 'param.sfo') or {}
+                title_id, version = str(sfo.get('TITLE_ID', '?')), c.GAME_VERSION
+            self._game = {'ok': ok, 'message': message, 'needs_update': needs_update, 'title_id': title_id,
+                          'version': version, 'update': str(update) if update else ''}
+        return self._game
+
+    def files(self):
+        """{relative path: size} of the game's lumps, streams and prx modules (the update's over the
+        base's)."""
+        if self._files is None:
+            self._files = {}
+            for root in (self.game_dir, self.game()['update']):
+                if root:
+                    for folder in ('localcachepink/lumps', 'localcachepink/streams', 'prx'):
+                        self._files.update(scan(root, folder))
+        return self._files
+
+
+def long_path(path):
+    """For listing folders whose files pass Windows' 260 character limit."""
+    text = os.path.abspath(str(path))
+    if os.name == 'nt' and not text.startswith('\\\\'):
+        text = '\\\\?\\' + text
+    return text
+
+
+def scan(root, folder):
+    found = {}
+    try:
+        with os.scandir(long_path(Path(root) / folder)) as entries:
+            for entry in entries:
+                if entry.is_file():
+                    found[f'{folder}/{entry.name}'.casefold()] = entry.stat().st_size
+    except OSError:
+        pass
+    return found
+
+
+def load_manifest(path=None):
+    """[(relative path, size or 0 when the size is not checked)] of the 01.81 release (names only)."""
+    try:
+        with gzip.open(path or MANIFEST, 'rt', encoding='utf-8') as f:
+            return [(name, int(size)) for size, name in (line.rstrip('\n').split('\t') for line in f if '\t' in line)]
+    except (OSError, ValueError):
+        return []
+
+
+def _names(paths):
+    """Two examples; Decima's names run past 100 characters, so the middle of long ones goes."""
+    names = (p.rsplit('/', 1)[-1] for p in paths[:2])
+    return ', '.join(n if len(n) <= 48 else f'{n[:22]}…{n[-24:]}' for n in names)
+
+
+# ---------------------------------------------------------------------------------------------
+# The game folder.
+
+def check_version(ctx):
+    core = ctx.core
+    if not ctx.game_dir:
+        return ctx.check('version', PROBLEM, ctx.t('version_none'), ctx.t('version_none_fix'), 'choose_game')
+    game = ctx.game()
+    if not game['ok']:
+        if game['needs_update']:
+            return ctx.check('version', PROBLEM, game['message'],
+                             ctx.t('version_update_fix', want=core.GAME_VERSION), 'choose_update')
+        return ctx.check('version', PROBLEM, game['message'], ctx.t('version_fix', want=core.GAME_VERSION),
+                         'choose_game')
+    if game['title_id'] != core.TITLE_ID:
+        return ctx.check('version', WARN, ctx.t('version_region', id=game['title_id'], ver=game['version'],
+                                                tested=core.TITLE_ID), ctx.t('version_region_fix'))
+    return ctx.check('version', OK, ctx.t('version_ok', id=game['title_id'], ver=game['version']))
+
+
+def check_files(ctx):
+    core = ctx.core
+    game = ctx.game()
+    if not ctx.game_dir or not game['ok']:
+        return None
+    base = Path(ctx.game_dir)
+    fix = ctx.t('files_fix')
+
+    def size(path):
+        try:
+            return path.stat().st_size
+        except OSError:
+            return 0
+    eboot = Path(game['update']) / 'eboot.bin' if game['update'] else base / 'eboot.bin'
+    modules = list((base / 'sce_module').glob('*.prx'))
+    if game['update']:
+        modules += list((Path(game['update']) / 'sce_module').glob('*.prx'))
+    if size(eboot) == 0 or not modules or any(size(m) == 0 for m in modules):
+        return ctx.check('files', PROBLEM, ctx.t('files_eboot'), fix, 'choose_game')
+
+    found = ctx.files()
+    manifest = load_manifest()
+    tested = game['title_id'] == core.TITLE_ID
+    # Streams: the launcher's own list (issue #1). Lumps and prx modules: the manifest.
+    streams = [f'localcachepink/streams/{n}' for n in core.missing_streams(ctx.game_dir, game['update'])]
+    others = [name for name, _ in manifest
+              if not name.startswith('localcachepink/streams/') and name.casefold() not in found]
+    missing = streams + (others if tested else [])
+    if missing:
+        return ctx.check('files', PROBLEM, ctx.t('files_missing', n=len(missing), names=_names(missing)), fix,
+                         'choose_game')
+    if not core.game_languages(ctx.game_dir, game['update']):
+        return ctx.check('files', PROBLEM, ctx.t('files_no_language'), fix, 'choose_game')
+    empty = [name for name, _ in manifest if found.get(name.casefold()) == 0]
+    if empty:
+        return ctx.check('files', PROBLEM, ctx.t('files_empty', n=len(empty), names=_names(empty)), fix,
+                         'choose_game')
+    if others:
+        return ctx.check('files', WARN, ctx.t('files_missing_region', n=len(others), names=_names(others),
+                                              tested=core.TITLE_ID), fix)
+    if tested:
+        short = [name for name, expected in manifest if expected and found.get(name.casefold(), expected) < expected]
+        if short:
+            return ctx.check('files', WARN, ctx.t('files_short', n=len(short), names=_names(short)), fix)
+    return ctx.check('files', OK, ctx.t('files_ok' if tested else 'files_ok_region', n=len(found)))
+
+
+def check_update_copy(ctx):
+    game = ctx.game()
+    if not ctx.game_dir or not game['ok'] or game['needs_update']:
+        return None
+    if ctx.core.partial_update(ctx.game_dir):
+        return ctx.check('update', PROBLEM, ctx.t('update_partial', ver=game['version']),
+                         ctx.t('update_partial_fix'), 'choose_game')
+    return ctx.check('update', OK, ctx.t('update_ok', ver=game['version']))
+
+
+def check_dlcldr(ctx):
+    if ctx.game_dir and (Path(ctx.game_dir) / 'dlcldr.prx').is_file():
+        return ctx.check('dlcldr', OK, ctx.t('dlcldr'))
+    return None
+
+
+# ---------------------------------------------------------------------------------------------
+# Folders and disk.
+
+def check_path_length(ctx):
+    port = len(os.path.abspath(str(ctx.core.PORT_DIR)))
+    if port > 150:
+        return ctx.check('pathlen', WARN, ctx.t('pathlen_port', n=port), ctx.t('pathlen_fix'), 'open_folder')
+    if not ctx.game_dir or not ctx.game()['ok']:
+        return None
+    longest = max((len(name) for name in ctx.files()), default=0)
+    # The names the release should have: a path too long for a copy tool is missing from the folder.
+    longest = max([longest] + [len(name) for name, _ in load_manifest()])
+    length = len(os.path.abspath(ctx.game_dir)) + 1 + longest
+    if length >= MAX_PATH:
+        return ctx.check('pathlen', WARN, ctx.t('pathlen_long', n=length, max=MAX_PATH), ctx.t('pathlen_fix'))
+    return ctx.check('pathlen', OK, ctx.t('pathlen_ok', n=length))
+
+
+def check_names(ctx):
+    bad = [ctx.t(key) for key, text in (('names_user', Path.home().name), ('names_owl', str(ctx.core.PORT_DIR)),
+                                        ('names_game', ctx.game_dir)) if not text.isascii()]
+    if bad:
+        return ctx.check('names', WARN, ctx.t('names_bad', what=', '.join(bad)), ctx.t('names_fix'))
+    return ctx.check('names', OK, ctx.t('names_ok'))
+
+
+def writable(folder):
+    try:
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        handle, name = tempfile.mkstemp(prefix='owl-check-', dir=folder)
+        os.close(handle)
+        os.remove(name)
+        return True
+    except OSError:
+        return False
+
+
+def check_writable(ctx):
+    user, port = ctx.core.USER_DIR, ctx.core.PORT_DIR
+    if not writable(user):
+        return ctx.check('write', PROBLEM, ctx.t('write_no', folder=user), ctx.t('write_fix'), 'open_folder')
+    if not writable(port):
+        return ctx.check('write', WARN, ctx.t('write_partial', folder=port), ctx.t('write_fix'), 'open_folder')
+    return ctx.check('write', OK, ctx.t('write_ok'))
+
+
+def free_space(folder):
+    path = Path(folder)
+    while not path.exists() and path != path.parent:
+        path = path.parent
+    return shutil.disk_usage(path).free
+
+
+def check_disk(ctx):
+    core = ctx.core
+    free = free_space(core.USER_DIR)
+    text = core.human_size(free)
+    if free < DISK_MINIMUM:
+        return ctx.check('disk', PROBLEM, ctx.t('disk_full', free=text), ctx.t('disk_fix'), 'open_folder')
+    # The cache already there does not need room again.
+    if free < CACHE_SIZE and free + sum(core.folder_size(p) for p in core.cache_paths()) < CACHE_SIZE:
+        return ctx.check('disk', WARN, ctx.t('disk_low', free=text), ctx.t('disk_fix'), 'open_folder')
+    return ctx.check('disk', OK, ctx.t('disk_ok', free=text))
+
+
+# ---------------------------------------------------------------------------------------------
+# Graphics card (Vulkan, through ctypes: no extra dependency).
+
+def api_text(version):
+    return f'{(version >> 22) & 0x7f}.{(version >> 12) & 0x3ff}.{version & 0xfff}'
+
+
+def driver_text(vendor, version):
+    if vendor == 0x10de:  # NVIDIA
+        return f'{version >> 22}.{(version >> 14) & 0xff:02d}'
+    if vendor == 0x8086 and os.name == 'nt':  # Intel: the Windows driver's last two numbers
+        return f'{version >> 14}.{version & 0x3fff}'
+    return api_text(version)
+
+
+def query_vulkan():
+    """{'error': '' | 'no_loader' | 'no_driver', 'devices': [{name, type, api, vendor, driver, vram_mb,
+    missing}]}. Runs in the probe process: loading drivers and layers can crash."""
+    try:
+        vk = ctypes.WinDLL('vulkan-1.dll') if os.name == 'nt' else ctypes.CDLL('libvulkan.so.1')
+    except OSError:
+        return {'error': 'no_loader', 'devices': []}
+    u32, pointer = ctypes.c_uint32, ctypes.c_void_p
+
+    class AppInfo(ctypes.Structure):
+        _fields_ = [('sType', u32), ('pNext', pointer), ('pApplicationName', ctypes.c_char_p),
+                    ('applicationVersion', u32), ('pEngineName', ctypes.c_char_p), ('engineVersion', u32),
+                    ('apiVersion', u32)]
+
+    class InstanceInfo(ctypes.Structure):
+        _fields_ = [('sType', u32), ('pNext', pointer), ('flags', u32), ('pApplicationInfo', ctypes.POINTER(AppInfo)),
+                    ('enabledLayerCount', u32), ('ppEnabledLayerNames', pointer), ('enabledExtensionCount', u32),
+                    ('ppEnabledExtensionNames', pointer)]
+
+    vk.vkCreateInstance.argtypes = [ctypes.POINTER(InstanceInfo), pointer, ctypes.POINTER(pointer)]
+    vk.vkDestroyInstance.argtypes = [pointer, pointer]
+    vk.vkEnumeratePhysicalDevices.argtypes = [pointer, ctypes.POINTER(u32), ctypes.POINTER(pointer)]
+    vk.vkGetPhysicalDeviceProperties.argtypes = [pointer, pointer]
+    vk.vkGetPhysicalDeviceProperties.restype = None
+    vk.vkGetPhysicalDeviceMemoryProperties.argtypes = [pointer, pointer]
+    vk.vkGetPhysicalDeviceMemoryProperties.restype = None
+    vk.vkEnumerateDeviceExtensionProperties.argtypes = [pointer, ctypes.c_char_p, ctypes.POINTER(u32), pointer]
+
+    app = AppInfo(0, None, b'OWL setup check', 1, None, 0, (1 << 22) | (3 << 12))
+    info = InstanceInfo(1, None, 0, ctypes.pointer(app), 0, None, 0, None)
+    instance = pointer()
+    if vk.vkCreateInstance(ctypes.byref(info), None, ctypes.byref(instance)) != 0:
+        return {'error': 'no_driver', 'devices': []}
+    devices = []
+    try:
+        count = u32()
+        vk.vkEnumeratePhysicalDevices(instance, ctypes.byref(count), None)
+        handles = (pointer * count.value)()
+        vk.vkEnumeratePhysicalDevices(instance, ctypes.byref(count), handles)
+        for handle in handles[:count.value]:
+            props = ctypes.create_string_buffer(4096)  # VkPhysicalDeviceProperties (824 bytes)
+            vk.vkGetPhysicalDeviceProperties(handle, props)
+            api, driver, vendor, _, kind = (u32 * 5).from_buffer(props)
+            name = props.raw[20:276].split(b'\0')[0].decode('utf-8', 'replace')
+            memory = ctypes.create_string_buffer(1024)  # VkPhysicalDeviceMemoryProperties (520 bytes)
+            vk.vkGetPhysicalDeviceMemoryProperties(handle, memory)
+            vram = 0
+            for i in range(min(u32.from_buffer(memory, 260).value, 16)):
+                heap = 264 + 16 * i
+                if u32.from_buffer(memory, heap + 8).value & 1:  # DEVICE_LOCAL
+                    vram = max(vram, ctypes.c_uint64.from_buffer(memory, heap).value)
+            amount = u32()
+            vk.vkEnumerateDeviceExtensionProperties(handle, None, ctypes.byref(amount), None)
+            table = ctypes.create_string_buffer(260 * amount.value + 1)  # VkExtensionProperties
+            vk.vkEnumerateDeviceExtensionProperties(handle, None, ctypes.byref(amount), table)
+            extensions = {table.raw[260 * i:260 * i + 256].split(b'\0')[0].decode('ascii', 'replace')
+                          for i in range(amount.value)}
+            devices.append({'name': name, 'type': kind, 'api': api, 'vendor': vendor, 'driver': driver,
+                            'vram_mb': vram >> 20,
+                            'missing': [e for e in REQUIRED_EXTENSIONS if e not in extensions]})
+    finally:
+        vk.vkDestroyInstance(instance, None)
+    return {'error': '', 'devices': devices}
+
+
+def probe_main(args):
+    """--gpu-probe <file>: query_vulkan() as JSON in that file."""
+    if len(args) != 1:
+        return 2
+    Path(args[0]).write_text(json.dumps(query_vulkan()), encoding='utf-8')
+    return 0
+
+
+def run_probe(core):
+    handle, name = tempfile.mkstemp(prefix='owl-gpu-', suffix='.json')
+    os.close(handle)
+    command = ([sys.executable] if core.FROZEN else [sys.executable, str(Path(__file__).resolve())])
+    try:
+        result = subprocess.run(command + ['--gpu-probe', name], timeout=30, stdin=subprocess.DEVNULL,
+                                capture_output=True, creationflags=core.NO_WINDOW)
+        if result.returncode != 0:
+            return {'error': 'crash', 'devices': []}
+        return json.loads(Path(name).read_text(encoding='utf-8'))
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return {'error': 'unknown', 'message': type(error).__name__, 'devices': []}
+    finally:
+        try:
+            os.remove(name)
+        except OSError:
+            pass
+
+
+_probe_lock = threading.Lock()
+_probe_result = None
+
+
+def gpu_info(core, fresh=False):
+    """The probe's answer, asked once per launcher run (fresh: again, after a driver update)."""
+    global _probe_result
+    with _probe_lock:
+        if _probe_result is None or fresh:
+            _probe_result = run_probe(core)
+        return _probe_result
+
+
+def prefetch(core):
+    """Asks in the background, so PLAY does not wait for it."""
+    threading.Thread(target=gpu_info, args=(core,), daemon=True).start()
+
+
+def game_gpu(devices):
+    """The device the game picks by itself (vk_instance.cpp): Vulkan 1.3, discrete, not software, most
+    memory."""
+    target = (1 << 22) | (3 << 12)
+    return max(devices, key=lambda d: (d['api'] >= target, d['type'] == 2, d['type'] != 4, d['vram_mb']),
+               default=None)
+
+
+def check_gpu(ctx):
+    probe = ctx.gpu()
+    error = probe.get('error')
+    if error in ('no_loader', 'no_driver'):
+        return ctx.check('gpu', PROBLEM, ctx.t('gpu_' + error), ctx.t('gpu_fix'))
+    if error == 'crash':
+        return ctx.check('gpu', PROBLEM, ctx.t('gpu_crash'), ctx.t('gpu_fix_crash'))
+    if error:
+        return ctx.check('gpu', WARN, ctx.t('gpu_unknown', error=probe.get('message', error)))
+    device = game_gpu(probe['devices'])
+    if device is None:
+        return ctx.check('gpu', PROBLEM, ctx.t('gpu_no_driver'), ctx.t('gpu_fix'))
+    values = {'name': device['name'], 'api': api_text(device['api']),
+              'driver': driver_text(device['vendor'], device['driver'])}
+    action = 'gpu_driver' if device['vendor'] in DRIVER_URLS else ''
+    if device['type'] == 4:
+        return ctx.check('gpu', PROBLEM, ctx.t('gpu_software', **values), ctx.t('gpu_fix'))
+    if device['api'] < (1 << 22) | (3 << 12):
+        return ctx.check('gpu', PROBLEM, ctx.t('gpu_old_api', **values), ctx.t('gpu_fix_old'), action)
+    if device['missing']:
+        return ctx.check('gpu', PROBLEM, ctx.t('gpu_extensions', missing=', '.join(device['missing']), **values),
+                         ctx.t('gpu_fix_old'), action)
+    if device['type'] == 1:
+        return ctx.check('gpu', WARN, ctx.t('gpu_integrated', **values), ctx.t('gpu_fix_integrated'), action)
+    return ctx.check('gpu', OK, ctx.t('gpu_ok', **values))
+
+
+def active_texture_pack(core):
+    """(folder name, preset or '') of the texture pack the game loads; ('', '') when none."""
+    from graphics_options import read_ini
+    try:
+        index = int(float(read_ini(core.SETTINGS_FILE).get('texture_pack', '0')))
+    except (OSError, ValueError):
+        return '', ''
+    root = Path(core.USER_DIR) / 'texpack'
+    names = sorted(p.name for p in root.iterdir() if (p / 'index.txt').exists()) if root.is_dir() else []
+    if not 0 < index <= len(names):
+        return '', ''
+    name = names[index - 1]
+    return name, next((k for k, v in core.kzsf_texpack.PACK_NAMES.items() if v == name), '')
+
+
+def check_vram(ctx):
+    core = ctx.core
+    device = game_gpu(ctx.gpu().get('devices', []))
+    if device is not None:
+        if device['type'] != 2:  # integrated: shared memory, the graphics card check speaks
+            return None
+        name, mb = device['name'], device['vram_mb']
+    else:
+        name, mb = core.graphics_card()
+    if not mb:
+        return None
+    gb = round(mb / 1024)
+    if mb < MIN_VRAM_MB:
+        return ctx.check('vram', WARN, ctx.t('vram_low', gb=gb), ctx.t('vram_low_fix'))
+    pack, preset = active_texture_pack(core)
+    if mb < PACK_VRAM_MB.get(preset, 0):
+        return ctx.check('vram', WARN, ctx.t('vram_pack', gb=gb, pack=pack, need=round(PACK_VRAM_MB[preset] / 1024)),
+                         ctx.t('vram_pack_fix'), 'texture_pack_off')
+    order = ('low', 'medium', 'high', 'ultra')
+    chosen = ctx.settings.get('graphics_preset')
+    suggested = core.auto_preset((name, mb))[0]
+    if chosen in order and order.index(chosen) > order.index(suggested):
+        labels = dict(zip(core.GRAPHICS_PRESETS, core.TEXTS[core.LANG]['gp_labels']))
+        return ctx.check('vram', WARN, ctx.t('vram_preset', gb=gb, preset=labels[chosen], auto=labels[suggested]),
+                         ctx.t('vram_preset_fix'), 'apply_auto_preset')
+    resolution = ctx.graphics.get('render_resolution')
+    if resolution in ('1800p', '4K') and mb < BIG_OUTPUT_VRAM_MB and ctx.settings.get('ultrawide', 'off') == 'off':
+        return ctx.check('vram', WARN, ctx.t('vram_resolution', gb=gb, res=resolution), ctx.t('vram_resolution_fix'))
+    return ctx.check('vram', OK, ctx.t('vram_ok', gb=gb))
+
+
+# ---------------------------------------------------------------------------------------------
+# The launcher, overlays, processor.
+
+def check_webview(ctx):
+    if os.name != 'nt':
+        return None
+    import kzsf_web
+    version = kzsf_web.webview2_version()
+    if ctx.ui == 'web':
+        return ctx.check('webview', OK, ctx.t('webview_ok', ver=version))
+    if not version:
+        return ctx.check('webview', WARN, ctx.t('webview_missing'), ctx.t('webview_missing_fix'), 'webview2')
+    if os.environ.get('KZSF_LAUNCHER_UI', '').lower() == 'tk':
+        return ctx.check('webview', OK, ctx.t('webview_classic', ver=version))
+    return ctx.check('webview', WARN, ctx.t('webview_failed', ver=version), ctx.t('webview_failed_fix'))
+
+
+def implicit_layers():
+    """The manifest paths of the Vulkan layers programs registered for every game, the enabled ones."""
+    try:
+        import winreg
+    except ImportError:
+        return []
+    found = []
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, r'SOFTWARE\Khronos\Vulkan\ImplicitLayers') as key:
+                for i in range(winreg.QueryInfoKey(key)[1]):
+                    name, value, _ = winreg.EnumValue(key, i)
+                    if value == 0:  # 0: enabled
+                        found.append(name)
+        except OSError:
+            pass
+    return found
+
+
+def suspect_layers(paths):
+    names = []
+    for path in paths:
+        low = path.lower()
+        for mark, name in SUSPECT_LAYERS:
+            if mark in low and name not in names:
+                names.append(name)
+    return names
+
+
+def check_layers(ctx):
+    if os.name != 'nt':
+        return None
+    names = suspect_layers(implicit_layers())
+    if names:
+        return ctx.check('layers', WARN, ctx.t('layers_found', names=', '.join(names)), ctx.t('layers_fix'))
+    return ctx.check('layers', OK, ctx.t('layers_none'))
+
+
+def is_hybrid_cpu():
+    """Whether Windows reports cores of different efficiency classes."""
+    if os.name != 'nt':
+        return False
+    kernel32 = ctypes.WinDLL('kernel32')
+    query = kernel32.GetSystemCpuSetInformation
+    query.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong), ctypes.c_void_p,
+                      ctypes.c_ulong]
+    needed = ctypes.c_ulong()
+    query(None, 0, ctypes.byref(needed), None, 0)
+    buffer = ctypes.create_string_buffer(needed.value or 1)
+    if not query(buffer, needed.value, ctypes.byref(needed), None, 0):
+        return False
+    classes, offset = set(), 0
+    while offset + 20 <= needed.value:
+        size = ctypes.c_uint32.from_buffer(buffer, offset).value
+        if not size:
+            break
+        classes.add(buffer.raw[offset + 18])  # SYSTEM_CPU_SET_INFORMATION.CpuSet.EfficiencyClass
+        offset += size
+    return len(classes) > 1
+
+
+def check_cpu(ctx):
+    if is_hybrid_cpu():
+        return ctx.check('cpu', OK, ctx.t('cpu_hybrid'))
+    return None
+
+
+# ---------------------------------------------------------------------------------------------
+# Running them.
+
+CHECKS = (check_version, check_files, check_update_copy, check_dlcldr, check_path_length, check_names,
+          check_writable, check_gpu, check_vram, check_disk, check_webview, check_layers, check_cpu)
+# The ones that can answer 'problem': the quiet pass before PLAY.
+PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
+
+
+def run_checks(context, checks=CHECKS):
+    """The results, problems first. A check that fails says so and the others still run."""
+    results = []
+    for check in checks:
+        try:
+            result = check(context)
+        except Exception as error:  # noqa: BLE001
+            cid = {check_update_copy: 'update', check_path_length: 'pathlen', check_writable: 'write'}.get(
+                check, check.__name__[len('check_'):])
+            result = context.check(cid, WARN, context.t('failed', error=f'{type(error).__name__}: {error}'))
+        if result is not None:
+            results.append(result)
+    return sorted(results, key=lambda r: SEVERITY[r.status])
+
+
+def view(core, results):
+    """The results as the windows show them."""
+    problems = sum(r.status == PROBLEM for r in results)
+    warnings = sum(r.status == WARN for r in results)
+    return {'level': PROBLEM if problems else WARN if warnings else OK,
+            'summary': tr(core, 'summary', problems=problems, warnings=warnings) if problems or warnings
+            else tr(core, 'all_ok'),
+            'items': [{**r._asdict(), 'status_label': tr(core, 'status_' + r.status)} for r in results]}
+
+
+def texts(core):
+    """The page's own words."""
+    keys = ('nav', 'tab', 'again', 'running', 'fix_label', 'play_anyway', 'open_check')
+    return {'health_' + key: tr(core, key) for key in keys}
+
+
+def check_all(core, settings, graphics, ui):
+    """The whole page: the graphics card is asked again (the player may have just fixed it)."""
+    return view(core, run_checks(Context(core, settings, graphics, ui, gpu_info(core, fresh=True))))
+
+
+def report_text(core, settings=None, graphics=None):
+    """The whole check as plain text, for a bug report: no window, nothing started but the graphics
+    card probe, and it never raises. In core.LANG; the user's home folder reads %USERPROFILE%."""
+    try:
+        settings = core.load_launcher() if settings is None else settings
+        graphics = core.load_graphics() if graphics is None else graphics
+        ui = 'tk' if os.environ.get('KZSF_LAUNCHER_UI', '').lower() == 'tk' else 'web'
+        shown = view(core, run_checks(Context(core, settings, graphics, ui)))
+        lines = [f"OWL {core.OWL_VERSION} · {tr(core, 'nav')}: {shown['summary']}"]
+        for item in shown['items']:
+            lines.append(f"[{item['status'].upper()}] {item['title']}: {item['detail']}")
+            if item['fix']:
+                lines.append(f"    {tr(core, 'fix_label')} {item['fix']}")
+        text = '\n'.join(lines) + '\n'
+        home = str(Path.home())
+        for form in (home, home.replace('\\', '/')):
+            text = text.replace(form, '%USERPROFILE%')
+        return text
+    except Exception as error:  # noqa: BLE001  (the report goes out without it)
+        return f'Setup check failed: {type(error).__name__}\n'
+
+
+def play_warning(core, settings, graphics, ui):
+    """The text to show before the game starts, or '': only for problems not shown before (each is
+    remembered in launcher.json until it goes away). Never stops PLAY from working."""
+    try:
+        results = run_checks(Context(core, settings, graphics, ui), PROBLEM_CHECKS)
+        problems = [r for r in results if r.status == PROBLEM]
+        keys = sorted(f"{r.id}|{settings.get('game_dir', '')}" for r in problems)
+        seen = settings.get('health_seen') or []
+        if keys != seen:
+            settings['health_seen'] = keys
+            core.save_launcher(settings)
+        if set(keys) <= set(seen):
+            return ''
+        return tr(core, 'play_warning', items='\n'.join(f'• {r.title}: {r.detail}' for r in problems))
+    except Exception:  # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        return ''
+
+
+def perform(core, action, settings, graphics):
+    """The buttons that need no folder picker. Changes settings and graphics in place."""
+    if action == 'apply_auto_preset':
+        values, _ = core.apply_preset('auto', settings)
+        settings['graphics_preset'] = 'auto'
+        core.save_launcher(settings)
+        graphics.update(values)
+        core.save_graphics(values)
+    elif action == 'texture_pack_off':
+        core.save_graphics({'texture_pack': '0'})
+    elif action == 'open_folder':
+        core.open_folder(core.PORT_DIR)
+    elif action == 'webview2':
+        webbrowser.open(WEBVIEW2_URL)
+    elif action == 'gpu_driver':
+        device = game_gpu(gpu_info(core).get('devices', []))
+        url = DRIVER_URLS.get(device['vendor']) if device else None
+        if url:
+            webbrowser.open(url)
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['--gpu-probe']:
+        sys.exit(probe_main(sys.argv[2:]))
+    print(__doc__)

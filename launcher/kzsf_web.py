@@ -19,6 +19,8 @@ import threading
 import webbrowser
 import zipfile
 
+import kzsf_health
+
 WEB_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent)) / 'web'
 if not WEB_DIR.is_dir():
     WEB_DIR = Path(__file__).resolve().parent / 'web'
@@ -314,24 +316,33 @@ def _unblock_own_files():
     return count
 
 
+def webview2_version():
+    """The Edge WebView2 Runtime's version from the registry; '' when it is not installed."""
+    try:
+        import winreg
+    except ImportError:
+        return ''
+    client = r'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+    for hive, key in ((winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE\\WOW6432Node\\' + client),
+                      (winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE\\' + client), (winreg.HKEY_CURRENT_USER, 'Software\\' + client)):
+        try:
+            with winreg.OpenKey(hive, key) as k:
+                version = str(winreg.QueryValueEx(k, 'pv')[0])
+                if version not in ('', '0.0.0.0'):  # what an uninstall leaves behind
+                    return version
+        except OSError:
+            pass
+    return ''
+
+
 def _windows_details():
     """WebView2 Runtime and .NET Framework versions from the registry, for the log."""
     try:
         import winreg
     except ImportError:
         return ''
-    found = []
-    client = r'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-    for hive, key in ((winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE\\WOW6432Node\\' + client),
-                      (winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE\\' + client), (winreg.HKEY_CURRENT_USER, 'Software\\' + client)):
-        try:
-            with winreg.OpenKey(hive, key) as k:
-                found.append('WebView2 Runtime ' + str(winreg.QueryValueEx(k, 'pv')[0]))
-                break
-        except OSError:
-            pass
-    else:
-        found.append('WebView2 Runtime not in the registry')
+    version = webview2_version()
+    found = ['WebView2 Runtime ' + version if version else 'WebView2 Runtime not in the registry']
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full') as k:
             found.append('.NET Framework release ' + str(winreg.QueryValueEx(k, 'Release')[0]))
@@ -380,6 +391,8 @@ class Api:
         self._online = None  # multiplayer/kz_online.Online, once the Multiplayer page is used
         self._online_busy = False
         self._connection = ''
+        self._health = None  # the last results of Check my setup (kzsf_health.view)
+        self._health_busy = False
 
     # -- texts and pages ----------------------------------------------------------------------
 
@@ -557,7 +570,8 @@ class Api:
         ]}
         home = {'id': 'home', 'icon': 'home', 'title': t('nav_home'), 'type': 'home'}
         online = {'id': 'online', 'icon': 'users', 'title': t('tab_online'), 'type': 'online', 'badge': t('online_beta')}
-        return [home, display, graphics, controls, cheats, online, advanced]
+        health = {'id': 'health', 'icon': 'check', 'title': kzsf_health.tr(c, 'nav'), 'type': 'health'}
+        return [home, health, display, graphics, controls, cheats, online, advanced]
 
     def _texts(self):
         t = self._t
@@ -567,6 +581,7 @@ class Api:
                 'fsr4_missing', 'fsr4_download', 'press_key', 'clear_confirm', 'reset_all_confirm',
                 'update_previous_failed', 'cleared')
         texts = {k: t(k) for k in keys}
+        texts.update(kzsf_health.texts(self._core))
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
 
@@ -638,7 +653,28 @@ class Api:
                 'fsr4_ready': not self._core.kzsf_fsr4.missing(c.FSR4_DIR),
                 'texpack': self._texpack_view,
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
-                'online': self.online_info()}
+                'online': self.online_info(), 'health': self._health}
+
+    # -- check my setup (kzsf_health.py) -------------------------------------------------------
+
+    def health_run(self):
+        """Runs the checks in the background: the page hears 'health' with the results."""
+        if self._health_busy:
+            return
+        self._health_busy = True
+        c = self._core
+
+        def work():
+            try:
+                self._health = kzsf_health.check_all(c, dict(self._settings), dict(self._graphics), 'web')
+            finally:
+                self._health_busy = False
+            self._emit('health', self._health)
+        threading.Thread(target=work, daemon=True).start()
+
+    def health_action(self, action):
+        kzsf_health.perform(self._core, action, self._settings, self._graphics)
+        return {'values': self._values()}
 
     # -- options ------------------------------------------------------------------------------
 
@@ -740,6 +776,7 @@ class Api:
             c.LANG = code
             self._settings['language'] = code
             c.save_launcher(self._settings)
+            self._health = None  # its texts are in the other language
         return self.get_state()
 
     # -- game folder, folders, links ----------------------------------------------------------
@@ -985,13 +1022,16 @@ class Api:
 
     # -- playing ------------------------------------------------------------------------------
 
-    def play(self):
+    def play(self, anyway=False):
         c = self._core
         if self._process is not None or self._updating:
             return {}
         ok, message, needs_update = c.check_game(self._settings['game_dir'], self._settings['update_dir'])
         if not ok:
             return {'error': f"{message}\n\n{self._t('fix_folder')}", 'page': 'home'}
+        warning = '' if anyway else kzsf_health.play_warning(c, self._settings, self._graphics, 'web')
+        if warning:
+            return {'health': warning}
         try:
             self._process, out, err, self._run_dir = c.launch_game(self._settings, self._graphics, needs_update)
         except OSError as error:
@@ -1011,7 +1051,7 @@ class Api:
             self._settings = c.load_launcher()
             self._graphics = c.load_graphics()
             self._emit('state', self.get_state())
-            result = self.play()
+            result = self.play(anyway=True)
             if result.get('error'):
                 self._emit('message', {'text': result['error'], 'level': 'error'})
             else:
@@ -1149,6 +1189,7 @@ class Api:
         """The page has drawn itself: background work that answers with events."""
         c = self._core
         self._shown.set()
+        kzsf_health.prefetch(c)
         if self._settings.pop('launcher_gpu_off_pending', None):
             # The software-drawn window worked: keep it that way (the GPU one stayed black, #82).
             c.save_launcher(self._settings)
@@ -1232,7 +1273,9 @@ def preview(path):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import kzsf_launcher as core
     core.LANG = os.environ.get('KZSF_LANG') or core.load_launcher().get('language') or core.windows_language()
-    Path(path).write_text(page_html(Api(core).get_state()), encoding='utf-8')
+    api = Api(core)
+    api._health = kzsf_health.check_all(core, api._settings, api._graphics, 'web')
+    Path(path).write_text(page_html(api.get_state()), encoding='utf-8')
 
 
 if __name__ == '__main__':

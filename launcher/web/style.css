@@ -312,3 +312,24 @@ input.text:focus-visible { border-color: var(--accent); }
 .setup-row:hover { border-color: var(--accent); }
 .setup-label { opacity: 0.7; font-size: 13px; }
 .setup-value { font-weight: 600; font-size: 13px; text-align: right; }
+
+/* Check my setup: the summary line, then one row per check. */
+.health-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.health-head .game-state { flex: 1; margin: 0; background: var(--card); }
+.health-head .game-state.ok { background: rgba(90, 212, 138, 0.10); }
+.health-head .game-state.warn { background: rgba(232, 177, 58, 0.10); }
+.health-head .game-state.error { background: rgba(228, 96, 96, 0.10); }
+.check { display: flex; gap: 14px; align-items: flex-start; padding: 14px 20px; border-top: 1px solid var(--line); }
+.check:first-child { border-top: 0; }
+.check > svg { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.check.ok > svg { color: var(--ok); }
+.check.warn > svg { color: var(--warn); }
+.check.error > svg { color: var(--error); }
+.check-body { flex: 1; min-width: 0; }
+.check-title { display: flex; gap: 10px; align-items: baseline; font-weight: 600; font-size: 14px; }
+.check-status { font: 700 10px/1 var(--font); letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+.check.warn .check-status { color: var(--warn); }
+.check.error .check-status { color: var(--error); }
+.check-detail { color: var(--muted); font-size: 12.5px; margin-top: 3px; user-select: text; overflow-wrap: anywhere; }
+.check.warn .check-detail, .check.error .check-detail { color: var(--text); }
+.check-fix { font-size: 12.5px; margin-top: 5px; color: var(--muted); user-select: text; }
