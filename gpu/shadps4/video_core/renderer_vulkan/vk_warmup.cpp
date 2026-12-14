@@ -7,7 +7,7 @@
 // loads. Off unless asked for:
 //   GOW3_WARMUP_VERIFY=1     rebuild every variant the cache holds and compare the SPIR-V
 //   GOW3_WARMUP_VERIFY=list  the same for the shipped list, against its recorded hashes
-//   GOW3_WARMUP_SEED=1       fill an empty cache from the shipped list
+//   GOW3_WARMUP_SEED         fill an empty cache from the shipped list (default on; 0 = off)
 //   GOW3_WARMUP_DIR          folder of the shipped files (default: warmup)
 
 #include <algorithm>
@@ -463,21 +463,28 @@ private:
     std::filesystem::path path;
 };
 
+/// Seeding is on by default (it only fills an EMPTY cache, so it runs once for a new player);
+/// GOW3_WARMUP_SEED=0 turns it off.
+bool SeedOn() {
+    const char* value = std::getenv("GOW3_WARMUP_SEED");
+    return !value || !*value || std::strcmp(value, "0");
+}
+
 } // namespace
 
 bool PipelineCache::ShaderWarmupRequested() {
-    return Env("GOW3_WARMUP_VERIFY") || Env("GOW3_WARMUP_SEED");
+    return Env("GOW3_WARMUP_VERIFY") || SeedOn();
 }
 
 void PipelineCache::ShaderWarmupBuilt() {
-    if (Env("GOW3_WARMUP_SEED") && Storage::DataBase::Instance().IsOpened()) {
+    if (SeedOn() && Storage::DataBase::Instance().IsOpened()) {
         SeedMarker{Storage::DataBase::Instance().Folder()}.Clear();
     }
 }
 
 bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     const char* verify = Env("GOW3_WARMUP_VERIFY");
-    const bool seed = Env("GOW3_WARMUP_SEED") != nullptr;
+    const bool seed = SeedOn();
     if (!EmulatorSettings.IsPipelineCacheEnabled()) {
         std::printf("Shader warm-up: the pipeline cache is off\n");
         return false;
