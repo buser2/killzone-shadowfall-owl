@@ -67,6 +67,7 @@ function previewApi() {
     set: (key, value) => { s.values[key] = value; return value; },
     assign_key: (name, key) => s.reserved.includes(key) ? { ok: false } : (s.key_map[name] = key, { ok: true, key_map: s.key_map }),
     play: () => ({ playing: true }),
+    health_run: () => { setTimeout(() => window.kz.event('health', s.health), 50); },
     cache_confirm_text: () => s.texts.clear_confirm,
     clear_cache: () => ({ ok: true }),
     choose_game: () => ({ game: s.game, art: s.art, icon: s.icon }),
@@ -403,6 +404,45 @@ function onlinePage() {
   return out;
 }
 
+// -- check my setup -----------------------------------------------------------------------------
+
+const HEALTH_LOOK = { ok: ['ok', 'check'], warn: ['warn', 'alert'], problem: ['error', 'x'] };
+
+function runHealth() {
+  ui.healthBusy = true;
+  api().health_run();
+  renderPage();
+}
+
+async function healthAction(id) {
+  if (id === 'choose_game' || id === 'choose_update') await chooseFolder(id);
+  else {
+    const r = await api().health_action(id);
+    if (r && r.values) S.values = r.values;
+  }
+  runHealth();
+}
+
+function healthPage() {
+  const health = S.health;
+  const [level, mark] = health && !ui.healthBusy ? HEALTH_LOOK[health.level] : ['', 'info'];
+  const summary = h('div.health-head',
+    h(`div.game-state.grow${level ? `.${level}` : ''}`, icon(mark),
+      h('div', ui.healthBusy || !health ? T('health_running') : health.summary)),
+    h('button.btn', { disabled: ui.healthBusy, onclick: runHealth }, icon('reset'), T('health_again')));
+  if (!health) return [summary];
+  return [summary, h('section.card', health.items.map(item => {
+    const [cls, sign] = HEALTH_LOOK[item.status];
+    return h(`div.check.${cls}`, icon(sign),
+      h('div.check-body',
+        h('div.check-title', item.title, h('span.check-status', item.status_label)),
+        h('div.check-detail', item.detail),
+        item.fix ? h('div.check-fix', h('b', T('health_fix_label')), ' ', item.fix) : null),
+      item.action ? h('button.btn', { disabled: ui.healthBusy, onclick: () => healthAction(item.action) },
+        item.action_label) : null);
+  }))];
+}
+
 // -- pages --------------------------------------------------------------------------------------
 
 function homePage() {
@@ -470,6 +510,7 @@ function renderPage() {
   if (!scroll) return render();
   const top = scroll.scrollTop;
   const page = S.pages.find(p => p.id === ui.page);
+  if (page.type === 'health' && !S.health && !ui.healthBusy) return runHealth();
   const head = h('div.page-head', h('h1.page-title', page.type === 'home' ? '' : page.title),
     page.tabs ? h('div.subtabs', page.tabs.map(t => h(`button${(ui.sub[page.id] || page.tabs[0].id) === t.id ? '.active' : ''}`,
       { onclick: () => { ui.sub[page.id] = t.id; ui.capturing = null; renderPage(); } }, t.title))) : null);
@@ -478,7 +519,8 @@ function renderPage() {
     h('button.btn.ghost', { onclick: () => { S.update = null; renderPage(); } }, T('update_later')),
     h('button.btn.primary', { onclick: () => action('install_update') }, T('update_now'))) : null;
   const content = h('div.content', page.type === 'home' ? null : head, update,
-    page.type === 'home' ? homePage() : page.type === 'online' ? onlinePage() : settingsPage(page));
+    page.type === 'home' ? homePage() : page.type === 'online' ? onlinePage()
+      : page.type === 'health' ? healthPage() : settingsPage(page));
   scroll.replaceChildren(content);
   scroll.scrollTop = top;
   document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === ui.page));
@@ -513,7 +555,8 @@ function render() {
   document.documentElement.dataset.theme = theme();
   const app = document.getElementById('app');
   const nav = h('nav.nav', S.pages.map(p => h(`button.nav-item${p.id === ui.page ? '.active' : ''}`,
-    { 'data-page': p.id, onclick: () => { ui.page = p.id; ui.capturing = null; document.querySelector('.scroll').scrollTop = 0; renderPage(); } },
+    { 'data-page': p.id, onclick: () => { ui.page = p.id; ui.capturing = null; document.querySelector('.scroll').scrollTop = 0;
+      if (p.type === 'health' && !ui.healthBusy) runHealth(); else renderPage(); } },
     icon(p.icon), p.title, p.badge ? h('span.nav-badge', p.badge) : null)));
   const side = h('aside.sidebar',
     h('div.brand', h('div.brand-icon', { style: S.icon ? `background-image:url(${S.icon})` : '' }),
@@ -605,8 +648,16 @@ async function setLanguage(code) {
   render();
 }
 
-async function play() {
-  const r = await api().play();
+async function play(anyway) {
+  const r = await api().play(anyway === true);
+  // Something the setup check found, shown once before the game.
+  if (r && r.health) {
+    const choice = await modal(r.health, [{ label: T('health_play_anyway'), value: 'play' },
+      { label: T('health_open_check'), value: 'check', primary: true }]);
+    if (choice === 'play') return play(true);
+    if (choice === 'check') { ui.page = 'health'; runHealth(); }
+    return;
+  }
   if (r && r.error) {
     if (r.page) { ui.page = r.page; renderPage(); }
     message(r.error);
@@ -620,6 +671,7 @@ window.kz = {
   event(kind, data) {
     if (!S) return;
     switch (kind) {
+      case 'health': S.health = data; ui.healthBusy = false; if (ui.page === 'health') renderPage(); break;
       case 'cache': ui.cache = data.size; ui.cacheText = data.text; if (ui.page === 'advanced') renderPage(); break;
       case 'fsr4': ui.fsr4 = data; if (data.state === 'ready') S.fsr4_ready = true; renderPage(); break;
       case 'texpack': ui.texpack = data; renderPage(); break;

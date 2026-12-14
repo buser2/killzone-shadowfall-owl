@@ -31,6 +31,7 @@ import webbrowser
 import zipfile
 
 import kzsf_fsr4
+import kzsf_health
 import kzsf_texpack
 import kzsf_update
 
@@ -775,6 +776,12 @@ def streams_warning(game_dir, update_dir):
     return ' ' + tr('missing_streams', n=len(missing)) if missing else ''
 
 
+def partial_update(game_dir):
+    """Issue #5: an update merged by hand where only sce_sys was copied reads as 01.81."""
+    game = Path(game_dir)
+    return (game / 'sce_discmap.plt').is_file() and not (game / 'sce_discmap_patch.plt').is_file()
+
+
 def check_game(game_dir, update_dir):
     """(ok, message, needs_update): whether these folders hold Killzone Shadow Fall 01.81."""
     if not game_dir:
@@ -794,9 +801,7 @@ def check_game(game_dir, update_dir):
     other = '' if title_id == TITLE_ID else ' ' + tr('other_region_jp' if title_id == 'CUSA00085' else 'other_region',
                                                      id=title_id)
     if version == GAME_VERSION:
-        # Issue #5: an update merged by hand where only sce_sys was copied reads as 01.81 here.
-        partial = ' ' + tr('partial_update') if (game / 'sce_discmap.plt').is_file() and \
-            not (game / 'sce_discmap_patch.plt').is_file() else ''
+        partial = ' ' + tr('partial_update') if partial_update(game) else ''
         return True, tr('ready', title=title, id=title_id, ver=version) + other + partial + streams_warning(game_dir, ''), False
     if not update_dir:
         return False, tr('need_update', ver=version, want=GAME_VERSION), True
@@ -1421,6 +1426,7 @@ class Launcher:
         root.geometry(f'{self.px(980)}x{self.px(840)}')
         self.style()
         self.build()
+        kzsf_health.prefetch(sys.modules[__name__])
         root.protocol('WM_DELETE_WINDOW', self.close)
         self.update_info = None
         if self.settings.get('check_updates', True):
@@ -1495,7 +1501,8 @@ class Launcher:
                      ('controls', tr('tab_controls'), self.controls_tab),
                      ('cheats', tr('tab_cheats'), self.cheats_tab),
                      ('online', self.ot('tab_online') + ' (beta)', self.online_tab),
-                     ('advanced', tr('tab_advanced'), self.advanced_tab)]
+                     ('advanced', tr('tab_advanced'), self.advanced_tab),
+                     ('health', kzsf_health.tr(sys.modules[__name__], 'tab'), self.health_tab)]
         self.tab_labels = {}
         for key, title, _ in self.tabs:
             label = tk.Label(self.tabbar, text=title.upper(), bg=BG, fg=MUTED, font=self.font(10, 'bold'),
@@ -2184,6 +2191,57 @@ class Launcher:
             self.images.setdefault('vars', []).append(var)
         self.note(parent, '      ' + tr('perf_help'))
 
+    # -- check my setup (kzsf_health.py) ----------------------------------------------------
+
+    def health_tab(self, parent):
+        """The checks run in the background (the graphics card takes a second), then fill the tab."""
+        core = sys.modules[__name__]
+        top = self.tk.Frame(parent, bg=PANEL)
+        top.pack(fill='x')
+        self.button(top, kzsf_health.tr(core, 'again'), lambda: self.show_tab('health')).pack(side='right')
+        summary = self.tk.Label(top, text=kzsf_health.tr(core, 'running'), bg=PANEL, fg=MUTED,
+                                font=self.font(11, 'bold'), anchor='w')
+        summary.pack(side='left', fill='x', expand=True)
+        results = self.tk.Frame(parent, bg=PANEL)
+        results.pack(fill='x', pady=(self.px(6), 0))
+        settings, graphics = dict(self.settings), dict(self.graphics)
+
+        def work():
+            view = kzsf_health.check_all(core, settings, graphics, 'tk')
+            self.root.after(0, lambda: self.show_health(summary, results, view))
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_health(self, summary, results, view):
+        if not results.winfo_exists():
+            return
+        core, tk = sys.modules[__name__], self.tk
+        colours = {'ok': OK, 'warn': WARN, 'problem': ERROR}
+        summary.configure(text=view['summary'], fg=colours[view['level']])
+        for item in view['items']:
+            row = tk.Frame(results, bg=PANEL)
+            row.pack(fill='x', pady=(self.px(9), 0))
+            tk.Label(row, text={'ok': '✓', 'warn': '!', 'problem': '✕'}[item['status']], bg=PANEL,
+                     fg=colours[item['status']], font=self.font(12, 'bold'), width=2).pack(side='left', anchor='n')
+            if item['action']:
+                self.button(row, item['action_label'],
+                            lambda a=item['action']: self.health_action(a)).pack(side='right', anchor='n')
+            body = tk.Frame(row, bg=PANEL)
+            body.pack(side='left', fill='x', expand=True)
+            tk.Label(body, text=item['title'], bg=PANEL, fg=TEXT, font=self.font(10, 'bold'),
+                     anchor='w').pack(fill='x')
+            self.note(body, item['detail'], color=TEXT if item['status'] != 'ok' else MUTED, wrap=600)
+            if item['fix']:
+                self.note(body, f"{kzsf_health.tr(core, 'fix_label')} {item['fix']}", color=colours[item['status']],
+                          wrap=600)
+
+    def health_action(self, action):
+        if action in ('choose_game', 'choose_update'):
+            self.show_tab('game')
+            getattr(self, action)()
+            return
+        kzsf_health.perform(sys.modules[__name__], action, self.settings, self.graphics)
+        self.show_tab('health')
+
     # -- cheats tab -------------------------------------------------------------------------
 
     def cheats_tab(self, parent):
@@ -2546,13 +2604,19 @@ class Launcher:
         else:
             self.play_button.configure(text=tr('play'), bg=ACCENT, fg=BG, cursor='hand2')
 
-    def play(self):
+    def play(self, anyway=False):
         if self.process is not None or getattr(self, 'updating', False):
             return
         ok, message, needs_update = check_game(self.settings['game_dir'], self.settings['update_dir'])
         if not ok:
             self.messagebox.showwarning('Killzone Shadow Fall', f'{message}\n\n{tr("fix_folder")}', parent=self.root)
             self.show_tab('game')
+            return
+        core = sys.modules[__name__]
+        warning = '' if anyway else kzsf_health.play_warning(core, self.settings, self.graphics, 'tk')
+        if warning and not self.messagebox.askyesno(
+                'Killzone Shadow Fall', f"{warning}\n\n{kzsf_health.tr(core, 'play_question')}", parent=self.root):
+            self.show_tab('health')
             return
         try:
             self.process, out, err, run_dir = launch_game(self.settings, self.graphics, needs_update)
@@ -2579,7 +2643,7 @@ class Launcher:
             self.settings = load_launcher()
             self.graphics = load_graphics()
             self.build()
-            self.play()
+            self.play(anyway=True)
             return
         if getattr(self, 'cache_note', None) is not None and self.cache_note.winfo_exists():
             self.refresh_cache_size()
@@ -2632,6 +2696,8 @@ def direct_play():
 
 def main():
     global LANG
+    if sys.argv[1:2] == ['--gpu-probe']:  # Check my setup asks Vulkan in a process of its own
+        sys.exit(kzsf_health.probe_main(sys.argv[2:]))
     if FROZEN and sys.stdout is None:
         # The packaged launcher has no console: its messages (why the new window could not open,
         # errors) go to user/launcher.log, for bug reports.
