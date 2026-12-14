@@ -712,6 +712,19 @@ async function play(anyway) {
   if (r && r.playing) { S.playing = true; renderBar(); }
 }
 
+// A failed start after options changed: restore those of the last start that worked (kzsf_undo).
+async function offerUndo(data) {
+  const choice = await modal(data.text, [{ label: data.logs, value: 'logs' }, { label: data.later, value: null },
+    { label: data.restore, value: 'restore', primary: true }]);
+  if (choice === 'logs') return api().open('run_logs');
+  if (choice !== 'restore') return;
+  const r = await api().restore_settings();
+  if (r.error) return message(r.error);
+  S = r.state;
+  render();
+  if (r.ok) toast(r.text); else message(r.text);
+}
+
 // Events from kzsf_web.py (Api._emit).
 window.kz = {
   event(kind, data) {
@@ -731,6 +744,7 @@ window.kz = {
         if (ui.page === 'online') renderPage();
         break;
       case 'state': { const playing = S.playing; S = data; S.playing = playing; render(); break; }
+      case 'undo': offerUndo(data); break;
       case 'message':
         if (data.logs) modal(data.text, [{ label: T('close'), value: false }, { label: T('open_logs_q'), value: true, primary: true }])
           .then(v => v && api().open('run_logs'));

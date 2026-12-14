@@ -35,6 +35,7 @@ import kzsf_fsr4
 import kzsf_health
 import kzsf_report
 import kzsf_texpack
+import kzsf_undo
 import kzsf_update
 
 WINDOWS = sys.platform == 'win32'
@@ -163,6 +164,13 @@ TEXTS = {
                           'FSR 3.1 funciona en cualquier placa; DLSS solo en RTX 40/50 (en otras usa FSR 3.1). '
                           'Con un monitor de 60 Hz desactivá VSync.',
         'vsync_help': 'Evita el tearing. Desactivado: un poco menos de latencia.',
+        'present_mode': 'Modo de presentación',
+        'present_modes': ['Automático', 'VSync (FIFO)', 'Mailbox', 'Inmediato'],
+        'present_mode_help': 'Cómo llegan los cuadros a la pantalla. Automático: según la opción VSync. VSync (FIFO): '
+                             'sin tearing, espera al monitor. Mailbox: sin tearing y con menos retraso. Inmediato: el '
+                             'menor retraso, puede haber tearing (lo habitual con G-Sync / FreeSync y un límite de FPS '
+                             'menor que la frecuencia del monitor). Fuera de Automático, VSync no se usa. Un modo que tu '
+                             'pantalla no ofrece se reemplaza por el más parecido.',
         'frame_pacer': 'Cuadros a ritmo parejo', 'frame_pacer_help': 'Menos tirones; suma un poco de retraso.',
         'fast_loading': 'Cargas rápidas', 'fast_loading_help': 'Sin límite de FPS en las pantallas de carga.',
         'anisotropy': 'Filtrado anisotrópico', 'aniso_game': 'El del juego',
@@ -428,6 +436,13 @@ TEXTS = {
                           'FPS or more. FSR 3.1 works on any card; DLSS on RTX 40/50 only (others get FSR 3.1). '
                           'On a 60 Hz monitor turn VSync off.',
         'vsync_help': 'Prevents tearing. Off: slightly lower latency.',
+        'present_mode': 'Present mode',
+        'present_modes': ['Auto', 'VSync (FIFO)', 'Mailbox', 'Immediate'],
+        'present_mode_help': 'How frames reach the screen. Auto: as the VSync option says. VSync (FIFO): no tearing, '
+                             'waits for the monitor. Mailbox: no tearing, less delay. Immediate: least delay, can tear '
+                             '(the usual pick with G-Sync / FreeSync and a frame limit below the refresh rate). Other '
+                             'than Auto, VSync is not used. A mode your display does not offer gives way to the closest '
+                             'one.',
         'frame_pacer': 'Even frame pacing', 'frame_pacer_help': 'Less judder; adds a little delay.',
         'fast_loading': 'Fast loading', 'fast_loading_help': 'No frame limit on loading screens.',
         'anisotropy': 'Anisotropic filtering', 'aniso_game': 'Game default',
@@ -883,8 +898,10 @@ GRAPHICS_DEFAULTS = {
     'cheat_god': '0', 'cheat_ammo': '0', 'cheat_no_reload': '0', 'cheat_sprint': '0', 'cheat_echo': '0',
     'cheat_chapters': '0',
     'hdr_output': '0', 'hdr_paper_white': '200', 'reflex': '0', 'smaa': '0',
-    'frame_pacer': '1', 'fast_loading': '1',
+    'frame_pacer': '1', 'fast_loading': '1', 'present_mode': 'auto',
 }
+# The swapchain's present mode (vk_swapchain.cpp); 'auto' follows vsync and frame generation.
+PRESENT_MODES = ('auto', 'fifo', 'mailbox', 'immediate')
 # Written as on/off in settings.ini (gow3_settings.cpp), '1'/'0' inside the launcher.
 ON_OFF_KEYS = ('frame_pacer', 'fast_loading')
 LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language': '', 'window_size': '1920x1080',
@@ -1192,6 +1209,8 @@ def load_graphics():
     # Values the launcher does not offer (the in-game menu has more) fall back to the closest one.
     if values['display_mode'] not in DISPLAY_MODES:
         values['display_mode'] = 'windowed'
+    if values['present_mode'] not in PRESENT_MODES:
+        values['present_mode'] = 'auto'
     if values['render_resolution'] not in RENDER_RESOLUTIONS:
         values['render_resolution'] = 'native'
     if values['fps_limit'] not in FPS_LIMITS:
@@ -1457,6 +1476,7 @@ def launch_game(settings, graphics, needs_update):
     """Saves the options and starts the game: (process, game.log, errors.log, run folder); OSError."""
     save_graphics(graphics)
     save_launcher(settings)  # the controls the game reads from gow3.ini (SHARED_SETTINGS)
+    kzsf_undo.snapshot(sys.modules[__name__])
     run_dir = LOGS_DIR / time.strftime('%Y-%m-%d_%H-%M-%S')
     run_dir.mkdir(parents=True, exist_ok=True)
     prune_logs()
@@ -2036,6 +2056,8 @@ class Launcher:
         self.choice(parent, tr('lod_distance'), LOD_DISTANCES, tr('lod_labels'), self.graphics['lod_distance'],
                     lambda v: self.set_graphic('lod_distance', v), tr('lod_distance_help'))
         self.tk.Frame(parent, bg=PANEL, height=self.px(8)).pack()
+        self.choice(parent, tr('present_mode'), PRESENT_MODES, tr('present_modes'), self.graphics['present_mode'],
+                    lambda v: self.set_graphic('present_mode', v), tr('present_mode_help'))
         self.check(parent, tr('vsync'), 'vsync', tr('vsync_help'))
         self.check(parent, tr('frame_pacer'), 'frame_pacer', tr('frame_pacer_help'))
         self.check(parent, tr('fast_loading'), 'fast_loading', tr('fast_loading_help'))
@@ -2756,7 +2778,7 @@ class Launcher:
         threading.Thread(target=self.wait_game, args=(self.process, out, err, run_dir), daemon=True).start()
 
     def wait_game(self, process, out, err, run_dir):
-        code = process.wait()
+        code = kzsf_undo.wait(sys.modules[__name__], process)
         out.close()
         err.close()
         self.root.after(0, lambda: self.game_ended(code, run_dir))
@@ -2774,10 +2796,24 @@ class Launcher:
             return
         if getattr(self, 'cache_note', None) is not None and self.cache_note.winfo_exists():
             self.refresh_cache_size()
-        # 0: closed normally; 1 with an empty error log: the window was closed by the player.
-        if code not in (0, None) and self.messagebox.askyesno('Killzone Shadow Fall', game_ended_text(code, run_dir),
-                                                               parent=self.root):
+        if code in (0, None):  # closed normally (closing the window exits with 0)
+            return
+        core = sys.modules[__name__]
+        undo = kzsf_undo.offer(core, code, run_dir)
+        if undo and self.messagebox.askyesno('Killzone Shadow Fall', undo, parent=self.root):
+            self.undo_settings()
+        elif self.messagebox.askyesno('Killzone Shadow Fall', game_ended_text(code, run_dir), parent=self.root):
             open_folder(run_dir)
+
+    def undo_settings(self):
+        """Back to the options of the last start that worked (kzsf_undo)."""
+        core = sys.modules[__name__]
+        done = kzsf_undo.restore(core)
+        self.settings = load_launcher()
+        self.graphics = load_graphics()
+        self.build()
+        self.messagebox.showinfo('Killzone Shadow Fall', kzsf_undo.tr(core, 'restored' if done else 'failed'),
+                                 parent=self.root)
 
     def set_window_icon(self):
         """The game's icon (sce_sys/icon0.png) on the launcher window, when Pillow can read it."""
@@ -2807,17 +2843,25 @@ def direct_play():
         return None
     while True:
         process, out, err, run_dir = launch_game(settings, graphics, needs_update)
-        code = process.wait()
+        code = kzsf_undo.wait(sys.modules[__name__], process)
         out.close()
         err.close()
         if code != RESTART_CODE:
             break
         # "Apply and restart" in the game: the options it changed (gow3.ini) are read again.
         settings, graphics = load_launcher(), load_graphics()
-    # game_ended asks whether to open the logs: Yes opens the run's folder.
-    if code not in (0, None) and WINDOWS and ctypes.windll.user32.MessageBoxW(
-            None, game_ended_text(code, run_dir), 'Killzone Shadow Fall', 0x34) == 6:
-        os.startfile(run_dir)
+    # As Launcher.game_ended: restore the options (kzsf_undo), else whether to open the logs.
+    if code not in (0, None) and WINDOWS:
+        core = sys.modules[__name__]
+
+        def ask(text):  # MB_YESNO | MB_ICONWARNING; IDYES
+            return ctypes.windll.user32.MessageBoxW(None, text, 'Killzone Shadow Fall', 0x34) == 6
+        undo = kzsf_undo.offer(core, code, run_dir)
+        if undo and ask(undo):
+            text = kzsf_undo.tr(core, 'restored' if kzsf_undo.restore(core) else 'failed')
+            ctypes.windll.user32.MessageBoxW(None, text, 'Killzone Shadow Fall', 0x40)
+        elif ask(game_ended_text(code, run_dir)):
+            os.startfile(run_dir)
     return code
 
 

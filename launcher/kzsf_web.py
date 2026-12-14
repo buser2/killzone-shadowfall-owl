@@ -20,6 +20,7 @@ import webbrowser
 import zipfile
 
 import kzsf_health
+import kzsf_undo
 
 WEB_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent)) / 'web'
 if not WEB_DIR.is_dir():
@@ -448,7 +449,8 @@ class Api:
             {'title': t('sec_frames'), 'items': [
                 select('fps_limit', 'fps_limit', c.FPS_LIMITS,
                        ['30 FPS', '60 FPS', '144 FPS', '240 FPS', t('fps_unlimited')], 'fps_limit_help'),
-                toggle('vsync', 'vsync', 'vsync_help'),
+                select('present_mode', 'present_mode', c.PRESENT_MODES, t('present_modes'), 'present_mode_help'),
+                toggle('vsync', 'vsync', 'vsync_help', show_if={'key': 'present_mode', 'in': ['auto']}),
                 toggle('frame_pacer', 'frame_pacer', 'frame_pacer_help'),
                 toggle('fast_loading', 'fast_loading', 'fast_loading_help'),
                 toggle('show_fps', 'show_fps'),
@@ -1094,7 +1096,7 @@ class Api:
         return {'playing': True}
 
     def _wait_game(self, process, out, err):
-        code = process.wait()
+        code = kzsf_undo.wait(self._core, process)
         out.close()
         err.close()
         self._process = None
@@ -1112,9 +1114,24 @@ class Api:
             return
         self._emit('playing', {'playing': False})
         self.cache_size()
-        # 0: closed normally; 1 with an empty error log: the window was closed by the player.
-        if code not in (0, None):
+        if code in (0, None):  # closed normally (closing the window exits with 0)
+            return
+        undo = kzsf_undo.offer(c, code, self._run_dir)
+        if undo:
+            self._emit('undo', {'text': undo, 'logs': self._t('open_logs_q'), 'later': kzsf_undo.tr(c, 'not_now'),
+                                'restore': kzsf_undo.tr(c, 'restore')})
+        else:
             self._emit('message', {'text': c.game_ended_text(code, self._run_dir), 'level': 'error', 'logs': True})
+
+    def restore_settings(self):
+        """The page's answer to 'undo': the options of the last start that worked (kzsf_undo)."""
+        c = self._core
+        if self._process is not None:
+            return {'error': c.tr('busy_running')}
+        done = kzsf_undo.restore(c)
+        self._settings = c.load_launcher()
+        self._graphics = c.load_graphics()
+        return {'state': self.get_state(), 'text': kzsf_undo.tr(c, 'restored' if done else 'failed'), 'ok': done}
 
     # -- multiplayer (beta) -------------------------------------------------------------------
 

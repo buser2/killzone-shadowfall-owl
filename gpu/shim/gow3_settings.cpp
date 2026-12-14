@@ -106,6 +106,13 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.display_mode = Gow3Graphics::ParseDisplayMode(value);
     } else if (key == "vsync") {
         v.vsync = i != 0;
+    } else if (key == "present_mode") {
+        v.present_mode = PresentAuto; // an unknown value too
+        for (int m = 0; m < PresentModeCount; ++m) {
+            if (value == PresentModeName(m)) {
+                v.present_mode = m;
+            }
+        }
     } else if (key == "frame_pacer") {
         v.frame_pacer = value != "off" && value != "0";
     } else if (key == "fast_loading") {
@@ -275,6 +282,7 @@ void Load() {
         {"GOW3_FSR_SHARPNESS", "sharpness"},        {"GOW3_JITTER", "jitter"},
         {"GOW3_FRAME_GEN", "frame_gen"},            {"GOW3_FRAME_GEN_MULTIPLIER", "frame_gen_multiplier"},
         {"GOW3_FRAME_PACER", "frame_pacer"},        {"GOW3_FAST_LOADING", "fast_loading"},
+        {"GOW3_PRESENT_MODE", "present_mode"},
         {"GOW3_REFLEX", "reflex"},                  {"GOW3_HDR_OUTPUT", "hdr_output"},
         {"GOW3_HDR_PAPER_WHITE", "hdr_paper_white"}, {"GOW3_HDR_PEAK", "hdr_peak"},
         {"GOW3_HDR_BOOST", "hdr_boost"},
@@ -461,6 +469,7 @@ void Save() {
     std::fprintf(file, "sound_output=%s\n", sound_outputs[std::clamp(v.sound_output.load(), 0, 2)]);
     std::fprintf(file, "frame_pacer=%s\nfast_loading=%s\n", v.frame_pacer ? "on" : "off",
                  v.fast_loading ? "on" : "off");
+    std::fprintf(file, "present_mode=%s\n", PresentModeName(v.present_mode));
     std::fprintf(file, "dlss_preset=%d\n", v.dlss_preset.load());
     std::fprintf(file, "texture_pack=%d\n", v.texture_pack.load());
     std::fprintf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());
@@ -495,6 +504,11 @@ const char* UpscalerName(int upscaler) {
 const char* FrameGenName(int frame_gen) {
     static constexpr const char* names[FrameGenCount] = {"off", "fsr3", "dlss"};
     return names[std::clamp(frame_gen, 0, FrameGenCount - 1)];
+}
+
+const char* PresentModeName(int mode) {
+    static constexpr const char* names[PresentModeCount] = {"auto", "fifo", "mailbox", "immediate"};
+    return names[std::clamp(mode, 0, PresentModeCount - 1)];
 }
 
 } // namespace Gow3Settings
