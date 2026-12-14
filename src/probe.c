@@ -900,6 +900,59 @@ static void install_scene_resolution(Segment *segments, uint64_t count, uint64_t
  * level, a cutscene camera) ends it. */
 static Gow3FreeCamera free_camera;
 static uintptr_t free_camera_view;
+/* OWL photo mode (F8, owl-photo-mode-plan.md): free camera on, the world frozen, the HUD hidden;
+ * F8 again puts everything back. Time: SetGameTimeScale's object ([image+time_global]) holds the
+ * current scale at +0xd4, the target at +0xd8, the blend rate at +0xdc and the effective scale at
+ * +0x68 (0 while its pause count +0xc is above 0). HUD: the settings object of the music volume
+ * ([settings+0x7a8]) keeps a "hide HUD" byte per profile at +index*0x4c0+0x20753, the index at
+ * [[settings+0x798]+0x1f0] (the game's settings writer stores drawhud = !byte). */
+static uint64_t photo_time_global, photo_settings_global;
+static struct { int on; uintptr_t game, hud; float time[4]; uint8_t hud_was; } photo;
+static uintptr_t photo_game(void) {
+    uintptr_t game = 0;
+    if (!photo_time_global || !cheat_read((uintptr_t)image + photo_time_global, &game, 8)) return 0;
+    return game;
+}
+static uintptr_t photo_hud_byte(void) {
+    uintptr_t profiles = 0, values = 0;
+    int32_t index = 0;
+    if (!photo_settings_global) return 0;
+    const uintptr_t settings = (uintptr_t)image + photo_settings_global;
+    if (!cheat_read(settings + 0x798, &profiles, 8) || !profiles || !cheat_read(profiles + 0x1f0, &index, 4) ||
+        index < 0 || index > 7 || !cheat_read(settings + 0x7a8, &values, 8) || !values) return 0;
+    return values + (uintptr_t)index * 0x4c0 + 0x20753;
+}
+static void photo_freeze(void) {
+    static const float zero[3] = {0, 0, 0};
+    if (!photo.game) return;
+    cheat_write(photo.game + 0xd4, zero, 12);
+    cheat_write(photo.game + 0x68, zero, 4);
+}
+static void photo_mode_set(int on) {
+    volatile uint8_t *flag = cheat_flags[GOW3_CHEAT_FREE_CAMERA];
+    if (on == photo.on) return;
+    if (on) {
+        photo.game = photo_game();
+        if (photo.game && (!cheat_read(photo.game + 0xd4, photo.time, 12) ||
+                           !cheat_read(photo.game + 0x68, photo.time + 3, 4))) photo.game = 0;
+        photo.hud = photo_hud_byte();
+        if (photo.hud && !cheat_read(photo.hud, &photo.hud_was, 1)) photo.hud = 0;
+        photo_freeze();
+        if (photo.hud) { const uint8_t hide = 1; cheat_write(photo.hud, &hide, 1); }
+        if (flag) *flag = 1;
+        printf("Photo mode: on (time %s, HUD %s, time scale was %.2f)\n", photo.game ? "frozen" : "not found",
+               photo.hud ? "hidden" : "not found", photo.game ? photo.time[0] : 0.0f);
+    } else {
+        if (photo.game) {
+            cheat_write(photo.game + 0xd4, photo.time, 12);
+            cheat_write(photo.game + 0x68, photo.time + 3, 4);
+        }
+        if (photo.hud) cheat_write(photo.hud, &photo.hud_was, 1);
+        if (flag) *flag = 0;
+        puts("Photo mode: off");
+    }
+    photo.on = on;
+}
 static LARGE_INTEGER free_camera_time;
 static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh) {
     float move[3], look[4], speed;
@@ -907,6 +960,26 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh) {
     const int input = runtime_pad_free_camera_input(move, look, &speed, &keys);
     volatile uint8_t *flag = cheat_flags[GOW3_CHEAT_FREE_CAMERA];
     if ((keys & 1) && flag) *flag = !*flag;
+    {   /* GOW3_PHOTO_TEST="on,off": seconds after the first camera visit (scripted tests). */
+        static int test_state = -1;
+        static float on_at, off_at;
+        static LARGE_INTEGER first;
+        if (test_state < 0) {
+            const char *e = getenv("GOW3_PHOTO_TEST");
+            test_state = e && sscanf(e, "%f,%f", &on_at, &off_at) == 2 ? 0 : 3;
+            QueryPerformanceCounter(&first);
+        }
+        if (test_state < 2) {
+            LARGE_INTEGER t, f;
+            QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f);
+            const float s = (float)(t.QuadPart - first.QuadPart) / f.QuadPart;
+            if (test_state == 0 && s >= on_at) { keys |= 4; test_state = 1; }
+            else if (test_state == 1 && s >= off_at) { keys |= 4; test_state = 2; }
+        }
+    }
+    if (keys & 4) photo_mode_set(!photo.on);
+    else if (photo.on && flag && !*flag) photo_mode_set(0); /* F9 or the menu ended the free camera */
+    if (photo.on) photo_freeze();
     LARGE_INTEGER now, frequency;
     QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&frequency);
@@ -985,6 +1058,9 @@ static void install_music_volume(Segment *segments, uint64_t count, uint64_t siz
     /* Registered when the game code starts (music_volume_start): until then the game's data
      * segment is not mapped yet and the menu, drawn during startup, would read unmapped memory. */
     music_volume_slot = (uintptr_t *)(image + global + 0x7a8);
+#ifdef _WIN32
+    photo_settings_global = global;
+#endif
     printf("Music volume: live setting ready (game settings at image+0x%" PRIx64 ")\n", global);
 }
 #ifdef _WIN32
@@ -1027,6 +1103,15 @@ static void music_volume_start(void) {
 
 static void install_free_camera(Segment *segments, uint64_t count, uint64_t size) {
 #ifdef _WIN32
+    {   /* Photo mode's time scale: GetGameTimeScale's body. */
+        static const Gow3Signature time_site = {"48 8d 05 ?? ?? ?? ?? 48 8b 00 c5 fa 10 80 d4 00 00 00 c3", 0};
+        const uint64_t t = gow3_signature_find(image, size, &time_site);
+        if (t != UINT64_MAX && mapped(segments, count, t, 19)) {
+            int32_t rel;
+            memcpy(&rel, image + t + 3, 4);
+            photo_time_global = t + 7 + (uint64_t)(int64_t)rel;
+        }
+    }
     const uint64_t at = gow3_signature_find(image, size, &gow3_free_camera_site);
     if (at == UINT64_MAX || !mapped(segments, count, at, GOW3_FREE_CAMERA_LENGTH) ||
         memcmp(image + at, gow3_free_camera_original, GOW3_FREE_CAMERA_LENGTH)) {

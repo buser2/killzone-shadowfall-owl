@@ -774,16 +774,17 @@ void runtime_pad_free_camera(int active) { __atomic_store_n(&free_camera,active!
  * menu's sensitivity and invert). Gamepad: left stick moves, right stick looks, L1/R1 down/up,
  * R2 faster, L2 slower. */
 int runtime_pad_free_camera_input(float move[3], float look[4], float *speed, unsigned *keys) {
-    static int f9_was_down, f10_was_down;
+    static int f9_was_down, f10_was_down, f8_was_down;
     memset(move,0,3*sizeof(float)); memset(look,0,4*sizeof(float));
     *speed=4.0f; *keys=0;
     if (!SDL_WasInit(SDL_INIT_VIDEO)) return 0;
     const bool *k=SDL_GetKeyboardState(NULL);
-    const int f9=k[SDL_SCANCODE_F9], f10=k[SDL_SCANCODE_F10];
+    const int f9=k[SDL_SCANCODE_F9], f10=k[SDL_SCANCODE_F10], f8=k[SDL_SCANCODE_F8];
     const int allowed=SDL_GetKeyboardFocus()!=NULL && !gow3gpu_overlay_captures_input();
     if (allowed && f9 && !f9_was_down) *keys|=1;
     if (allowed && f10 && !f10_was_down) *keys|=2;
-    f9_was_down=f9; f10_was_down=f10;
+    if (allowed && f8 && !f8_was_down) *keys|=4; /* photo mode (probe.c) */
+    f9_was_down=f9; f10_was_down=f10; f8_was_down=f8;
     if (!__atomic_load_n(&free_camera,__ATOMIC_RELAXED)) return 0; /* the mouse stays the game's */
     float mdx=0, mdy=0;
     uint32_t mbuttons=0;
