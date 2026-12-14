@@ -71,8 +71,8 @@ Problems
 - Memory error (error 1450): increase the Windows page file. Win+R ->
   SystemPropertiesAdvanced -> Performance Settings -> Advanced -> Virtual memory Change ->
   set C: to 16384 MB initial, 24576 MB maximum -> Set -> OK, then restart your PC.
-- The game does not open: check Advanced -> Log, and send user\last_run.log with your report.
-  With a custom Saves folder, last_run.log is in that folder instead.
+- The game does not open: press "Make bug report" in the launcher and attach the
+  user\bug-report-<date>.zip it makes to your report.
 - Other known GPU, audio, crash and progress issues are tracked in the release notes and issues:
   https://github.com/FelipePrado0/gow3_pc/releases/latest
   https://github.com/FelipePrado0/gow3_pc/issues

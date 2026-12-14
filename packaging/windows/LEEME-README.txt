@@ -117,8 +117,9 @@ Support
 
 Reporting bugs
   https://github.com/buser2/killzone-shadowfall-owl/issues
-  Say what happened, in which chapter or place, your GPU, CPU and driver version, and attach
-  the logs folder of that session (Logs button in the launcher).
+  Say what happened and in which chapter or place, and attach the zip that "Make bug report"
+  in the launcher creates right after the problem (logs, options and your PC's parts, without
+  your Windows user name or PC name).
 
 Credits
   OWL fork and launcher: Buser. Original Killzone Shadow Fall port: Lesca.
@@ -248,8 +249,9 @@ Apoyar el proyecto
 
 Reportar errores
   https://github.com/buser2/killzone-shadowfall-owl/issues
-  Contá qué pasó, en qué capítulo o lugar, tu GPU, CPU y versión del driver, y adjuntá la
-  carpeta de logs de esa partida (botón Logs en el launcher).
+  Contá qué pasó y en qué capítulo o lugar, y adjuntá el zip que crea "Crear reporte de
+  error" en el launcher justo después del problema (registros, opciones y componentes de tu PC,
+  sin tu nombre de usuario de Windows ni el de la PC).
 
 Créditos
   Fork OWL y launcher: Buser. Port original de Killzone Shadow Fall: Lesca.

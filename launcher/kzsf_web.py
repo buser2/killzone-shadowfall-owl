@@ -565,7 +565,7 @@ class Api:
                 'update_folder_help', 'browse', 'open_saves', 'open_shots', 'open_logs', 'donate',
                 'footer_hint', 'language', 'update_now', 'update_notes', 'update_later', 'fsr4_ready',
                 'fsr4_missing', 'fsr4_download', 'press_key', 'clear_confirm', 'reset_all_confirm',
-                'update_previous_failed', 'cleared')
+                'update_previous_failed', 'cleared', 'bug_report', 'benchmark', 'bench_copy', 'bench_copied')
         texts = {k: t(k) for k in keys}
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
@@ -802,6 +802,18 @@ class Api:
         if path:
             c.open_folder(path)
 
+    def bug_report(self):
+        c = self._core
+        try:
+            path = c.kzsf_report.make_bug_report(c)
+            c.kzsf_report.show_in_folder(path)
+        except OSError as error:
+            return {'error': c.tr('bug_report_failed', error=error)}
+        return {'text': c.tr('bug_report_done', name=path.name)}
+
+    def benchmark(self):
+        return self._core.kzsf_report.benchmark(self._core)
+
     def open_bin(self):
         folder = self._core.PORT_DIR / 'bin'
         if folder.is_dir():
@@ -817,7 +829,7 @@ class Api:
 
     def open_url(self, name):
         c = self._core
-        url = {'donate': c.DONATE_URL, 'radmin': 'https://www.radmin-vpn.com/',
+        url = {'donate': c.DONATE_URL, 'radmin': 'https://www.radmin-vpn.com/', 'issues': c.kzsf_report.ISSUES_URL,
                'notes': (self._update or {}).get('page')}.get(name)
         if url:
             webbrowser.open(url)

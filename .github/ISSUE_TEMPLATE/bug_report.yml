@@ -54,8 +54,8 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: user/last_run.log
-      description: Attach the file from the port's folder (drag and drop it here). Required for crashes, black screens, graphics glitches and performance issues.
+      label: Bug report zip
+      description: In the launcher, press "Make bug report" (Home; in the classic window, Game tab) right after the problem, then drag the user\bug-report-<date>.zip it makes here. Required for crashes, black screens, graphics glitches and performance issues.
     validations:
       required: false
 
