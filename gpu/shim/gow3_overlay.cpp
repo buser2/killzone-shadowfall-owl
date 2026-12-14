@@ -1412,7 +1412,7 @@ void Menu() {
                 dirty = true;
             }
             if (order[tab] != MouseKeyboard) {
-                capture_action = -1; // left the key list (L1 / R1) while it waited for a key
+                capture_action = -1; // nothing waits for a key while the key list is not shown
             }
             if (ImGui::BeginChild("##body", ImVec2(0, -footer))) {
                 switch (order[tab]) {
