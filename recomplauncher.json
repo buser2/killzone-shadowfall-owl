@@ -1,0 +1,155 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Killzone Shadow Fall OWL",
+  "repo": "buser2/killzone-shadowfall-owl",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your extracted Killzone Shadow Fall game folder (CUSA00190 or another region)",
+      "help": "The folder with eboot.bin and sce_sys, dumped from your own PS4. OWL needs version 01.81: if yours is older, add the update folder too.",
+      "formats": [{ "type": "folder" }],
+      "check": {
+        "file": "eboot.bin",
+        "ids": ["CUSA00190", "CUSA00191", "CUSA00002", "CUSA00085", "CUSA00008"]
+      }
+    },
+    {
+      "id": "update",
+      "role": "update",
+      "optional": true,
+      "label": "Your extracted 01.81 update folder",
+      "help": "Only when the game folder is older than 01.81.",
+      "formats": [{ "type": "folder" }],
+      "check": {
+        "file": "eboot.bin",
+        "ids": ["CUSA00190", "CUSA00191", "CUSA00002", "CUSA00085", "CUSA00008"]
+      }
+    }
+  ],
+  "start": {
+    "program": ["Killzone Shadow Fall OWL.exe"],
+    "args": ["--game={input:game}", "--update={input:update}"]
+  },
+  "saves": [
+    "{install}/user/ps4/savedata",
+    "{install}/user/settings.ini",
+    "{install}/user/launcher.json"
+  ],
+  "folders": {
+    "saves": [{ "path": "{install}/user/ps4/savedata" }],
+    "screenshots": [{ "path": "{install}/user/ps4/screenshots" }],
+    "logs": [{ "path": "{install}/user/logs" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Open Saves Folder", "open": "saves" },
+    { "id": "screenshots", "label": "Open Screenshots Folder", "open": "screenshots" },
+    { "id": "logs", "label": "Open Logs Folder", "open": "logs" }
+  ],
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{install}/user/settings.ini" }],
+      "new": { "vsync": "1" }
+    },
+    {
+      "id": "launcher",
+      "format": "json",
+      "file": [{ "path": "{install}/user/launcher.json" }],
+      "new": { "res_method": "upscale" }
+    }
+  ],
+  "settings": [
+    {
+      "id": "display_mode",
+      "label": "Display mode",
+      "group": "Display",
+      "choices": [
+        { "label": "Windowed", "set": { "display_mode": "windowed" } },
+        { "label": "Borderless window", "set": { "display_mode": "borderless" } },
+        { "label": "Fullscreen", "set": { "display_mode": "fullscreen" } }
+      ],
+      "defaults": { "display_mode": "windowed" }
+    },
+    {
+      "id": "render_resolution",
+      "label": "Output resolution",
+      "group": "Display",
+      "choices": [
+        { "label": "1080p (as on PS4)", "set": { "render_resolution": "native" } },
+        { "label": "1440p", "set": { "render_resolution": "1440p" } },
+        { "label": "1800p", "set": { "render_resolution": "1800p" } },
+        { "label": "4K", "set": { "render_resolution": "4K" } }
+      ],
+      "defaults": { "render_resolution": "native" }
+    },
+    {
+      "id": "fps_limit",
+      "label": "Frame rate limit",
+      "help": "Above 60 goes past what the PS4 ran and is experimental.",
+      "group": "Display",
+      "choices": [
+        { "label": "30 FPS", "set": { "fps_limit": "30" } },
+        { "label": "60 FPS", "set": { "fps_limit": "60" } },
+        { "label": "144 FPS", "set": { "fps_limit": "144" } },
+        { "label": "240 FPS", "set": { "fps_limit": "240" } },
+        { "label": "Unlimited", "set": { "fps_limit": "0" } }
+      ],
+      "defaults": { "fps_limit": "60" }
+    },
+    {
+      "id": "vsync",
+      "label": "VSync",
+      "help": "Stops tearing. Off gives a little less input delay.",
+      "group": "Display",
+      "choices": [
+        { "label": "On", "set": { "vsync": "1" } },
+        { "label": "Off", "set": { "vsync": "0" } }
+      ],
+      "defaults": { "vsync": "1" }
+    },
+    {
+      "id": "res_method",
+      "label": "Upscaler",
+      "help": "DLSS needs a GeForce RTX card, FSR 4 a Radeon RX 9000. FSR 3.1 works on any card.",
+      "group": "Upscaling",
+      "in": "launcher",
+      "choices": [
+        { "label": "AMD FSR 3.1", "set": { "res_method": "upscale" } },
+        { "label": "AMD FSR 4", "set": { "res_method": "fsr4" } },
+        { "label": "NVIDIA DLSS", "set": { "res_method": "dlss" } }
+      ],
+      "defaults": { "res_method": "upscale" }
+    },
+    {
+      "id": "upscale_quality",
+      "label": "Upscaling quality",
+      "help": "Full resolution is sharpest and heaviest; Quality, Balanced and Performance trade sharpness for FPS.",
+      "group": "Upscaling",
+      "choices": [
+        { "label": "Full resolution", "set": { "upscale_quality": "full" } },
+        { "label": "Native (1080p scene)", "set": { "upscale_quality": "native" } },
+        { "label": "Quality", "set": { "upscale_quality": "quality" } },
+        { "label": "Balanced", "set": { "upscale_quality": "balanced" } },
+        { "label": "Performance", "set": { "upscale_quality": "performance" } },
+        { "label": "Ultra performance", "set": { "upscale_quality": "ultra" } }
+      ],
+      "defaults": { "upscale_quality": "native" }
+    },
+    {
+      "id": "frame_gen",
+      "label": "Frame generation",
+      "help": "About twice the FPS on screen, with a little more input delay. DLSS needs a GeForce RTX 40 or 50.",
+      "group": "Upscaling",
+      "in": "launcher",
+      "choices": [
+        { "label": "Off", "set": { "frame_gen": "off" } },
+        { "label": "AMD FSR 3.1", "set": { "frame_gen": "fsr3" } },
+        { "label": "NVIDIA DLSS", "set": { "frame_gen": "dlss" } }
+      ],
+      "defaults": { "frame_gen": "off" }
+    }
+  ]
+}
