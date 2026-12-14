@@ -653,6 +653,58 @@ def attach_stdio():
         sys.stdin = stream or open(os.devnull)
 
 
+class TeeStream:
+    """Writes to several streams; one that fails does not stop the others."""
+    encoding = 'utf-8'
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, text):
+        for stream in self.streams:
+            try:
+                stream.write(text)
+            except (OSError, ValueError):
+                pass
+        return len(text)
+
+    def flush(self):
+        for stream in self.streams:
+            try:
+                stream.flush()
+            except (OSError, ValueError):
+                pass
+
+    def isatty(self):
+        return False
+
+
+def open_log():
+    """The packaged launcher has no console: its messages (why the new window could not open,
+    errors) go to user/launcher.log, for bug reports. RecompLauncher captures them too and keeps
+    getting them, as UTF-8: a game folder with letters outside the Windows code page stopped the
+    launcher."""
+    captured = sys.stdout, sys.stderr
+    if RECOMPLAUNCHER:
+        for stream in captured:
+            try:
+                stream.reconfigure(encoding='utf-8', errors='replace', line_buffering=True)
+            except (AttributeError, ValueError):
+                pass
+    if not FROZEN:
+        return
+    # A --run or --script child with a stream is writing to its parent's file, not to the log.
+    if sys.stdout is not None and (not RECOMPLAUNCHER or sys.argv[1:2] in (['--run'], ['--script'])):
+        return
+    try:
+        USER_DIR.mkdir(parents=True, exist_ok=True)
+        log = open(USER_DIR / 'launcher.log', 'w', encoding='utf-8', buffering=1)
+    except OSError:
+        return
+    sys.stdout, sys.stderr = (TeeStream(log, stream) if stream else log for stream in captured)
+    print(f'OWL {OWL_VERSION} launcher, {sys.platform}, {platform.platform()}')
+
+
 def run_role(argv):
     """--run [args]: run.py; --script <file> [args]: a preparation script. Returns an exit code."""
     attach_stdio()
@@ -2682,15 +2734,7 @@ def direct_play():
 
 def main():
     global LANG
-    if FROZEN and sys.stdout is None:
-        # The packaged launcher has no console: its messages (why the new window could not open,
-        # errors) go to user/launcher.log, for bug reports.
-        try:
-            USER_DIR.mkdir(parents=True, exist_ok=True)
-            sys.stdout = sys.stderr = open(USER_DIR / 'launcher.log', 'w', encoding='utf-8', buffering=1)
-            print(f'OWL {OWL_VERSION} launcher, {sys.platform}, {platform.platform()}')
-        except OSError:
-            pass
+    open_log()
     if WINDOWS:
         # Single-threaded COM on the main thread, before anything loads .NET: checking for the new
         # window loads pythonnet, and .NET makes a thread with no COM mode multi-threaded (MTA). The
