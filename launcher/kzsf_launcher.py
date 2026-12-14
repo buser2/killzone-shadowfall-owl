@@ -160,6 +160,8 @@ TEXTS = {
                           'FSR 3.1 funciona en cualquier placa; DLSS solo en RTX 40/50 (en otras usa FSR 3.1). '
                           'Con un monitor de 60 Hz desactivá VSync.',
         'vsync_help': 'Evita el tearing. Desactivado: un poco menos de latencia.',
+        'frame_pacer': 'Cuadros a ritmo parejo', 'frame_pacer_help': 'Menos tirones; suma un poco de retraso.',
+        'fast_loading': 'Cargas rápidas', 'fast_loading_help': 'Sin límite de FPS en las pantallas de carga.',
         'anisotropy': 'Filtrado anisotrópico', 'aniso_game': 'El del juego',
         'mip_bias': 'Nitidez de texturas lejanas', 'mip_game': 'La del juego',
         'mip_sharper': 'más nítida', 'mip_softer': 'más suave',
@@ -401,6 +403,8 @@ TEXTS = {
                           'FPS or more. FSR 3.1 works on any card; DLSS on RTX 40/50 only (others get FSR 3.1). '
                           'On a 60 Hz monitor turn VSync off.',
         'vsync_help': 'Prevents tearing. Off: slightly lower latency.',
+        'frame_pacer': 'Even frame pacing', 'frame_pacer_help': 'Less judder; adds a little delay.',
+        'fast_loading': 'Fast loading', 'fast_loading_help': 'No frame limit on loading screens.',
         'anisotropy': 'Anisotropic filtering', 'aniso_game': 'Game default',
         'mip_bias': 'Distant texture sharpness', 'mip_game': 'Game default',
         'mip_sharper': 'sharper', 'mip_softer': 'softer',
@@ -827,7 +831,10 @@ GRAPHICS_DEFAULTS = {
     'cheat_god': '0', 'cheat_ammo': '0', 'cheat_no_reload': '0', 'cheat_sprint': '0', 'cheat_echo': '0',
     'cheat_chapters': '0',
     'hdr_output': '0', 'hdr_paper_white': '200', 'reflex': '0', 'smaa': '0',
+    'frame_pacer': '1', 'fast_loading': '1',
 }
+# Written as on/off in settings.ini (gow3_settings.cpp), '1'/'0' inside the launcher.
+ON_OFF_KEYS = ('frame_pacer', 'fast_loading')
 LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'language': '', 'window_size': '1920x1080',
                      'key_map': {}, 'pad_map': {}, 'mouse_look': True, 'mouse_sens': 1.0,
                      'mouse_invert': False, 'mouse_turn_boost': 6, 'check_updates': True,
@@ -1121,6 +1128,8 @@ def load_graphics():
     from graphics_options import read_ini
     ini = read_ini(SETTINGS_FILE)
     values = {key: ini.get(key, value) for key, value in GRAPHICS_DEFAULTS.items()}
+    for key in ON_OFF_KEYS:
+        values[key] = '0' if values[key] in ('off', '0') else '1'
     # Values the launcher does not offer (the in-game menu has more) fall back to the closest one.
     if values['display_mode'] not in DISPLAY_MODES:
         values['display_mode'] = 'windowed'
@@ -1157,7 +1166,8 @@ def save_graphics(values):
     if not SETTINGS_FILE.exists():
         SETTINGS_FILE.write_text('# Killzone Shadow Fall (PC port) settings: launcher and in-game menu (Insert)\n',
                                  encoding='utf-8')
-    write_keys(SETTINGS_FILE, values)
+    write_keys(SETTINGS_FILE, {key: ('off' if value == '0' else 'on') if key in ON_OFF_KEYS else value
+                               for key, value in values.items()})
 
 
 def map_spec(mapping, column):
@@ -1912,6 +1922,8 @@ class Launcher:
                     lambda v: self.set_graphic('lod_distance', v), tr('lod_distance_help'))
         self.tk.Frame(parent, bg=PANEL, height=self.px(8)).pack()
         self.check(parent, tr('vsync'), 'vsync', tr('vsync_help'))
+        self.check(parent, tr('frame_pacer'), 'frame_pacer', tr('frame_pacer_help'))
+        self.check(parent, tr('fast_loading'), 'fast_loading', tr('fast_loading_help'))
         self.check(parent, tr('fsr1'), 'fsr1', tr('fsr1_help'))
         self.check(parent, tr('sharpen'), 'rcas')
         self.check(parent, tr('show_fps'), 'show_fps')

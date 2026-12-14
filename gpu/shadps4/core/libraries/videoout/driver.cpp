@@ -17,6 +17,7 @@
 #include "common/assert.h"
 #include "gow3_toggles.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
+#include "gow3_pacing.h"
 #include "gow3_settings.h"
 #include "gow3_graphics.h"
 #include "video_core/renderer_vulkan/vk_frame_capture.h"
@@ -37,6 +38,7 @@
 
 extern std::unique_ptr<Vulkan::Presenter> presenter;
 extern std::unique_ptr<AmdGpu::Liverpool> liverpool;
+extern "C" uint64_t runtime_file_bytes_read(void); // src/runtime_file.c
 
 namespace Vulkan {
 extern std::atomic<u64> g_gow3_compile_ns;
@@ -304,7 +306,12 @@ int VideoOutDriver::ChangeBufferAttribute(VideoOutPort* port, s32 attributeIndex
 
 void VideoOutDriver::Flip(const Request& req) {
     // Update HDR status before presenting, then present the frame (gow3: on the swap thread).
-    RunPresenter([this, frame = req.frame, hdr = req.port->is_hdr, id = req.latency_id] {
+    RunPresenter([this, frame = req.frame, hdr = req.port->is_hdr, id = req.latency_id,
+                  present = req.present] {
+        if (!present) {
+            presenter->Discard(frame);
+            return;
+        }
         presenter->SetHDR(hdr);
         Vulkan::LowLatency::SetNextPresentId(id);
         presenter->Present(frame);
@@ -637,6 +644,12 @@ void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_
         frame = presenter->PrepareFrame(group, buffer.address_left);
     }
 
+    // gow3: this frame's draw calls (GPU command thread), for the loading detector.
+    static u64 draws_before = 0;
+    const u64 draws_now = Gow3Stats::draws.load(std::memory_order_relaxed);
+    const u32 frame_draws = u32(std::min<u64>(draws_now - draws_before, UINT32_MAX));
+    draws_before = draws_now;
+
     {
         std::scoped_lock lock{mutex};
         requests.push({
@@ -646,6 +659,8 @@ void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_
             .index = index,
             .eop = is_eop,
             .latency_id = Vulkan::LowLatency::OnFlipSubmitted(),
+            .arrival = std::chrono::steady_clock::now(),
+            .draws = frame_draws,
         });
     }
     request_cv.notify_one();
@@ -715,19 +730,101 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
         return {};
     };
 
+    // gow3 (OWL 1.1): the flip pacer, the loading detector and the "Pacing:" line (gow3_pacing.h).
+    Gow3Pacing::FlipPacer pacer;
+    Gow3Pacing::LoadingDetector loading;
+    Gow3Pacing::Intervals flips;
+    loading.max_draws = u32(EmulatorSettingsImpl::Number("GOW3_LOADING_DRAWS", loading.max_draws));
+    const double loading_mbps = double(EmulatorSettingsImpl::Number("GOW3_LOADING_MBPS", 12));
+    loading.enter_bytes_per_s = loading_mbps * 1e6;
+    loading.stay_bytes_per_s = loading_mbps * 0.25e6;
+    const double refresh_hz = Gow3DisplayRefreshHz();
+    const auto max_hold = std::chrono::nanoseconds(u64(1e9 / refresh_hz));
+    auto loading_present = std::chrono::steady_clock::time_point{};
+    auto pacing_report = std::chrono::steady_clock::now();
+    u64 report_draws = 0, report_frames = 0;
+    u64 report_bytes = runtime_file_bytes_read();
+    bool was_uncapped = false;
+
+    // A request is about to be flipped: loading detection, statistics, then the flip.
+    const auto show = [&](Request request) {
+        const auto now = std::chrono::steady_clock::now();
+        const u64 bytes = runtime_file_bytes_read();
+        const bool fast_loading = Gow3Settings::Get().fast_loading;
+        using Change = Gow3Pacing::LoadingDetector::Change;
+        const auto change = loading.Flip(now, request.draws, bytes);
+        if (change == Change::Started) {
+            if (fast_loading) {
+                std::printf("Loading screen: cap lifted (%u draws in this frame)\n", request.draws);
+            } else {
+                std::printf("Loading screen: detected, cap kept (fast_loading=off; %u draws in "
+                            "this frame)\n", request.draws);
+            }
+        } else if (change == Change::Ended) {
+            std::printf("Loading screen: %s after %.1f s (%u frames, %.0f MB read, %s)\n",
+                        fast_loading ? "cap restored" : "ended, cap kept", loading.seconds,
+                        loading.frames, loading.megabytes,
+                        loading.by_scene ? "3D scene back" : "disk quiet");
+        }
+        Gow3Pacing::loading_uncapped = loading.Active() && fast_loading;
+        pacer.Released(request.arrival, now, frame_period);
+        if (Gow3Pacing::loading_uncapped) {
+            // Shown at most 60 times a second: VSync and the display do not hold the game.
+            request.present = now - loading_present >= std::chrono::microseconds(16000);
+            if (request.present) {
+                loading_present = now;
+            }
+            flips.Break();
+            Gow3Pacing::presents.Break();
+        } else {
+            flips.Add(now);
+        }
+        report_draws += request.draws;
+        ++report_frames;
+        Flip(request);
+        FRAME_END;
+
+        const double seconds = std::chrono::duration<double>(now - pacing_report).count();
+        if (seconds < 5.0) {
+            return;
+        }
+        const auto f = flips.Take();
+        const auto p = Gow3Pacing::presents.Take();
+        std::printf("Pacing: pacer %s, limit %u FPS; flips %zu: mean %.2f ms, stdev %.2f, p99 "
+                    "%.2f, max %.2f; presents %zu: mean %.2f ms, stdev %.2f, p99 %.2f, max %.2f; "
+                    "%.0f draws/frame, disk %.1f MB/s%s\n",
+                    Gow3Settings::Get().frame_pacer ? "on" : "off", frame_limit, f.count, f.mean,
+                    f.stdev, f.p99, f.max, p.count, p.mean, p.stdev, p.p99, p.max,
+                    double(report_draws) / double(report_frames),
+                    double(bytes - report_bytes) / 1e6 / seconds,
+                    loading.Active() ? " (loading screen)" : "");
+        std::fflush(stdout);
+        pacing_report = now;
+        report_bytes = bytes;
+        report_draws = report_frames = 0;
+    };
+
     // gow3: with a frame limit (uncapped presets) a queued flip is presented as soon as it
     // arrives and its slot allows, between vblanks, instead of on the next vblank tick.
     bool immediate_flips = frame_limit != 0;
 
     while (!token.stop_requested()) {
-        if (const u32 limit = current_limit(); limit != frame_limit) {
+        const bool lifted = Gow3Pacing::loading_uncapped;
+        if (const u32 limit = lifted ? 0 : current_limit();
+            limit != frame_limit || lifted != was_uncapped) {
             frame_limit = limit;
+            was_uncapped = lifted;
             Vulkan::LowLatency::SetFrameLimit(frame_limit);
             frame_period = limit ? std::chrono::nanoseconds(1000000000 / limit) : std::chrono::nanoseconds(0);
             immediate_flips = limit != 0;
             next_flip = std::chrono::steady_clock::now();
+            pacer.Reset();
             std::printf("VideoOut: frame limit %u FPS\n", limit);
         }
+        // gow3: paced flips leave the vblank grid (a game flip rate keeps it).
+        const bool paced = !lifted && Gow3Settings::Get().frame_pacer &&
+                           (frame_limit != 0 || uncapped) && main_port.flip_rate == 0;
+        const bool off_grid = paced || lifted;
         timer.Start();
         const auto tick_deadline = std::chrono::steady_clock::now() + vblank_period;
 
@@ -741,8 +838,14 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
         auto& vblank_status = main_port.vblank_status;
         const auto now = std::chrono::steady_clock::now();
         const bool flip_slot = !frame_limit || now >= next_flip;
-        if (flip_slot && vblank_status.count % (main_port.flip_rate + 1) == 0) {
-            const auto request = receive_request();
+        const bool grid_slot = flip_slot && vblank_status.count % (main_port.flip_rate + 1) == 0;
+        bool waiting = false; // gow3: a paced flip is queued, taken below
+        if (off_grid) {
+            std::scoped_lock lock{mutex};
+            waiting = !requests.empty();
+        }
+        if (!waiting && (off_grid || grid_slot)) {
+            const auto request = off_grid ? Request{} : receive_request();
             if (request && frame_limit) {
                 next_flip = std::max(next_flip + frame_period, now - frame_period);
             }
@@ -755,8 +858,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
                     }
                 }
             } else {
-                Flip(request);
-                FRAME_END;
+                show(request);
             }
         }
 
@@ -784,30 +886,38 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             main_port.vblank_cv.notify_all();
         }
 
-        if (!immediate_flips || main_port.flip_rate != 0) {
+        if (!off_grid && (!immediate_flips || main_port.flip_rate != 0)) {
             timer.End();
             continue;
         }
         while (!token.stop_requested()) {
+            std::chrono::steady_clock::time_point arrival;
             {
                 std::unique_lock lk{mutex};
                 if (!request_cv.wait_until(lk, tick_deadline,
                                            [&] { return !requests.empty(); })) {
                     break; // next vblank
                 }
+                arrival = requests.front().arrival;
             }
-            if (std::chrono::steady_clock::now() < next_flip) {
-                if (next_flip >= tick_deadline) {
+            const auto at = lifted  ? arrival
+                            : paced ? pacer.ReleaseAt(arrival, frame_period, max_hold)
+                                    : next_flip;
+            if (std::chrono::steady_clock::now() < at) {
+                // gow3: a paced flip due just after the vblank is not worth another sleep.
+                if (paced ? at > tick_deadline + std::chrono::milliseconds(1) : at >= tick_deadline) {
                     break;
                 }
-                Common::PreciseSleepUntil(next_flip); // gow3: even frame-limited flips (#66)
+                Common::PreciseSleepUntil(at); // gow3: even frame-limited flips (#66)
             }
             const auto now = std::chrono::steady_clock::now();
             const auto request = receive_request();
             if (request) {
                 next_flip = std::max(next_flip + frame_period, now - frame_period);
-                Flip(request);
-                FRAME_END;
+                show(request);
+                if (Gow3Pacing::loading_uncapped != lifted) {
+                    break; // the limits change: from the top
+                }
             }
         }
         // gow3: the high-resolution timer sleep (std::this_thread waits for the system tick).

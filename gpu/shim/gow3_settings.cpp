@@ -106,6 +106,10 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.display_mode = Gow3Graphics::ParseDisplayMode(value);
     } else if (key == "vsync") {
         v.vsync = i != 0;
+    } else if (key == "frame_pacer") {
+        v.frame_pacer = value != "off" && value != "0";
+    } else if (key == "fast_loading") {
+        v.fast_loading = value != "off" && value != "0";
     } else if (key == "reflex") {
         v.reflex = std::clamp(i, 0, 2);
     } else if (key == "hdr_output") {
@@ -262,6 +266,7 @@ void Load() {
     const std::pair<const char*, const char*> env_keys[] = {
         {"GOW3_FSR_SHARPNESS", "sharpness"},        {"GOW3_JITTER", "jitter"},
         {"GOW3_FRAME_GEN", "frame_gen"},            {"GOW3_FRAME_GEN_MULTIPLIER", "frame_gen_multiplier"},
+        {"GOW3_FRAME_PACER", "frame_pacer"},        {"GOW3_FAST_LOADING", "fast_loading"},
         {"GOW3_REFLEX", "reflex"},                  {"GOW3_HDR_OUTPUT", "hdr_output"},
         {"GOW3_HDR_PAPER_WHITE", "hdr_paper_white"}, {"GOW3_HDR_PEAK", "hdr_peak"},
         {"GOW3_HDR_BOOST", "hdr_boost"},
@@ -440,6 +445,8 @@ void Save() {
                  int(v.motion_blur.load()), int(v.depth_of_field.load()), int(v.bloom.load()),
                  int(v.film_grain.load()), int(v.camera_shake.load()));
     std::fprintf(file, "music_volume=%d\n", v.music_volume.load());
+    std::fprintf(file, "frame_pacer=%s\nfast_loading=%s\n", v.frame_pacer ? "on" : "off",
+                 v.fast_loading ? "on" : "off");
     std::fprintf(file, "dlss_preset=%d\n", v.dlss_preset.load());
     std::fprintf(file, "texture_pack=%d\n", v.texture_pack.load());
     std::fprintf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());

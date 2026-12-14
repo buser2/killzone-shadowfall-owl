@@ -92,6 +92,10 @@ WEB_TEXTS = {
         'fps_limit_help': 'Más de 60 supera lo que hacía la PS4; la velocidad del juego no cambia. Con VSync, '
                           'la frecuencia del monitor también limita.',
         'vsync_help': 'Evita el tearing. Desactivado: un poco menos de retraso al mover.',
+        'frame_pacer': 'Cuadros a ritmo parejo',
+        'frame_pacer_help': 'Muestra los cuadros a intervalos iguales: menos tirones, con un poco más de retraso.',
+        'fast_loading': 'Cargas rápidas',
+        'fast_loading_help': 'Quita el límite de FPS en las pantallas de carga para que terminen antes.',
         'hdr_output': 'Salida HDR',
         'hdr_output_help': 'Necesita HDR activado en Windows (Configuración → Pantalla → Usar HDR) y un monitor '
                            'HDR. Más opciones en el juego (Insert → Image).',
@@ -217,6 +221,10 @@ WEB_TEXTS = {
         'fps_limit_help': 'Above 60 goes past what the PS4 ran; game speed stays right. With VSync on, '
                           'your monitor\'s refresh rate is also a limit.',
         'vsync_help': 'Stops tearing. Off: a little less input delay.',
+        'frame_pacer': 'Even frame pacing',
+        'frame_pacer_help': 'Shows frames at equal intervals: less judder, with a little more input delay.',
+        'fast_loading': 'Fast loading',
+        'fast_loading_help': 'Lifts the frame limit on loading screens so they finish sooner.',
         'hdr_output': 'HDR output',
         'hdr_output_help': 'Needs Windows HDR on (Settings → Display → Use HDR) and an HDR monitor. '
                            'More options in game (Insert → Image).',
@@ -428,6 +436,8 @@ class Api:
                 select('fps_limit', 'fps_limit', c.FPS_LIMITS,
                        ['30 FPS', '60 FPS', '144 FPS', '240 FPS', t('fps_unlimited')], 'fps_limit_help'),
                 toggle('vsync', 'vsync', 'vsync_help'),
+                toggle('frame_pacer', 'frame_pacer', 'frame_pacer_help'),
+                toggle('fast_loading', 'fast_loading', 'fast_loading_help'),
                 toggle('show_fps', 'show_fps'),
             ]},
             {'title': t('sec_hdr'), 'items': [
