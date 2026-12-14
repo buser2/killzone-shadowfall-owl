@@ -34,6 +34,8 @@ to build.
   (before, pinning turned itself off on CPUs like the 14900K). Windows efficiency mode (EcoQoS)
   off and 1 ms timer resolution for the game process (GOW3_POWER_TWEAKS=0 turns both off).
 - Hardware-report issue form; bug-report forms ask for the right log files.
+- Tests: the C/C++ tests build and pass on Windows again (new `runtime-test` and `sema-test`
+  targets; out-of-date expectations brought up to the current behaviour).
 
 ## OWL 1.0.4 (2026-12-13)
 
@@ -343,8 +345,6 @@ MSYS2 CLANG64 with the packages in `packaging/windows/README.md`, then `bash bui
 Tested with clang 23.1.7 and CMake 4.5.1.
 
 ## Known issues
-- `tests/test_pad.c` and `tests/test_pad_map.c` do not link (missing stubs; already so upstream
-  for most symbols, `gow3gpu_adaptive_triggers` added by OWL).
 - The 120 FPS patch is not found in CUSA00190 01.81.
 
 ## Before publishing

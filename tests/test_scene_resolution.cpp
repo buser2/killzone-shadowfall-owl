@@ -4,6 +4,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#ifdef GOW3_LIBRARY_NDEBUG // Windows, see gpu/CMakeLists.txt
+#define NDEBUG
+#endif
 #include "common/slot_vector.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
@@ -11,6 +14,10 @@
 #include "video_core/renderer_vulkan/vk_scene_resolution.h"
 #include "video_core/texture_cache/blit_helper.h"
 #include <vk_mem_alloc.h>
+#ifdef GOW3_LIBRARY_NDEBUG
+#undef NDEBUG
+#include <cassert> // the test's own assertions stay on
+#endif
 
 int main() {
     using namespace Vulkan;

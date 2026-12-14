@@ -4,11 +4,18 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#ifdef GOW3_LIBRARY_NDEBUG // Windows, see gpu/CMakeLists.txt
+#define NDEBUG
+#endif
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/texture_cache/image.h"
 #include "video_core/host_shaders/camera_motion_comp.h"
 #include <vk_mem_alloc.h>
+#ifdef GOW3_LIBRARY_NDEBUG
+#undef NDEBUG
+#include <cassert> // the test's own assertions stay on
+#endif
 
 int main() {
     Vulkan::Instance instance(0, false);

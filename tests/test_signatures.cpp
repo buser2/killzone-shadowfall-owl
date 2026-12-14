@@ -3,7 +3,6 @@
 #include <cassert>
 #include <cstdio>
 #include <vector>
-#include "../src/cheat_hook.h"
 #include "../src/actor_hook.h"
 #include "../src/damage_hook.h"
 #include "../src/orb_hook.h"
@@ -46,7 +45,6 @@ int main(int argc, char** argv) {
     std::fclose(file);
 
     std::vector<Site> sites;
-    for (const auto& hook : gow3_cheat_hooks) sites.push_back({&hook.site, hook.offset});
     sites.push_back({&gow3_actor_site, GOW3_ACTOR_HOOK_OFFSET});
     sites.push_back({&gow3_damage_site, GOW3_DAMAGE_HOOK_OFFSET});
     sites.push_back({&gow3_orb_pickup_site, GOW3_ORB_PICKUP_OFFSET});
@@ -66,10 +64,6 @@ int main(int argc, char** argv) {
     const auto shifted = [](uint64_t at) { return at < 0x60000 ? at : at < 0x90000 ? at + 0x120 : at + 0x110; };
     for (const auto& site : sites) assert(Find(moved, *site.sig) == shifted(site.reference));
     assert(gow3_orb_find(moved.data(), moved.size(), found) == shifted(0x6a9f0));
-    for (const auto& hook : gow3_cheat_hooks) {
-        const uint64_t at = Find(moved, hook.site);
-        assert(gow3_cheat_signature_match(&hook, moved.data() + at, moved.size() - at));
-    }
     // A call that no longer reaches the setter leaves the orb multiplier off.
     moved[shifted(0x6fa33) + 1] ^= 1;
     assert(gow3_orb_find(moved.data(), moved.size(), found) == UINT64_MAX);

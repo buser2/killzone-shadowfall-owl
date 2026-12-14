@@ -11,6 +11,7 @@ void assert_fail_impl() { std::abort(); }
 [[noreturn]] void unreachable_impl() { std::abort(); }
 namespace Common::Log {
 bool ShouldLog(Level) { return false; }
+bool AllowSite(std::atomic<unsigned>&, const char*, int) { return false; }
 void Write(std::string_view, Level, const char*, int, const char*, std::string&&) {}
 }
 
