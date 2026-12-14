@@ -535,7 +535,8 @@ class Api:
         game_section = {'title': t('sec_game'), 'items': [
             select('game_language', 'game_language', ['auto'] + [l[0] for l in languages],
                    [t('game_language_auto')] + [l[2] for l in languages], 'game_language_help'),
-            slider('music_volume', 'music_volume', 0, 100, 5, '%', 'music_volume_help', default=100)]}
+            slider('music_volume', 'music_volume', 0, 100, 5, '%', 'music_volume_help', default=100),
+            select('sound_output', 'sound_output', c.SOUND_OUTPUTS, t('sound_outputs'), 'sound_output_help')]}
         advanced = {'id': 'advanced', 'icon': 'sliders', 'title': t('tab_advanced'), 'warning': t('advanced_help'),
                     'sections': [
             game_section,
@@ -591,7 +592,7 @@ class Api:
         values = dict(self._graphics)
         for key in ('window_size', 'mouse_look', 'mouse_sens', 'mouse_invert', 'mouse_turn_boost', 'smart_pending',
                     'precompile', 'draw_pipe', 'nowait_writes', 'fast_locks', 'res_method', 'discord_rpc', 'pad_dead_zone',
-                    'pad_speaker', 'music_volume', 'quick_menu', 'quick_menu_hint', 'prompt_style', 'upscale_quality',
+                    'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'prompt_style', 'upscale_quality',
                     'check_updates', 'game_language', 'menu_combo', 'graphics_preset'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
@@ -600,6 +601,8 @@ class Api:
         values['res_method'] = s.get('res_method') if s.get('res_method') in c.RES_METHODS else 'upscale'
         if values['graphics_preset'] not in c.GRAPHICS_PRESETS:
             values['graphics_preset'] = 'custom'
+        if values['sound_output'] not in c.SOUND_OUTPUTS:
+            values['sound_output'] = 'auto'
         if values['upscale_quality'] not in c.UPSCALE_QUALITIES:
             values['upscale_quality'] = 'native'
         values['launcher_theme'] = s.get('launcher_theme') if s.get('launcher_theme') in THEMES else 'vektan'
@@ -766,6 +769,7 @@ class Api:
                               mouse_invert=False, mouse_turn_boost=6, smart_pending=True, precompile=True,
                               draw_pipe=True, nowait_writes=True, fast_locks=True, res_method='upscale', frame_gen='off',
                               ultrawide='off', discord_rpc=True, pad_dead_zone=0, pad_speaker=100, fov=100,
+                              sound_output='auto',
                               quick_menu=True, quick_menu_hint=True)
         c.save_launcher(self._settings)
         return self.get_state()

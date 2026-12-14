@@ -5,10 +5,12 @@
  * play stale halves - a click every 10.7 ms. The lowest SDL queue level of
  * each window is steered to two buffers (silence prefill on underrun, ±3%
  * cadence corrections), which also absorbs device clock drift. Without an audio device (headless runs, GOW3_AUDIO=none)
- * ports only follow the clock. */
+ * ports only follow the clock. The Sound output setting picks what the 7.1 ports become: the device
+ * as it is, a stereo fold, or a 7.1 bed for Windows spatial sound (runtime_audio_spatial.c). */
 #define _GNU_SOURCE
 #include "runtime.h"
 #include "gpu/gow3gpu.h"
+#include "runtime_audio_spatial.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,12 +31,15 @@
 #define ERR_ALREADY_INIT ((int32_t)0x8026000E)
 #define ERR_NOT_INIT ((int32_t)0x8026000F)
 #define VOLUME_0DB 32768
+enum { SOUND_AUTO, SOUND_STEREO, SOUND_SURROUND }; /* gow3gpu_sound_output() */
 
 typedef struct {
     int used, type, channels, is_float, frames, sample_bytes, std_layout, downmix;
     int32_t volume[8];
     float extra_gain; /* pad speaker volume (launcher) */
-    SDL_AudioStream *stream;
+    SDL_AudioStream *stream; /* to the device, or (spatial) the queue the spatial stream reads */
+    int sound_mode, spatial, spatial_losses, speakers, reported_channels; /* 7.1 ports: Sound output */
+    uint64_t spatial_since_ns;
     uint64_t next_deadline_ns; /* next return of sceAudioOutOutput */
     int64_t adjust_ns; int window_min, window_count; /* queue level control */
     uint64_t last_output_us;
@@ -125,6 +130,18 @@ static float pad_speaker_gain(void) {
     percent=percent<0 ? 0 : percent>100 ? 100 : percent;
     return (float)percent/100.0f;
 }
+static int sound_mode(void) {
+    int mode=gow3gpu_sound_output();
+    return mode==SOUND_STEREO || mode==SOUND_SURROUND ? mode : SOUND_AUTO;
+}
+static int device_channels(void) {
+    SDL_AudioSpec device; int device_frames;
+    return SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&device,&device_frames) ? device.channels : 0;
+}
+static void open_device_stream(Port *p) {
+    SDL_AudioSpec spec={p->is_float ? SDL_AUDIO_F32 : SDL_AUDIO_S16, p->downmix ? 2 : p->channels, 48000};
+    p->stream=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,NULL,NULL);
+}
 #ifdef _WIN32
 /* When WASAPI cannot open a stream (SpartanPort ad2784f) and the user did not force a driver,
  * the audio subsystem is restarted on DirectSound, if no other port has a stream open yet. */
@@ -147,17 +164,72 @@ static void try_audio_fallback(Port *p, int id) {
     const char *new_driver = sdl_ready ? SDL_GetCurrentAudioDriver() : NULL;
     if (sdl_ready && new_driver && !strcmp(new_driver, "directsound")) {
         printf("Runtime: audio backend %s (fallback from wasapi)\n", new_driver);
-        SDL_AudioSpec device; int device_frames;
-        p->downmix = p->channels == 8 && SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &device, &device_frames)
-                     && device.channels == 2;
-        SDL_AudioSpec spec = {p->is_float ? SDL_AUDIO_F32 : SDL_AUDIO_S16, p->downmix ? 2 : p->channels, 48000};
-        p->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+        p->downmix = p->channels == 8 && (p->sound_mode == SOUND_STEREO || device_channels() == 2);
+        open_device_stream(p);
     } else {
         fprintf(stderr, "Runtime: directsound audio backend failed (current: %s, error: %s) for port %d\n",
                 new_driver ? new_driver : "none", SDL_GetError(), id);
     }
 }
 #endif
+/* The 7.1 bed for a device Windows mixes in stereo: the port's frames go to a queue that
+ * runtime_audio_spatial.c plays through Windows spatial sound. */
+static int open_spatial(Port *p, int id) {
+    const SDL_AudioSpec from={p->is_float ? SDL_AUDIO_F32 : SDL_AUDIO_S16,8,48000}, bed={SDL_AUDIO_F32,8,48000};
+    const char *why="";
+    if (p->spatial_losses>=3) why="the spatial stream kept stopping";
+    else if ((p->stream=SDL_CreateAudioStream(&from,&bed))) {
+        if (audio_spatial_add(p->stream,&why)) {
+            p->spatial=1; p->downmix=0; p->speakers=8; p->spatial_since_ns=now_ns();
+            return 1;
+        }
+        SDL_DestroyAudioStream(p->stream); p->stream=NULL;
+    } else why=SDL_GetError();
+    fprintf(stderr,"Runtime: 7.1 surround not available for port %d: %s; playing as Auto\n",id,why);
+    return 0;
+}
+/* Opens the port's stream for p->sound_mode. Auto: a 7.1 port goes to the device as it is, folded
+ * to stereo on a stereo device. Stereo: always folded. 7.1: a 5.1 or 7.1 device as in Auto; on a
+ * device Windows mixes in stereo (headphones) the spatial sound bed, or as Auto without one. */
+static void open_output(Port *p, int id) {
+    p->stream=NULL; p->downmix=0; p->spatial=0; p->speakers=2;
+    if (!sdl_audio()) return;
+    const int device=device_channels();
+    p->downmix=p->channels==8 && (p->sound_mode==SOUND_STEREO || device==2);
+    if (p->channels==8 && p->sound_mode!=SOUND_STEREO && device>=6) p->speakers=device>=8 ? 8 : 6;
+    if (!(p->channels==8 && p->sound_mode==SOUND_SURROUND && device<=2 && open_spatial(p,id))) {
+        open_device_stream(p);
+#ifdef _WIN32
+        if (!p->stream) try_audio_fallback(p, id);
+#endif
+        if (p->stream) SDL_ResumeAudioStreamDevice(p->stream);
+        else fprintf(stderr,"Runtime: SDL audio stream failed (%s); port %d uses the timer sink\n",SDL_GetError(),id);
+    }
+    if (p->channels==8 && p->stream) {
+        static const char *const names[3]={"auto","stereo","7.1"};
+        const char *name=SDL_GetAudioDeviceName(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
+        printf("Runtime: audio port %d sound output %s, Windows device \"%s\" %d ch -> %s\n",id,names[p->sound_mode],
+               name ? name : "?",device,
+               p->spatial ? "7.1 through spatial sound" : p->downmix ? "stereo downmix" : "all 8 channels to Windows");
+    }
+}
+static void close_output(Port *p) {
+    if (p->spatial) audio_spatial_remove(p->stream);
+    if (p->stream) SDL_DestroyAudioStream(p->stream);
+    p->stream=NULL; p->spatial=0;
+}
+/* The setting changed in the menu, or the spatial stream died (another default device, spatial sound
+ * turned off). With p->lock held. */
+static void reopen_output(Port *p, int id, int mode) {
+    const int was_downmix=p->downmix;
+    /* Same setting: the spatial stream died. Only quick deaths count towards giving up. */
+    p->spatial_losses=mode==p->sound_mode && now_ns()-p->spatial_since_ns<30000000000u ? p->spatial_losses+1 : 0;
+    close_output(p);
+    p->sound_mode=mode;
+    open_output(p,id);
+    p->window_count=0; p->adjust_ns=0;
+    if (p->dump && p->downmix!=was_downmix) { fclose(p->dump); p->dump=NULL; } /* one layout per dump file */
+}
 static ABI int32_t audio_open(int32_t user, int32_t type, int32_t index, uint32_t length, uint32_t freq, uint32_t param) {
     (void)user; (void)index;
     if (!initialized) return ERR_NOT_INIT;
@@ -179,18 +251,8 @@ static ABI int32_t audio_open(int32_t user, int32_t type, int32_t index, uint32_
     p->sample_bytes=p->is_float ? 4 : 2; p->frames=(int)length; p->std_layout=format>=6;
     for (int c=0;c<8;++c) p->volume[c]=VOLUME_0DB;
     p->extra_gain=type==4 ? pad_speaker_gain() : 1.0f;
-    if (sdl_audio()) {
-        SDL_AudioSpec device; int device_frames;
-        p->downmix=p->channels==8 && SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&device,&device_frames)
-                   && device.channels==2;
-        SDL_AudioSpec spec={p->is_float ? SDL_AUDIO_F32 : SDL_AUDIO_S16, p->downmix ? 2 : p->channels, 48000};
-        p->stream=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,NULL,NULL);
-#ifdef _WIN32
-        if (!p->stream) try_audio_fallback(p, id);
-#endif
-        if (p->stream) SDL_ResumeAudioStreamDevice(p->stream);
-        else fprintf(stderr,"Runtime: SDL audio stream failed (%s); port %d uses the timer sink\n",SDL_GetError(),id);
-    }
+    p->sound_mode=sound_mode();
+    open_output(p,id);
     p->stats=getenv("GOW3_AUDIO_STATS")!=NULL;
     const char *dump=getenv("GOW3_AUDIO_DUMP");
     if (dump) {
@@ -201,7 +263,7 @@ static ABI int32_t audio_open(int32_t user, int32_t type, int32_t index, uint32_
     ++ports_opened;
     pthread_mutex_unlock(&table_lock);
     printf("Runtime: audio port %d opened (type %d, %d ch, %s, %u frames%s)\n",id,type,p->channels,p->is_float ? "float" : "s16",length,
-           p->downmix ? ", downmixed to stereo" : "");
+           p->downmix ? ", downmixed to stereo" : p->spatial ? ", spatial 7.1" : "");
     return (type<<16) | id | 0x20000000;
 }
 static ABI int32_t audio_close(int32_t handle) {
@@ -210,10 +272,10 @@ static ABI int32_t audio_close(int32_t handle) {
     Port *p=port_of(handle,&error);
     if (p) {
         pthread_mutex_lock(&p->lock);
-        if (p->stream) SDL_DestroyAudioStream(p->stream);
+        close_output(p);
         if (p->dump) fclose(p->dump);
         p->dump=NULL;
-        p->stream=NULL; p->used=0;
+        p->used=0;
         pthread_mutex_unlock(&p->lock);
     }
     pthread_mutex_unlock(&table_lock);
@@ -227,6 +289,10 @@ static int32_t output_port(int32_t handle, const void *data, int pace) {
     pthread_mutex_unlock(&table_lock);
     if (!p) return error;
     pthread_mutex_lock(&p->lock);
+    if (data && p->channels==8) {
+        const int mode=sound_mode();
+        if (mode!=p->sound_mode || (p->spatial && !audio_spatial_alive())) reopen_output(p,(int)(p-ports),mode);
+    }
     size_t samples=(size_t)p->frames*(size_t)p->channels, bytes=samples*(size_t)p->sample_bytes;
     uint64_t period=(uint64_t)p->frames*1000000000u/48000u;
     if (data) {
@@ -326,7 +392,19 @@ static ABI int32_t audio_state(int32_t handle, PortState *state) {
     switch (p->type) {
     case 2: case 3: state->output=0x40; state->channel=1; break;          /* headphone */
     case 4: state->output=0x04; state->channel=1; state->volume=127; break; /* pad speaker */
-    default: state->output=0x01; state->channel=(uint8_t)(p->channels>2 ? 2 : p->channels); break;
+    default: {
+        state->output=0x01; state->channel=(uint8_t)(p->channels>2 ? 2 : p->channels);
+        /* 7.1 setting: the layout really played, so the game can see it. GOW3_AUDIO_STATE_CHANNELS=0
+           keeps the 2 reported otherwise. */
+        const char *report=getenv("GOW3_AUDIO_STATE_CHANNELS");
+        if (p->sound_mode==SOUND_SURROUND && p->speakers>2 && !(report && !strcmp(report,"0")))
+            state->channel=(uint8_t)p->speakers;
+        if (state->channel!=p->reported_channels) { /* what the game is told, and whether it asks at all */
+            p->reported_channels=state->channel;
+            printf("Runtime: audio port %d state asked by the game: %d channels\n",(int)(p-ports),state->channel);
+        }
+        break;
+    }
     }
     return 0;
 }

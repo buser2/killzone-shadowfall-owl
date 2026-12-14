@@ -547,6 +547,11 @@ void ControlsTab() {
         if (music_slot.load())
             SliderRow("Music", s.music_volume, 0, 100, "%d%%",
                       "Below 100%, replaces the game's own music volume (its menu stops at 50%). 0% mutes the music.");
+        static const char* const sound_labels[] = {"Auto", "Stereo", "7.1 surround"};
+        ChoiceRow("Sound output", s.sound_output, sound_labels, nullptr, 3,
+                  "Auto: all channels to surround speakers, else stereo. 7.1 surround: for spatial sound on "
+                  "headphones; turn on Windows Sonic, Dolby Atmos or DTS Headphone:X in Windows' sound settings "
+                  "(without it, stereo). Changes at once.");
         static const char* const trigger_labels[] = {"Off", "Light", "Medium", "Strong"};
         ChoiceRow("Adaptive triggers", s.adaptive_triggers, trigger_labels, nullptr, 4,
                   "OWL, DualSense: the same even resistance on L2 and R2, for every weapon. "

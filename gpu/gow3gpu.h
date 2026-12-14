@@ -59,6 +59,8 @@ typedef struct {
 void gow3gpu_input_settings(Gow3InputSettings *out);
 /* Controller speaker sounds, 0..100 percent (live). */
 int gow3gpu_pad_speaker_percent(void);
+/* OWL: the Sound output setting (live): 0 auto, 1 stereo, 2 7.1 surround (src/runtime_audio.c). */
+int gow3gpu_sound_output(void);
 /* OWL: DualSense adaptive triggers, 0 off .. 3 strong (live). */
 int gow3gpu_adaptive_triggers(void);
 /* Opens the quick menu (Resume / Settings / Exit game) over the game. */
