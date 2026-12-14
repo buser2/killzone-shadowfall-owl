@@ -17,6 +17,9 @@ to build.
   stick, GOW3_MOUSE_TEST_STICK=1). The right stick now goes through the same linear look path as
   the mouse: stick sensitivity 20-400% (100% = about 200 deg/s at full tilt) and a response curve
   (1.0 linear to 3.0, 1.6 default). Off restores the game's own curve. In-game menu and launcher.
+- RecompLauncher support (`recomplauncher.json`): it installs and updates OWL (OWL's own updates
+  are off then), passes your game and update folders, offers the main graphics settings, backs up
+  saves, and in Big Picture starts straight into the game.
 - Launcher "Check my setup": game files and version/region, paths, driver, Vulkan, VRAM, disk
   space, WebView2, overlays, each with a fix in plain words.
 - Launcher "Make bug report" (a zip of logs and settings, user folder paths removed) and a
