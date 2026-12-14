@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <limits>
+#include <string>
 #include "common/assert.h"
 #include "common/logging/log.h"
 #include "core/emulator_settings.h"
@@ -282,36 +283,80 @@ void Swapchain::FindPresentFormat() {
 }
 
 void Swapchain::FindPresentMode() {
+    // gow3: what the choice depends on (UpdateVsync compares these).
+    auto& settings = Gow3Settings::Get();
+    vsync = settings.vsync;
+    frame_gen = settings.frame_gen != Gow3Settings::FrameGenOff;
+    requested_mode = settings.present_mode;
+
     const auto [modes_result, modes] =
         instance.GetPhysicalDevice().getSurfacePresentModesKHR(surface);
     if (modes_result != vk::Result::eSuccess) {
         LOG_ERROR(Render, "Failed to query available present modes, falling back to Fifo as "
                           "guaranteed supported option.");
         present_mode = vk::PresentModeKHR::eFifo;
+        settings.present_mode_used = Gow3Settings::PresentFifo;
         return;
     }
+    const auto has = [&](vk::PresentModeKHR mode) { return std::ranges::find(modes, mode) != modes.cend(); };
+    std::string offered;
+    for (const auto mode : modes) {
+        offered += (offered.empty() ? "" : ", ") + vk::to_string(mode);
+    }
 
-    // gow3: VSync on is Fifo (no tearing, waits for the display); off is Mailbox when the
+    // gow3: Auto. VSync on is Fifo (no tearing, waits for the display); off is Mailbox when the
     // driver has it, else Immediate (tearing allowed), else Fifo. With frame generation, off is
     // Immediate first: Mailbox replaces a queued frame with the next one, so the generated
     // frame, presented half a game frame before the game's own, was often never shown, and it
     // keeps G-Sync / FreeSync from pacing the frames (issue #106).
-    vsync = Gow3Settings::Get().vsync;
-    frame_gen = Gow3Settings::Get().frame_gen != Gow3Settings::FrameGenOff;
-    const auto has = [&](vk::PresentModeKHR mode) { return std::ranges::find(modes, mode) != modes.cend(); };
     const auto first = frame_gen ? vk::PresentModeKHR::eImmediate : vk::PresentModeKHR::eMailbox;
     const auto second = frame_gen ? vk::PresentModeKHR::eMailbox : vk::PresentModeKHR::eImmediate;
     present_mode = vsync ? vk::PresentModeKHR::eFifo
                    : has(first) ? first
                    : has(second) ? second
                                  : vk::PresentModeKHR::eFifo;
-    std::printf("Swapchain: VSync %s%s (%s)\n", vsync ? "on" : "off", frame_gen ? ", frame generation" : "",
-                vk::to_string(present_mode).c_str());
+    if (requested_mode == Gow3Settings::PresentAuto) {
+        std::printf("Swapchain: VSync %s%s (%s)\n", vsync ? "on" : "off",
+                    frame_gen ? ", frame generation" : "", vk::to_string(present_mode).c_str());
+    } else {
+        // OWL: a chosen present mode, VSync ignored. One the surface lacks gives way to the
+        // nearest that keeps its point: Mailbox (no tearing) to Fifo, which every surface has;
+        // Immediate (least delay) to Mailbox, else Fifo.
+        const auto wanted = requested_mode == Gow3Settings::PresentFifo ? vk::PresentModeKHR::eFifo
+                            : requested_mode == Gow3Settings::PresentMailbox
+                                ? vk::PresentModeKHR::eMailbox
+                                : vk::PresentModeKHR::eImmediate;
+        if (wanted == vk::PresentModeKHR::eFifo || has(wanted)) {
+            present_mode = wanted;
+            std::printf("Swapchain: present mode %s as set%s (%s); VSync setting ignored\n",
+                        Gow3Settings::PresentModeName(requested_mode),
+                        frame_gen ? ", frame generation" : "", vk::to_string(present_mode).c_str());
+        } else {
+            present_mode = wanted == vk::PresentModeKHR::eImmediate && has(vk::PresentModeKHR::eMailbox)
+                               ? vk::PresentModeKHR::eMailbox
+                               : vk::PresentModeKHR::eFifo;
+            std::printf("Swapchain: present mode %s is not offered by this display and driver "
+                        "(offered: %s); using %s\n",
+                        Gow3Settings::PresentModeName(requested_mode), offered.c_str(),
+                        vk::to_string(present_mode).c_str());
+        }
+        if (frame_gen && present_mode == vk::PresentModeKHR::eMailbox) {
+            std::printf("Swapchain: Mailbox with frame generation can drop generated frames "
+                        "(Auto avoids it)\n");
+        }
+    }
+    std::printf("Swapchain: offered present modes: %s\n", offered.c_str());
+    settings.present_mode_used = present_mode == vk::PresentModeKHR::eMailbox
+                                     ? Gow3Settings::PresentMailbox
+                                 : present_mode == vk::PresentModeKHR::eImmediate
+                                     ? Gow3Settings::PresentImmediate
+                                     : Gow3Settings::PresentFifo;
 }
 
 void Swapchain::UpdateVsync() {
     const auto& settings = Gow3Settings::Get();
-    if (settings.vsync == vsync && (settings.frame_gen != Gow3Settings::FrameGenOff) == frame_gen) {
+    if (settings.vsync == vsync && (settings.frame_gen != Gow3Settings::FrameGenOff) == frame_gen &&
+        settings.present_mode == requested_mode) {
         return;
     }
     {

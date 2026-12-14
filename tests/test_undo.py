@@ -56,7 +56,7 @@ class UndoTests(unittest.TestCase):
                           {'language': 'es', 'fov': 100, 'frame_gen': 'dlss'}, code=1, slow=False)
         self.assertEqual(code, 1)
         self.assertEqual({k for k, _, _ in undo.changes(core)}, {'present_mode', 'frame_gen'})
-        self.assertIn('present_mode', undo.offer(core, 1, None).lower().replace(' ', '_'))
+        self.assertIn('Present mode: Auto → Immediate', undo.offer(core, 1, None))
         self.assertTrue(undo.restore(core))
         self.assertEqual(read_ini(core.SETTINGS_FILE)['present_mode'], 'auto')
         self.assertEqual(read_ini(core.SETTINGS_FILE)['cheat_god'], '1')  # not a reason to fail: kept
@@ -64,6 +64,12 @@ class UndoTests(unittest.TestCase):
         self.assertNotIn('frame_gen', launcher)
         self.assertEqual(launcher['language'], 'es')
         self.assertEqual(undo.changes(core), [])
+
+    def test_unknown_present_mode_reads_as_auto(self):
+        write_keys(core.SETTINGS_FILE, {'present_mode': 'Mailbox2'})
+        self.assertEqual(core.load_graphics()['present_mode'], 'auto')
+        write_keys(core.SETTINGS_FILE, {'present_mode': 'mailbox'})
+        self.assertEqual(core.load_graphics()['present_mode'], 'mailbox')
 
     def test_the_game_rewriting_its_file_is_not_a_change(self):
         self.start({'mip_lod_bias': '0', 'mouse_sens': '1.0'}, {'mouse_sens': 1.0})

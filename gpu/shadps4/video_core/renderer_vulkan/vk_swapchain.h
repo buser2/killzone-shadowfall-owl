@@ -89,8 +89,8 @@ public:
 
     void SetHDR(bool hdr);
 
-    /// gow3: VSync from the in-game menu (Gow3Settings::vsync); recreates the swapchain when it
-    /// changed. Present thread only.
+    /// gow3: VSync and present mode from the in-game menu (Gow3Settings); recreates the swapchain
+    /// when they or frame generation changed. Present thread only.
     void UpdateVsync();
 
     /// gow3: the display takes HDR10 / PQ (for the SDR-to-HDR output setting).
@@ -136,6 +136,7 @@ private:
     vk::PresentModeKHR present_mode;
     bool vsync = true; ///< the setting present_mode was chosen for
     bool frame_gen = false; ///< frame generation on when present_mode was chosen
+    int requested_mode = 0; ///< Gow3Settings::present_mode when present_mode was chosen
     vk::Extent2D extent;
     vk::SurfaceTransformFlagBitsKHR transform;
     vk::CompositeAlphaFlagBitsKHR composite_alpha;

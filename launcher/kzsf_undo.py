@@ -51,7 +51,7 @@ TEXTS = {
 # Settings key -> the launcher's text key for its name.
 LABELS = {'render_resolution': 'render_res', 'rcas': 'sharpen', 'mip_lod_bias': 'mip_bias',
           'game_dir': 'game_folder', 'update_dir': 'update_folder'}
-ON_OFF = {'vsync', 'fsr1', 'rcas', 'smaa', 'hdr_output', 'motion_blur', 'depth_of_field', 'bloom', 'film_grain',
+ON_OFF = {'vsync', 'frame_pacer', 'fast_loading', 'fsr1', 'rcas', 'smaa', 'hdr_output', 'motion_blur', 'depth_of_field', 'bloom', 'film_grain',
           'camera_shake', 'async_shaders', 'stale_readback', 'deferred_readback', 'smart_pending', 'precompile',
           'draw_pipe', 'nowait_writes', 'fast_locks', 'discord_rpc', 'mouse_look', 'mouse_invert',
           'quick_menu', 'quick_menu_hint'}
@@ -169,8 +169,10 @@ def _value_text(core, key, value):
     if value is None:
         return tr(core, 'default')
     if key in ON_OFF:
-        return tr(core, 'off' if value in (False, 0, '0', '') else 'on')
-    return str(value)
+        return tr(core, 'off' if value in (False, 0, '0', 'off', '') else 'on')
+    if key == 'present_mode' and value in core.PRESENT_MODES:
+        return core.tr('present_modes')[core.PRESENT_MODES.index(value)]
+    return tr(core, value) if value in ('on', 'off') else str(value)
 
 
 def describe(core, key, before, after):

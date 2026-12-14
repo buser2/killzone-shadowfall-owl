@@ -449,7 +449,8 @@ class Api:
             {'title': t('sec_frames'), 'items': [
                 select('fps_limit', 'fps_limit', c.FPS_LIMITS,
                        ['30 FPS', '60 FPS', '144 FPS', '240 FPS', t('fps_unlimited')], 'fps_limit_help'),
-                toggle('vsync', 'vsync', 'vsync_help'),
+                select('present_mode', 'present_mode', c.PRESENT_MODES, t('present_modes'), 'present_mode_help'),
+                toggle('vsync', 'vsync', 'vsync_help', show_if={'key': 'present_mode', 'in': ['auto']}),
                 toggle('frame_pacer', 'frame_pacer', 'frame_pacer_help'),
                 toggle('fast_loading', 'fast_loading', 'fast_loading_help'),
                 toggle('show_fps', 'show_fps'),

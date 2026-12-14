@@ -22,6 +22,9 @@ enum Preset : int { NativeAA = 0, Quality, Balanced, Performance, UltraPerforman
 /// Frame generation (vk_frame_generation.h): frames generated between two of the game's.
 enum FrameGen : int { FrameGenOff = 0, FrameGenFsr3 = 1, FrameGenDlss = 2, FrameGenCount };
 enum DebugView : int { DebugNone = 0, DebugReactive = 1, DebugMotion = 2, DebugViewCount };
+/// How frames are handed to the display (vk_swapchain.cpp).
+enum PresentMode : int { PresentAuto = 0, PresentFifo = 1, PresentMailbox = 2, PresentImmediate = 3,
+                         PresentModeCount };
 
 /// Live output resolutions: the upscaler's output and the UI host targets.
 inline constexpr int OutputWidths[] = {1280, 1920, 2560, 3840, 3200};
@@ -66,6 +69,11 @@ struct Values {
     // Graphics (gow3_graphics.h). Live: applied on the next frame.
     std::atomic<int> display_mode{0};
     std::atomic<bool> vsync{true};
+    /// OWL 1.1: PresentAuto follows vsync and frame generation; the others ask for that present
+    /// mode, vsync ignored. Live. GOW3_PRESENT_MODE (auto, fifo, mailbox, immediate).
+    std::atomic<int> present_mode{PresentAuto};
+    /// From the swapchain, for the menu: the mode in use (never PresentAuto once it exists).
+    std::atomic<int> present_mode_used{PresentAuto};
     /// OWL 1.1 (gow3_pacing.h). frame_pacer: flips go out at an even rhythm. fast_loading: no
     /// frame limit on loading screens. GOW3_FRAME_PACER, GOW3_FAST_LOADING.
     std::atomic<bool> frame_pacer{true};
@@ -247,5 +255,7 @@ float PresetScale(int preset);
 const char* PresetName(int preset);
 const char* UpscalerName(int upscaler);
 const char* FrameGenName(int frame_gen);
+/// The setting's value in gow3.ini: auto, fifo, mailbox, immediate.
+const char* PresentModeName(int mode);
 
 } // namespace Gow3Settings

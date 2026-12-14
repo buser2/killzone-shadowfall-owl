@@ -716,7 +716,25 @@ void ImageTab() {
     if (BeginRows("##display")) {
         ChoiceRow("Display mode", s.display_mode, G::DisplayModeNames.data(), nullptr, G::DisplayModeCount,
                   "Windowed, borderless window or exclusive fullscreen.");
-        CheckRow("VSync", s.vsync, "Waits for the monitor: no tearing, a little more input delay.");
+        // Read before the combo: a pick made now is applied by the swapchain at the next frame.
+        const int present = s.present_mode, present_used = s.present_mode_used;
+        static const char* const present_labels[] = {"Auto", "VSync (FIFO)", "Mailbox", "Immediate"};
+        ChoiceRow("Present mode", s.present_mode, present_labels, nullptr, Gow3Settings::PresentModeCount,
+                  "How frames reach the screen. Auto follows VSync below. FIFO: VSync. Mailbox: no "
+                  "tearing, less delay. Immediate: least delay, can tear (usual with G-Sync / FreeSync "
+                  "and a frame limit).");
+        if (present != Gow3Settings::PresentAuto && present_used != Gow3Settings::PresentAuto &&
+            present_used != present) {
+            InfoRow("", present_used == Gow3Settings::PresentMailbox
+                            ? "Not offered by this display: using Mailbox."
+                            : "Not offered by this display: using VSync (FIFO).");
+        }
+        ImGui::BeginDisabled(present != Gow3Settings::PresentAuto);
+        CheckRow("VSync", s.vsync,
+                 present != Gow3Settings::PresentAuto
+                     ? "Not used: Present mode decides. Set it to Auto to use this."
+                     : "Waits for the monitor: no tearing, a little more input delay.");
+        ImGui::EndDisabled();
         CheckRow("Frame pacer", s.frame_pacer,
                  "Shows frames at an even rhythm instead of as soon as they are ready: less judder, "
                  "up to one monitor refresh of extra delay.");
