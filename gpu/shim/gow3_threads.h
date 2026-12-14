@@ -37,6 +37,64 @@ inline void MakeBackground() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
 }
 
+/// OWL: one core as Windows' CPU sets describe it: its efficiency class (higher = faster cores on
+/// Intel hybrid CPUs, all equal elsewhere) and its CPU set ids (two with SMT).
+struct CoreInfo {
+    unsigned key;
+    unsigned efficiency;
+    std::vector<ULONG> ids;
+};
+
+/// OWL: picks the hot cores for PinHot. Only the fastest cores count (P-cores on Intel hybrid
+/// CPUs; before this, a 14900K's E-cores without SMT turned pinning off, and the "last cores" picked
+/// would have been E-cores): it needs 6 of them with SMT. The last `slots` of them become the hot
+/// ones; `rest` gets the other fast cores, plus the slower ones when `use_slow` (default; GOW3_PIN_ECORES=0
+/// keeps the game off them). Returns false and a reason when pinning doesn't apply.
+inline bool ChooseHotCores(const std::vector<CoreInfo>& cores, unsigned slots, bool use_slow,
+                           std::vector<std::vector<ULONG>>& hot, std::vector<ULONG>& rest, char* why,
+                           size_t why_size) {
+    unsigned top = 0;
+    for (const auto& core : cores) {
+        top = std::max(top, core.efficiency);
+    }
+    std::vector<const CoreInfo*> fast;
+    unsigned fast_logical = 0, slow = 0;
+    for (const auto& core : cores) {
+        if (core.efficiency == top) {
+            fast.push_back(&core);
+            fast_logical += unsigned(core.ids.size());
+        } else {
+            ++slow;
+        }
+    }
+    if (fast.size() < 6 || fast_logical < fast.size() * 2) {
+        std::snprintf(why, why_size, "needs SMT and 6 %scores (%u cores, %u threads)", slow ? "performance " : "",
+                      unsigned(fast.size()), fast_logical);
+        return false;
+    }
+    hot.assign(slots, {});
+    rest.clear();
+    const unsigned first_hot = unsigned(fast.size()) - slots;
+    for (unsigned i = 0; i < fast.size(); ++i) {
+        if (i >= first_hot) {
+            hot[i - first_hot] = fast[i]->ids;
+        } else {
+            rest.insert(rest.end(), fast[i]->ids.begin(), fast[i]->ids.end());
+        }
+    }
+    if (use_slow) {
+        for (const auto& core : cores) {
+            if (core.efficiency != top) {
+                rest.insert(rest.end(), core.ids.begin(), core.ids.end());
+            }
+        }
+    }
+    std::snprintf(why, why_size, "GPU threads on %u %scores of their own, the rest on %u of %u%s", slots,
+                  slow ? "performance " : "", first_hot, unsigned(fast.size()),
+                  !slow ? "" : use_slow ? " plus the efficiency cores" : " (efficiency cores left out)");
+    return true;
+}
+
 /// gow3: GOW3_PIN (OWL: default on, 0 = off): the GPU pipeline's three busy threads (command processor, draw recorder,
 /// Vulkan recorder: slots 0..2) each get a physical core of their own, and every other thread of
 /// the process stays off those cores (Windows CPU sets). They spin while waiting for each other,
@@ -81,35 +139,35 @@ inline void PinHot(unsigned slot) {
         if (!bytes || !get_info(buffer.data(), bytes, &bytes, GetCurrentProcess(), 0)) {
             return;
         }
-        std::map<unsigned, std::vector<ULONG>> cores; // (group, core) -> CPU set ids
-        unsigned logical = 0;
+        std::map<unsigned, CoreInfo> by_core; // (group, core) -> its CPU sets
         for (ULONG at = 0; at + sizeof(CpuSet) <= bytes;) {
             const auto* set = reinterpret_cast<const CpuSet*>(buffer.data() + at);
             if (set->size < sizeof(CpuSet)) {
                 break;
             }
             if (set->type == 0) {
-                cores[(unsigned(set->group) << 8) | set->core_index].push_back(set->id);
-                ++logical;
+                const unsigned key = (unsigned(set->group) << 8) | set->core_index;
+                auto& core = by_core[key];
+                core.key = key;
+                core.efficiency = set->efficiency;
+                core.ids.push_back(set->id);
             }
             at += set->size;
         }
-        if (cores.size() < 6 || logical < cores.size() * 2) {
-            std::printf("Threads: GOW3_PIN needs SMT and 6 cores (%u cores, %u threads)\n",
-                        unsigned(cores.size()), logical);
+        std::vector<CoreInfo> cores;
+        for (auto& [key, core] : by_core) {
+            cores.push_back(std::move(core));
+        }
+        const char* slow_env = std::getenv("GOW3_PIN_ECORES");
+        std::vector<std::vector<ULONG>> chosen;
+        std::vector<ULONG> rest;
+        char why[160];
+        if (!ChooseHotCores(cores, Slots, !(slow_env && slow_env[0] == '0'), chosen, rest, why, sizeof(why))) {
+            std::printf("Threads: GOW3_PIN %s\n", why);
             return;
         }
-        // The last cores are the hot ones; everything else is the process default.
-        std::vector<ULONG> rest;
-        unsigned index = 0;
-        const unsigned first_hot = unsigned(cores.size()) - Slots;
-        for (const auto& [core, ids] : cores) {
-            if (index >= first_hot) {
-                hot[index - first_hot] = ids;
-            } else {
-                rest.insert(rest.end(), ids.begin(), ids.end());
-            }
-            ++index;
+        for (unsigned i = 0; i < Slots; ++i) {
+            hot[i] = chosen[i];
         }
         if (!set_default(GetCurrentProcess(), rest.data(), ULONG(rest.size()))) {
             for (auto& ids : hot) {
@@ -118,8 +176,7 @@ inline void PinHot(unsigned slot) {
             return;
         }
         set_thread = thread_sets;
-        std::printf("Threads: GPU threads on %u cores of their own, the rest on %u of %u "
-                    "(GOW3_PIN)\n", Slots, first_hot, unsigned(cores.size()));
+        std::printf("Threads: %s (GOW3_PIN)\n", why);
     });
     if (set_thread && slot < Slots && !hot[slot].empty()) {
         set_thread(GetCurrentThread(), hot[slot].data(), ULONG(hot[slot].size()));

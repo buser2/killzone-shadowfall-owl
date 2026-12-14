@@ -1525,6 +1525,28 @@ static int cpu_supported(char *missing, size_t size) {
     return 1;
 }
 
+#ifdef _WIN32
+/* OWL 1.1 CPU quick wins (GOW3_POWER_TWEAKS=0 turns them off): Windows 11 runs a process it judges
+ * unimportant (window in the background, laptops on battery) in "efficiency mode" (EcoQoS: slower
+ * cores and clocks) and lets its timers run coarse; a game wants neither. 1 ms timer resolution keeps
+ * Sleep-based waits (frame limit, pacer) close to their target. */
+static void owl_power_tweaks(void) {
+    const char *off = getenv("GOW3_POWER_TWEAKS");
+    if (off && off[0] == '0') { puts("Power: efficiency mode and timer tweaks off (GOW3_POWER_TWEAKS=0)"); return; }
+    typedef struct { ULONG Version, ControlMask, StateMask; } Throttle;
+    Throttle t = {1, 0x1 | 0x4, 0}; /* execution speed + ignore timer resolution: never throttled */
+    typedef BOOL (WINAPI *SetInfo)(HANDLE, int, LPVOID, DWORD);
+    SetInfo set_info = (SetInfo)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetProcessInformation");
+    const BOOL eco = set_info && set_info(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &t, sizeof t);
+    typedef UINT (WINAPI *Period)(UINT);
+    HMODULE winmm = LoadLibraryA("winmm.dll");
+    Period begin = winmm ? (Period)(void *)GetProcAddress(winmm, "timeBeginPeriod") : NULL;
+    const UINT timer = begin ? begin(1) : 1;
+    printf("Power: efficiency mode %s, timer resolution %s\n", eco ? "off" : "not changed",
+           timer == 0 ? "1 ms" : "not changed");
+}
+#endif
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
 #ifndef _WIN32
@@ -1936,6 +1958,9 @@ int main(int argc, char **argv) {
     printf("Guest image base %p\n", (void *)image);
     if (gpu_enabled) gow3gpu_set_guest_image(image);
     music_volume_start();
+#ifdef _WIN32
+    owl_power_tweaks();
+#endif
     printf("Entering original x86-64 code at guest offset 0x%" PRIx64 "\n", entry);
     entered_game=1;
     struct { uint64_t argc; const char *argv[2]; } params = {1, {"/app0/eboot.bin", NULL}};
