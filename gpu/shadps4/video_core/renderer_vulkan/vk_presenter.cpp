@@ -13,7 +13,9 @@
 #include "video_core/renderdoc.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "gow3_overlay.h"
+#include "gow3_pacing.h"
 #include "gow3_settings.h"
+#include "common/thread.h"
 #include "gow3_graphics.h"
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
 #include "video_core/renderer_vulkan/vk_presenter.h"
@@ -1117,6 +1119,14 @@ void Presenter::PresentLoadingFrame() {
     present_scheduler.Finish();
 }
 
+void Presenter::Discard(Frame* frame) {
+    frame->discarded = true; // its rendering may still run: see GetRenderFrame
+    DebugState.IncFlipFrameNum();
+    std::scoped_lock lock{free_mutex};
+    free_queue.push(frame);
+    free_cv.notify_one();
+}
+
 void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame) {
     // Free the frame for reuse
     const auto free_frame = [&] {
@@ -1144,7 +1154,14 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
     // gow3: frame generation: the generated frame first, then the game's own, evenly spaced
     // over the interval between the game's frames (the generated one belongs to the time
     // before this frame). A frame shown again has none.
-    u32 generated = is_reusing_frame ? 0 : frame->generated_count;
+    // Loading screens with the cap lifted show the game's frames only (gow3_pacing.h).
+    u32 generated =
+        is_reusing_frame || Gow3Pacing::loading_uncapped ? 0 : frame->generated_count;
+    const auto count_present = [&] {
+        if (!is_reusing_frame && is_game_frame && !Gow3Pacing::loading_uncapped) {
+            Gow3Pacing::presents.Add(std::chrono::steady_clock::now());
+        }
+    };
     const auto start = std::chrono::steady_clock::now();
     if (!is_reusing_frame && is_game_frame) {
         const double ms =
@@ -1166,6 +1183,10 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
         generated = 0;
     }
     const auto wait_until = [](std::chrono::steady_clock::time_point at) {
+        if (Gow3Settings::Get().frame_pacer) {
+            Common::PreciseSleepUntil(at); // the high-resolution timer: even generated frames
+            return;
+        }
         // The system sleep is coarse: sleep most of the way, then spin.
         constexpr auto spin = std::chrono::microseconds(1500);
         const auto now = std::chrono::steady_clock::now();
@@ -1187,6 +1208,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
         if (!PresentImage(frame, frame->generated[shown].image, false)) {
             break;
         }
+        count_present();
     }
     if (shown && !behind()) {
         wait_until(start + step * shown);
@@ -1195,6 +1217,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
         free_frame();
         return;
     }
+    count_present();
 
     free_frame();
     if (!is_reusing_frame && is_game_frame) {
@@ -1409,8 +1432,19 @@ Frame* Presenter::GetRenderFrame() {
         }
     }
 
+    const bool discarded = std::exchange(frame->discarded, false);
     if (frame->width != expected_frame_width || frame->height != expected_frame_height ||
         frame->is_hdr != swapchain.GetHDR()) {
+        // gow3: a frame that was never presented has no present fence for its last rendering.
+        if (discarded) {
+            const vk::SemaphoreWaitInfo wait_info{.semaphoreCount = 1,
+                                                  .pSemaphores = &frame->ready_semaphore,
+                                                  .pValues = &frame->ready_tick};
+            const auto waited = device.waitSemaphores(wait_info, 1'000'000'000);
+            if (waited != vk::Result::eSuccess) {
+                LOG_WARNING(Render_Vulkan, "Waiting for a skipped frame: {}", vk::to_string(waited));
+            }
+        }
         RecreateFrame(frame, expected_frame_width, expected_frame_height);
     }
 

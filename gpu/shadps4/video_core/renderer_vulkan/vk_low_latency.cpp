@@ -10,6 +10,7 @@
 #include <deque>
 #include <mutex>
 
+#include "gow3_pacing.h"
 #include "gow3_settings.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 
@@ -54,7 +55,9 @@ int WantedMode() {
 
 /// Caller holds mutex.
 void ApplyMode() {
-    const int mode = WantedMode();
+    // Off while a loading screen is uncapped: most of its frames are not presented, so the
+    // driver would not end the sleeps.
+    const int mode = Gow3Pacing::loading_uncapped ? 0 : WantedMode();
     const u32 fps = frame_limit.load(std::memory_order_relaxed);
     // GOW3_REFLEX_LIMIT=0: Reflex does not pace frames itself (the present thread's limiter only).
     static const bool own_limit = [] {

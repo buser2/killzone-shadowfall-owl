@@ -66,6 +66,10 @@ struct Values {
     // Graphics (gow3_graphics.h). Live: applied on the next frame.
     std::atomic<int> display_mode{0};
     std::atomic<bool> vsync{true};
+    /// OWL 1.1 (gow3_pacing.h). frame_pacer: flips go out at an even rhythm. fast_loading: no
+    /// frame limit on loading screens. GOW3_FRAME_PACER, GOW3_FAST_LOADING.
+    std::atomic<bool> frame_pacer{true};
+    std::atomic<bool> fast_loading{true};
     /// NVIDIA Reflex (VK_NV_low_latency2): 0 off, 1 on, 2 on with boost. GOW3_REFLEX.
     std::atomic<int> reflex{0};
     std::atomic<bool> reflex_supported{false};

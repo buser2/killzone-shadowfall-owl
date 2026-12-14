@@ -40,6 +40,7 @@ struct Frame {
     vk::Fence present_done;
     vk::Semaphore ready_semaphore;
     u64 ready_tick;
+    bool discarded{false}; ///< gow3: given back without a present (loading screen)
     bool is_hdr{false};
     u8 id{};
     vk::Format format{}; ///< gow3: of `image` (screenshots)
@@ -111,6 +112,8 @@ public:
     void Present(Frame* frame, bool is_reusing_frame = false, bool is_game_frame = true);
     /// gow3: a black frame with the loading screen (Gow3Overlay::SetLoading) only.
     void PresentLoadingFrame();
+    /// gow3: a game frame that is not shown (uncapped loading screen) goes back to the queue.
+    void Discard(Frame* frame);
     Frame* PrepareLastFrame();
 
 private:

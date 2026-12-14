@@ -717,6 +717,11 @@ void ImageTab() {
         ChoiceRow("Display mode", s.display_mode, G::DisplayModeNames.data(), nullptr, G::DisplayModeCount,
                   "Windowed, borderless window or exclusive fullscreen.");
         CheckRow("VSync", s.vsync, "Waits for the monitor: no tearing, a little more input delay.");
+        CheckRow("Frame pacer", s.frame_pacer,
+                 "Shows frames at an even rhythm instead of as soon as they are ready: less judder, "
+                 "up to one monitor refresh of extra delay.");
+        CheckRow("Fast loading", s.fast_loading,
+                 "No frame limit on loading screens, so they finish sooner.");
         if (s.reflex_supported) {
             static const char* const reflex_labels[] = {"Off", "On", "On + Boost"};
             ChoiceRow("NVIDIA Reflex", s.reflex, reflex_labels, nullptr, 3,
