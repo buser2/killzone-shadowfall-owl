@@ -529,6 +529,10 @@ class Api:
                     slider('pad_look_curve', 'pad_look_curve', 10, 30, 1, '', 'pad_look_curve_help', default=16,
                            show_if={'key': 'pad_look', 'in': ['1']}),
                     slider('pad_speaker', 'pad_speaker', 0, 100, 5, '%', default=100),
+                    select('light_strip', 'light_strip', c.LIGHT_STRIPS, t('light_strip_modes'), 'light_strip_help'),
+                    {'type': 'color', 'key': 'light_strip_color', 'label': t('light_strip_color'), 'help': '',
+                     'presets': [list(p) for p in zip(c.LIGHT_PRESETS, t('light_strip_presets'))],
+                     'show_if': {'key': 'light_strip', 'in': ['custom']}},
                     {'type': 'help', 'help': t('pad_extra_help')},
                     toggle('quick_menu', 'quick_menu'),
                     toggle('quick_menu_hint', 'quick_menu_hint'),
@@ -610,7 +614,7 @@ class Api:
         values = dict(self._graphics)
         for key in ('window_size', 'mouse_look', 'mouse_sens', 'mouse_invert', 'mouse_turn_boost', 'smart_pending',
                     'precompile', 'draw_pipe', 'nowait_writes', 'fast_locks', 'res_method', 'discord_rpc', 'pad_dead_zone',
-                    'pad_look', 'pad_look_sens', 'pad_look_curve',
+                    'pad_look', 'pad_look_sens', 'pad_look_curve', 'light_strip', 'light_strip_color',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'prompt_style', 'upscale_quality',
                     'check_updates', 'game_language', 'menu_combo', 'graphics_preset'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
@@ -622,6 +626,9 @@ class Api:
             values['graphics_preset'] = 'custom'
         if values['sound_output'] not in c.SOUND_OUTPUTS:
             values['sound_output'] = 'auto'
+        if values['light_strip'] not in c.LIGHT_STRIPS:
+            values['light_strip'] = 'game'
+        values['light_strip_color'] = c.light_color(values['light_strip_color'])
         if values['upscale_quality'] not in c.UPSCALE_QUALITIES:
             values['upscale_quality'] = 'native'
         values['launcher_theme'] = s.get('launcher_theme') if s.get('launcher_theme') in THEMES else 'vektan'
@@ -732,6 +739,8 @@ class Api:
             value = c.turn_boost(value)
         elif key == 'mouse_sens':
             value = max(0.2, min(10.0, round(float(value) * 10) / 10))
+        elif key == 'light_strip_color':
+            value = c.light_color(value)
         elif key in ('pad_dead_zone', 'pad_speaker', 'music_volume', 'prompt_style', 'menu_combo', 'pad_look_sens',
                      'pad_look_curve'):
             value = int(value)
@@ -777,7 +786,8 @@ class Api:
     def reset_controls(self):
         self._settings.update(key_map={}, pad_map={}, mouse_look=True, mouse_sens=1.0, mouse_invert=False,
                               mouse_turn_boost=6, pad_dead_zone=0, pad_speaker=100, quick_menu=True,
-                              quick_menu_hint=True)
+                              quick_menu_hint=True, light_strip='game',
+                              light_strip_color=self._core.LAUNCHER_DEFAULTS['light_strip_color'])
         self._core.save_launcher(self._settings)
         self.set('vibration', '100')
         return self.get_state()
@@ -790,7 +800,8 @@ class Api:
                               mouse_invert=False, mouse_turn_boost=6, smart_pending=True, precompile=True,
                               draw_pipe=True, nowait_writes=True, fast_locks=True, res_method='upscale', frame_gen='off',
                               ultrawide='off', discord_rpc=True, pad_dead_zone=0, pad_speaker=100, fov=100,
-                              sound_output='auto',
+                              sound_output='auto', light_strip='game',
+                              light_strip_color=c.LAUNCHER_DEFAULTS['light_strip_color'],
                               quick_menu=True, quick_menu_hint=True)
         c.save_launcher(self._settings)
         return self.get_state()
@@ -1123,9 +1134,14 @@ class Api:
             return
         self._emit('playing', {'playing': False})
         self.cache_size()
+        undo = '' if code in (0, None) else kzsf_undo.offer(c, code, self._run_dir)
+        # The in-game menu's changes (gow3.ini: controls, key bindings): read them again, or the
+        # next save here would put the old ones back.
+        self._settings = c.load_launcher()
+        self._graphics = c.load_graphics()
+        self._emit('state', self.get_state())
         if code in (0, None):  # closed normally (closing the window exits with 0)
             return
-        undo = kzsf_undo.offer(c, code, self._run_dir)
         if undo:
             self._emit('undo', {'text': undo, 'logs': self._t('open_logs_q'), 'later': kzsf_undo.tr(c, 'not_now'),
                                 'restore': kzsf_undo.tr(c, 'restore')})

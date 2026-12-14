@@ -177,6 +177,18 @@ function texpackControl(item) {
   return [h('div.select', sel), chip, button];
 }
 
+// The light strip's colour: the saved value is 'r,g,b', the picker's '#rrggbb'.
+function colorControl(item) {
+  const hex = (rgb) => '#' + String(rgb).split(',').map(n => Number(n).toString(16).padStart(2, '0')).join('');
+  const rgb = (value) => [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16)).join(',');
+  const input = h('input.color', { type: 'color', value: hex(S.values[item.key]) });
+  input.addEventListener('change', () => setValue(item.key, rgb(input.value)));
+  return [input, item.presets.map(([value, label]) => h('button.btn.ghost', { onclick: () => {
+    input.value = hex(value);
+    setValue(item.key, value);
+  } }, h('span.swatch', { style: `background:${hex(value)}` }), label))];
+}
+
 function row(item) {
   if (item.type === 'help') return h('div.row-help', helpText(item.help));
   let control;
@@ -188,6 +200,7 @@ function row(item) {
                  toggleControl(item.key)];
       break;
     case 'slider': control = sliderControl(item); break;
+    case 'color': control = colorControl(item); wide = true; break;
     case 'fsr4': control = fsr4Control(); wide = true; break;
     case 'texpack': control = texpackControl(item); wide = true; break;
     case 'keys_info': control = h('div.keys-row', item.keys.map(k => h('span.keycap.static', k))); wide = true; break;
@@ -247,7 +260,7 @@ function keysSection(section) {
   return [section.help ? h('div.banner.info', icon('info'), h('div', section.help)) : null,
     h('div.keys-grid', section.groups.map(group => h('section.card', h('div.card-head', h('div.card-title', group.title)),
       group.buttons.map(b => {
-        const key = S.key_map[b.name] || b.key;
+        const key = b.name in S.key_map ? S.key_map[b.name] : b.key;  // '' is unbound
         const cap = h(`button.keycap${ui.capturing === b.name ? '.capturing' : ''}`, { 'data-name': b.name,
           onclick: (e) => { e.stopPropagation(); startCapture(b.name); } }, ui.capturing === b.name ? T('press_key') : key || '—');
         return h('div.bind', psBadge(b), h('span.bind-name', (S.texts.buttons || {})[b.name] || b.label), cap);

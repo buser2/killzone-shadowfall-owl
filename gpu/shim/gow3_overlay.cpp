@@ -18,6 +18,7 @@
 
 #include <SDL3/SDL.h>
 #include "gow3_settings.h"
+#include "gow3_bindings.h"
 #include "gow3_orbs.h"
 #include "gow3_actors.h"
 #include "gow3_graphics.h"
@@ -104,6 +105,10 @@ std::string notice_text;
 std::atomic<s64> notice_until{0}; // steady_clock milliseconds
 bool dirty = false; // settings changed while open: saved on close
 int requested_tab = -1; // switch on the next frame (L1/R1, Q/E, menu opened)
+// OWL: the action whose key the next key or mouse button sets (HandleCaptureEvent), -1 none, and
+// why the last one was refused. Guarded by imgui_mutex.
+int capture_action = -1;
+bool capture_refused = false;
 // The game's text dialog (SetTextEntry), guarded by imgui_mutex.
 bool text_entry_active = false;
 std::string text_entry_prompt, text_entry_text;
@@ -129,6 +134,7 @@ void SetOpen(bool value) {
         return;
     }
     ImGui::GetIO().MouseDrawCursor = value;
+    capture_action = -1;
     if (value) {
         requested_tab = Gow3Settings::Get().menu_tab;
     }
@@ -396,13 +402,6 @@ void GameTab() {
     auto& s = Gow3Settings::Get();
     // gow3: God of War III's multipliers and enemy bar are hidden in games where none of their code
     // signatures matched (Killzone Shadow Fall, whose cheats have a tab of their own).
-    ImGui::SeparatorText("Controller");
-    if (BeginRows("##controller")) {
-        SliderRow("Vibration", s.vibration, 0, 100, "%d%%",
-                  "Strength of the controller's vibration. 0% turns it off.");
-        ImGui::EndTable();
-    }
-
     if (!s.red_orbs_supported.load() && !s.orb_pickup_supported.load() && !s.damage_supported.load() &&
         !s.actor_watch_supported.load()) {
         return;
@@ -502,9 +501,84 @@ void CheatsTab() {
     }
 }
 
-void ControlsTab() {
+// OWL 1.1: the controls, split by device; the sound rows have a tab of their own.
+void SoundTab() {
     auto& s = Gow3Settings::Get();
-    ImGui::SeparatorText("Mouse");
+    ImGui::SeparatorText("Sound");
+    if (BeginRows("##sound")) {
+        if (music_slot.load())
+            SliderRow("Music", s.music_volume, 0, 100, "%d%%",
+                      "Below 100%, replaces the game's own music volume (its menu stops at 50%). 0% mutes the music.");
+        static const char* const sound_labels[] = {"Auto", "Stereo", "7.1 surround"};
+        ChoiceRow("Sound output", s.sound_output, sound_labels, nullptr, 3,
+                  "Auto: all channels to surround speakers, else stereo. 7.1 surround: for spatial sound on "
+                  "headphones; turn on Windows Sonic, Dolby Atmos or DTS Headphone:X in Windows' sound settings "
+                  "(without it, stereo). Changes at once.");
+        SliderRow("Controller speaker", s.pad_speaker, 0, 100, "%d%%",
+                  "Sounds the PS4 sends to the controller's speaker; here they play on your speakers.");
+        ImGui::EndTable();
+    }
+}
+
+void StoreBindings(bool pad, const Gow3Bindings::Values& values) {
+    Gow3Settings::SetButtonSpec(pad, Gow3Bindings::Spec(values, pad));
+    dirty = true;
+}
+
+// The action list with each one's key (GOW3_KEY_MAP): a click waits for the new key or mouse
+// button (HandleCaptureEvent). The maps apply at the next pad sample.
+void KeyBindings() {
+    namespace B = Gow3Bindings;
+    static const bool mouse_look = [] {
+        const char* env = std::getenv("GOW3_MOUSE_LOOK");
+        return env && env[0] == '1';
+    }();
+    ImGui::SeparatorText("Key bindings");
+    ImGui::TextDisabled("Choose an action, then press a key, a mouse button or turn the wheel. Esc cancels.");
+    if (capture_refused) {
+        ImGui::TextColored(ImVec4(0.85f, 0.72f, 0.45f, 1.0f),
+                           "That key is used by the game or the port: press another one.");
+    }
+    const std::string spec = Gow3Settings::ButtonSpec(false);
+    const B::Values values = B::Parse(spec, false);
+    for (const B::Group& group : B::Groups) {
+        ImGui::TextDisabled("%s", group.title);
+        if (!BeginRows(group.title)) {
+            continue;
+        }
+        for (int i = group.first; i < group.first + group.count; ++i) {
+            const B::Action& action = B::Actions[i];
+            std::string value = values[i];
+            // L2 / R2 are on the mouse only with mouse look (runtime_pad.c).
+            if (!mouse_look && action.fixed_pad && value == action.key && value.rfind("Mouse", 0) == 0) {
+                value.clear();
+            }
+            Row(action.label);
+            const std::string text = " " + (capture_action == i ? std::string("Press a key...  (Esc cancels)")
+                                            : value.empty()     ? std::string("-")
+                                                                : value) + " ###key";
+            if (ImGui::Button(text.c_str(), ImVec2(-FLT_MIN, 0.0f))) {
+                capture_action = i;
+                capture_refused = false;
+            }
+            Help("Takes effect at once and is saved for the launcher too. A key used elsewhere swaps places. "
+                 "The game's own on-screen key icons may show the old keys until a restart.");
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (ImGui::Button("Reset keys to defaults")) {
+        capture_action = -1;
+        Gow3Settings::SetButtonSpec(false, "");
+        dirty = true;
+        std::puts("Controls: keys reset to defaults");
+    }
+    Help("Every key back to its default.");
+}
+
+void MouseKeyboardTab() {
+    auto& s = Gow3Settings::Get();
+    ImGui::SeparatorText("Mouse look");
     if (BeginRows("##mouse")) {
         FloatSliderRow("Sensitivity", s.mouse_sens, 0.2f, 10.0f, "%.1f",
                        "How far the camera turns for the mouse's motion (about 1 is recommended).");
@@ -513,6 +587,150 @@ void ControlsTab() {
         CheckRow("Invert Y axis", s.mouse_invert, "Moving the mouse up looks down.");
         ImGui::EndTable();
     }
+    ImGui::TextDisabled("Mouse look on or off: in the launcher (Controls).");
+    ImGui::TextDisabled("OWL drone: hold Delete and move the mouse (a finger on the touchpad).");
+    KeyBindings();
+}
+
+// The controller button of each action (GOW3_PAD_MAP), as the launcher's lists.
+void PadMapping() {
+    namespace B = Gow3Bindings;
+    static const std::array<const char*, B::PadButtonCount> labels = [] {
+        std::array<const char*, B::PadButtonCount> out{};
+        for (int i = 0; i < B::PadButtonCount; ++i) out[i] = B::PadButtons[i].label;
+        return out;
+    }();
+    ImGui::SeparatorText("Button mapping");
+    B::Values values = B::Parse(Gow3Settings::ButtonSpec(true), true);
+    if (BeginRows("##pad_map")) {
+        for (int i = 0; i < B::ActionCount; ++i) {
+            const B::Action& action = B::Actions[i];
+            if (action.fixed_pad) {
+                continue; // the triggers and the left stick
+            }
+            int current = -1;
+            for (int b = 0; b < B::PadButtonCount; ++b) {
+                if (values[i] == B::PadButtons[b].value) current = b;
+            }
+            Row(action.label);
+            if (ImGui::BeginCombo("##value", current >= 0 ? labels[current] : values[i].c_str())) {
+                for (int b = 0; b < B::PadButtonCount; ++b) {
+                    if (ImGui::Selectable(labels[b], b == current) && b != current) {
+                        values[i] = B::PadButtons[b].value;
+                        StoreBindings(true, values);
+                        std::printf("Controls: controller %s = %s\n", action.name, B::PadButtons[b].value);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            Help("The controller button that does this. Takes effect at once; saved for the launcher too.");
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (ImGui::Button("Reset buttons to defaults")) {
+        Gow3Settings::SetButtonSpec(true, "");
+        dirty = true;
+        std::puts("Controls: controller buttons reset to defaults");
+    }
+    Help("Every controller button back to its default.");
+}
+
+void LightStripRows() {
+    auto& s = Gow3Settings::Get();
+    ImGui::SeparatorText("Light strip");
+    if (!BeginRows("##light")) {
+        return;
+    }
+    static const char* const mode_labels[] = {"Game colours", "Custom colour", "Off"};
+    ChoiceRow("Light strip", s.light_strip, mode_labels, nullptr, Gow3Settings::LightStripCount,
+              "DualSense, DualShock 4. Game colours: what the game sends. Custom colour: always yours. "
+              "Off: dark. Changes at once.");
+    ImGui::BeginDisabled(s.light_strip != Gow3Settings::LightStripCustom);
+    const uint32_t stored = s.light_strip_color.load();
+    float color[3] = {float(stored >> 16 & 0xff) / 255.0f, float(stored >> 8 & 0xff) / 255.0f,
+                      float(stored & 0xff) / 255.0f};
+    Row("Colour");
+    if (ImGui::ColorEdit3("##value", color, ImGuiColorEditFlags_Uint8)) {
+        const auto byte = [](float v) { return uint32_t(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+        Store(s.light_strip_color, byte(color[0]) << 16 | byte(color[1]) << 8 | byte(color[2]), true);
+    }
+    Help("The light strip's colour with Custom colour. A darker colour is a dimmer light.");
+    ImGui::PopID();
+    Row("Presets");
+    static constexpr struct { const char* name; uint32_t color; } presets[] = {
+        {"Helghast red", Gow3Settings::LightStripDefaultColor}, {"VSA blue", 0x005AFF}, {"White", 0xFFFFFF}};
+    for (int i = 0; i < 3; ++i) {
+        if (i) {
+            ImGui::SameLine();
+        }
+        if (ImGui::Button(presets[i].name)) {
+            Store(s.light_strip_color, presets[i].color, true);
+        }
+        Help("The light strip's colour with Custom colour.");
+    }
+    ImGui::PopID();
+    ImGui::EndDisabled();
+    ImGui::EndTable();
+}
+
+void ControllerTab() {
+    auto& s = Gow3Settings::Get();
+    ImGui::SeparatorText("Sticks");
+    if (BeginRows("##sticks")) {
+        CheckRow("OWL stick aiming", s.pad_look,
+                 "Right stick turns in step with how far you push it (like the mouse). Off: the game's own curve, "
+                 "slow until the stick reaches its edge.");
+        ImGui::BeginDisabled(!s.pad_look.load());
+        SliderRow("Stick sensitivity", s.pad_look_sens, 20, 400, "%d%%", "How fast the view turns at full deflection.");
+        SliderRow("Stick response curve", s.pad_look_curve, 10, 30, "%d",
+                  "10: linear. Higher: finer aim near the centre, faster at the edge. 16 by default.");
+        ImGui::EndDisabled();
+        SliderRow("Stick dead zone", s.pad_dead_zone, 0, 30, "%d%%",
+                  "Raise it if the camera or character moves on its own (worn stick).");
+        ImGui::EndTable();
+    }
+    ImGui::SeparatorText("Vibration and triggers");
+    if (BeginRows("##rumble")) {
+        SliderRow("Vibration", s.vibration, 0, 100, "%d%%", "0% turns vibration off.");
+        static const char* const trigger_labels[] = {"Off", "Light", "Medium", "Strong"};
+        ChoiceRow("Adaptive triggers", s.adaptive_triggers, trigger_labels, nullptr, 4,
+                  "OWL, DualSense: the same even resistance on L2 and R2, for every weapon. "
+                  "Best over USB.");
+        ImGui::EndTable();
+    }
+    ImGui::SeparatorText("Gyro");
+    if (BeginRows("##gyro")) {
+        static const char* const gyro_labels[] = {"Off", "While aiming (L2)", "Always"};
+        ChoiceRow("Gyro aiming", s.gyro_aim, gyro_labels, nullptr, 3,
+                  "OWL: turn the controller to aim (DualSense, DualShock 4). Needs mouse look on "
+                  "in the launcher (it uses the same direct aim).");
+        FloatSliderRow("Gyro sensitivity", s.gyro_sens, 0.2f, 4.0f, "%.1f",
+                       "How far the camera turns for the controller's turn.");
+        CheckRow("Invert gyro up/down", s.gyro_invert, "Tilting the controller up looks down.");
+        ImGui::EndTable();
+    }
+    LightStripRows();
+    PadMapping();
+    ImGui::SeparatorText("Port menu");
+    if (BeginRows("##port_menu")) {
+        CheckRow(PadText("Hold Share for the quick menu", "Hold View for the quick menu",
+                         "Hold - for the quick menu"),
+                 s.quick_menu,
+                 "Holding it about a second opens Resume / Settings / Exit game; a short press still "
+                 "clicks the touchpad.");
+        static const char* const combo_labels[] = {"R3 + L2", "L3 + R3", "Share + Options", "None (Insert only)"};
+        ChoiceRow("Menu shortcut", s.menu_combo, combo_labels, nullptr, 4,
+                  "Controller buttons that open this menu.");
+        CheckRow("Tips at startup", s.quick_menu_hint,
+                 "A short note when the game starts: the OWL (hold Delete and move the mouse) and the quick menu.");
+        ImGui::EndTable();
+    }
+}
+
+// Field of view, camera shake and the button icons of the HUD (Image tab).
+void CameraAndHudRows() {
+    auto& s = Gow3Settings::Get();
     ImGui::SeparatorText("Camera");
     if (BeginRows("##camera")) {
         const bool fov_ready = fov_cell.load() != nullptr;
@@ -537,63 +755,15 @@ void ControlsTab() {
         ImGui::EndDisabled();
         ImGui::EndTable();
     }
-    ImGui::SeparatorText("Controller");
-    if (BeginRows("##controller")) {
-        SliderRow("Vibration", s.vibration, 0, 100, "%d%%", "0% turns vibration off.");
-        SliderRow("Stick dead zone", s.pad_dead_zone, 0, 30, "%d%%",
-                  "Raise it if the camera or character moves on its own (worn stick).");
-        CheckRow("OWL stick aiming", s.pad_look,
-                 "Right stick turns in step with how far you push it (like the mouse). Off: the game's own curve, "
-                 "slow until the stick reaches its edge.");
-        ImGui::BeginDisabled(!s.pad_look.load());
-        SliderRow("Stick sensitivity", s.pad_look_sens, 20, 400, "%d%%", "How fast the view turns at full deflection.");
-        SliderRow("Stick response curve", s.pad_look_curve, 10, 30, "%d",
-                  "10: linear. Higher: finer aim near the centre, faster at the edge. 16 by default.");
-        ImGui::EndDisabled();
-        SliderRow("Controller speaker", s.pad_speaker, 0, 100, "%d%%",
-                  "Sounds the PS4 sends to the controller's speaker; here they play on your speakers.");
-        if (music_slot.load())
-            SliderRow("Music", s.music_volume, 0, 100, "%d%%",
-                      "Below 100%, replaces the game's own music volume (its menu stops at 50%). 0% mutes the music.");
-        static const char* const sound_labels[] = {"Auto", "Stereo", "7.1 surround"};
-        ChoiceRow("Sound output", s.sound_output, sound_labels, nullptr, 3,
-                  "Auto: all channels to surround speakers, else stereo. 7.1 surround: for spatial sound on "
-                  "headphones; turn on Windows Sonic, Dolby Atmos or DTS Headphone:X in Windows' sound settings "
-                  "(without it, stereo). Changes at once.");
-        static const char* const trigger_labels[] = {"Off", "Light", "Medium", "Strong"};
-        ChoiceRow("Adaptive triggers", s.adaptive_triggers, trigger_labels, nullptr, 4,
-                  "OWL, DualSense: the same even resistance on L2 and R2, for every weapon. "
-                  "Best over USB.");
-        static const char* const gyro_labels[] = {"Off", "While aiming (L2)", "Always"};
-        ChoiceRow("Gyro aiming", s.gyro_aim, gyro_labels, nullptr, 3,
-                  "OWL: turn the controller to aim (DualSense, DualShock 4). Needs mouse look on "
-                  "in the launcher (it uses the same direct aim).");
-        FloatSliderRow("Gyro sensitivity", s.gyro_sens, 0.2f, 4.0f, "%.1f",
-                       "How far the camera turns for the controller's turn.");
-        CheckRow("Invert gyro up/down", s.gyro_invert, "Tilting the controller up looks down.");
-        CheckRow(PadText("Hold Share for the quick menu", "Hold View for the quick menu",
-                         "Hold - for the quick menu"),
-                 s.quick_menu,
-                 "Holding it about a second opens Resume / Settings / Exit game; a short press still "
-                 "clicks the touchpad.");
-        static const char* const combo_labels[] = {"R3 + L2", "L3 + R3", "Share + Options", "None (Insert only)"};
-        ChoiceRow("Menu shortcut", s.menu_combo, combo_labels, nullptr, 4,
-                  "Controller buttons that open this menu.");
-        CheckRow("Tips at startup", s.quick_menu_hint,
-                 "A short note when the game starts: the OWL (hold Delete and move the mouse) and the quick menu.");
-        ImGui::EndTable();
-    }
-    ImGui::SeparatorText("Keyboard and mouse");
+    ImGui::SeparatorText("HUD");
     if (BeginRows("##prompts")) {
         static const char* const prompt_labels[] = {"Automatic", "Keyboard and mouse", "PS4", "Xbox"};
         ChoiceRow("Button prompts", s.prompt_style, prompt_labels, nullptr, 4,
-                  "Gameplay button icons: the keys bound to them (Controls in the launcher), the PS4 "
+                  "Gameplay button icons: the keys bound to them (Mouse & keyboard tab), the PS4 "
                   "buttons or Xbox ones. Automatic follows the last device used: a PlayStation controller "
                   "shows PS4, any other one Xbox. Sticks keep their PS4 icons.");
         ImGui::EndTable();
     }
-    ImGui::TextDisabled("OWL drone: hold Delete and move the mouse (a finger on the touchpad).");
-    ImGui::TextDisabled("Keys can be changed in the launcher (Controls).");
 }
 
 // Upscaler quality modes: the scene size of a mode at the output the launcher started FSR / DLSS
@@ -774,6 +944,9 @@ void ImageTab() {
             ImGui::EndDisabled();
         }
         ImGui::EndTable();
+    }
+    if (KillzoneMenu()) {
+        CameraAndHudRows();
     }
     const int iw = s.image_width, ih = s.image_height, ww = s.window_width, wh = s.window_height;
     const bool downscaling = iw > ww || ih > wh;
@@ -1193,7 +1366,7 @@ void Menu() {
     ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f,
                                    viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
                             ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(std::min(760.0f * base_scale, viewport->WorkSize.x * 0.95f),
+    ImGui::SetNextWindowSize(ImVec2(std::min(800.0f * base_scale, viewport->WorkSize.x * 0.95f),
                                     std::min(680.0f * base_scale, viewport->WorkSize.y * 0.9f)),
                              ImGuiCond_Appearing);
     bool keep_open = true;
@@ -1208,7 +1381,13 @@ void Menu() {
         return;
     }
     footer_help = nullptr;
-    const int TabCount = KillzoneMenu() ? 5 : 4;
+    // Killzone: no Game tab (its multipliers are God of War III's) and a Cheats tab at the end.
+    enum Tab { Game, Image, Sound, MouseKeyboard, Controller, Performance, Overlay, Cheats };
+    std::vector<Tab> order;
+    if (!KillzoneMenu()) order.push_back(Game);
+    for (const Tab tab : {Image, Sound, MouseKeyboard, Controller, Performance, Overlay}) order.push_back(tab);
+    if (KillzoneMenu()) order.push_back(Cheats);
+    const int TabCount = int(order.size());
     const ImGuiIO& io = ImGui::GetIO();
     if (!io.WantTextInput) {
         const int step = ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ? 1
@@ -1221,30 +1400,30 @@ void Menu() {
     }
     const float footer = ImGui::GetFrameHeightWithSpacing() * 2.0f + ImGui::GetTextLineHeightWithSpacing() * 2.0f;
     if (ImGui::BeginTabBar("##tabs")) {
-        const char* const tabs[] = {KillzoneMenu() ? "Controls" : "Game", "Image", "Performance", "Overlay",
-                                    "Cheats"};
+        static const char* const tab_names[] = {"Game",       "Image",       "Sound",   "Mouse & keyboard",
+                                                "Controller", "Performance", "Overlay", "Cheats"};
         for (int tab = 0; tab < TabCount; ++tab) {
             const ImGuiTabItemFlags flags = requested_tab == tab ? ImGuiTabItemFlags_SetSelected : 0;
-            if (!ImGui::BeginTabItem(tabs[tab], nullptr, flags)) {
+            if (!ImGui::BeginTabItem(tab_names[order[tab]], nullptr, flags)) {
                 continue;
             }
             if (s.menu_tab != tab && requested_tab < 0) {
                 s.menu_tab = tab;
                 dirty = true;
             }
+            if (order[tab] != MouseKeyboard) {
+                capture_action = -1; // nothing waits for a key while the key list is not shown
+            }
             if (ImGui::BeginChild("##body", ImVec2(0, -footer))) {
-                switch (tab) {
-                case 0:
-                    if (KillzoneMenu()) {
-                        ControlsTab();
-                    } else {
-                        GameTab();
-                    }
-                    break;
-                case 1: ImageTab(); break;
-                case 2: PerformanceTab(); break;
-                case 3: OverlayTab(); break;
-                default: CheatsTab(); break;
+                switch (order[tab]) {
+                case Game: GameTab(); break;
+                case Image: ImageTab(); break;
+                case Sound: SoundTab(); break;
+                case MouseKeyboard: MouseKeyboardTab(); break;
+                case Controller: ControllerTab(); break;
+                case Performance: PerformanceTab(); break;
+                case Overlay: OverlayTab(); break;
+                case Cheats: CheatsTab(); break;
                 }
             }
             ImGui::EndChild();
@@ -1704,6 +1883,67 @@ bool HandleChoiceEvent(const SDL_Event& event) {
     return true;
 }
 
+// imgui_mutex held. The key or mouse button for the action picked in the key bindings list.
+void CaptureKey(const std::string& key) {
+    if (!Gow3Bindings::Bindable(key)) {
+        capture_refused = true;
+        return;
+    }
+    const std::string spec = Gow3Settings::ButtonSpec(false);
+    Gow3Settings::SetButtonSpec(false, Gow3Bindings::Assign(spec, capture_action, key));
+    std::printf("Controls: key %s = %s\n", Gow3Bindings::Actions[capture_action].name, key.c_str());
+    capture_action = -1;
+    capture_refused = false;
+    dirty = true;
+}
+
+// imgui_mutex held, while capture_action waits: presses belong to the binding (releases go on to
+// the menu as usual). Esc, or Circle / B on a controller, cancels.
+bool HandleCaptureEvent(const SDL_Event& event) {
+    switch (event.type) {
+    case SDL_EVENT_KEY_DOWN:
+        if (event.key.repeat) {
+            return true;
+        }
+        if (event.key.key == SDLK_INSERT) {
+            capture_action = -1; // closes the menu as usual
+            return false;
+        }
+        if (event.key.key == SDLK_ESCAPE) {
+            capture_action = -1;
+            capture_refused = false;
+            return true;
+        }
+        CaptureKey(SDL_GetScancodeName(event.key.scancode));
+        return true;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN: {
+        const u8 button = event.button.button;
+        CaptureKey(button == SDL_BUTTON_LEFT     ? "Mouse Left"
+                   : button == SDL_BUTTON_MIDDLE ? "Mouse Middle"
+                   : button == SDL_BUTTON_RIGHT  ? "Mouse Right"
+                   : button == SDL_BUTTON_X1     ? "Mouse 4"
+                   : button == SDL_BUTTON_X2     ? "Mouse 5"
+                                                 : "");
+        return true;
+    }
+    case SDL_EVENT_MOUSE_WHEEL: {
+        const float y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
+        if (y != 0.0f) {
+            CaptureKey(y > 0.0f ? "Wheel Up" : "Wheel Down");
+        }
+        return true;
+    }
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        if (event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST) {
+            capture_action = -1;
+            capture_refused = false;
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool HandleEvent(const SDL_Event& event) {
     std::scoped_lock lock{imgui_mutex};
     if (!initialized) {
@@ -1711,6 +1951,9 @@ bool HandleEvent(const SDL_Event& event) {
     }
     if (choice_active && !menu_open) {
         return HandleChoiceEvent(event);
+    }
+    if (menu_open && capture_action >= 0 && HandleCaptureEvent(event)) {
+        return true;
     }
     ImGuiIO& io = ImGui::GetIO();
     const bool is_open = menu_open || quick_open;

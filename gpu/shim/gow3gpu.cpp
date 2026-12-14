@@ -399,6 +399,14 @@ extern "C" void gow3gpu_input_settings(Gow3InputSettings* out) {
     out->pad_look = s.pad_look.load(std::memory_order_relaxed) ? 1 : 0;
     out->pad_look_sens = float(s.pad_look_sens.load(std::memory_order_relaxed)) / 100.0f;
     out->pad_look_curve = float(s.pad_look_curve.load(std::memory_order_relaxed)) / 10.0f;
+    out->bindings_generation = s.bindings_generation.load(std::memory_order_acquire);
+    out->light_strip = s.light_strip.load(std::memory_order_relaxed);
+    out->light_strip_color = s.light_strip_color.load(std::memory_order_relaxed);
+}
+
+extern "C" void gow3gpu_button_maps(char* keys, uint64_t keys_size, char* pad, uint64_t pad_size) {
+    std::snprintf(keys, keys_size, "%s", Gow3Settings::ButtonSpec(false).c_str());
+    std::snprintf(pad, pad_size, "%s", Gow3Settings::ButtonSpec(true).c_str());
 }
 
 extern "C" int gow3gpu_pad_speaker_percent(void) {

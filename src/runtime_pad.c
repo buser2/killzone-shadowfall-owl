@@ -6,7 +6,8 @@
  *   R Square, Q Triangle, 1 L1, 3 R1, LShift L3 (sprint), F R3, arrow keys d-pad,
  *   Enter Options, Tab left touchpad (photo mode), Backspace right touchpad (pause menu),
  *   Delete held + mouse = finger on the touchpad (the OWL's commands; swipe_* map a key or a
- *   button to one swipe). */
+ *   button to one swipe).
+ * OWL: the in-game menu rebinds too (gow3gpu_button_maps), applied at the next pad sample. */
 #define _GNU_SOURCE
 #include "runtime.h"
 #include "gpu/gow3gpu.h"
@@ -205,7 +206,21 @@ static int key_source(const char *name) {
         {"Wheel Up",WHEEL_UP_SOURCE}, {"Wheel Down",WHEEL_DOWN_SOURCE},
     };
     for (size_t i=0;i<sizeof(mouse)/sizeof(*mouse);++i) if (!SDL_strcasecmp(name,mouse[i].name)) return mouse[i].source;
+    if (!SDL_strcasecmp(name,"Comma")) return SDL_SCANCODE_COMMA; /* "," separates the entries */
     return (int)SDL_GetScancodeFromName(name);
+}
+
+/* A controller-map source: SDL's button names, and the launcher's positional and paddle names,
+ * which SDL does not read (south was "a" there). */
+static int pad_source(const char *name) {
+    static const struct { const char *name; int source; } aliases[]={
+        {"south",SDL_GAMEPAD_BUTTON_SOUTH}, {"east",SDL_GAMEPAD_BUTTON_EAST},
+        {"west",SDL_GAMEPAD_BUTTON_WEST}, {"north",SDL_GAMEPAD_BUTTON_NORTH},
+        {"right_paddle1",SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1}, {"left_paddle1",SDL_GAMEPAD_BUTTON_LEFT_PADDLE1},
+        {"right_paddle2",SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2}, {"left_paddle2",SDL_GAMEPAD_BUTTON_LEFT_PADDLE2},
+    };
+    for (size_t i=0;i<sizeof(aliases)/sizeof(*aliases);++i) if (!SDL_strcasecmp(name,aliases[i].name)) return aliases[i].source;
+    return (int)SDL_GetGamepadButtonFromString(name);
 }
 
 /* Mouse look (GOW3_MOUSE_LOOK=1, launcher): the mouse turns the camera as the right stick, its
@@ -393,7 +408,7 @@ static int source_down(int source, const bool *k, uint32_t mouse, uint64_t now) 
  * logged and skipped, so their PS4 button keeps its default. */
 static int apply_button_map(ButtonMap *map, const char *spec, bool keyboard) {
     if (!spec || !*spec) return 0;
-    char copy[1024];
+    char copy[2048];
     snprintf(copy,sizeof(copy),"%s",spec);
     int used=0;
     char *entry=copy;
@@ -411,7 +426,7 @@ static int apply_button_map(ButtonMap *map, const char *spec, bool keyboard) {
         entry=next;
         uint32_t ps=0;
         for (size_t i=0;i<sizeof(ps_names)/sizeof(*ps_names);++i) if (!SDL_strcasecmp(button,ps_names[i].name)) ps=ps_names[i].ps;
-        const int source=!*name ? -1 : keyboard ? key_source(name) : (int)SDL_GetGamepadButtonFromString(name);
+        const int source=!*name ? -1 : keyboard ? key_source(name) : pad_source(name);
         if (ps && !*name) { /* "button=": no source at all (its key went to another button) */
             size_t kept=0;
             for (size_t i=0;i<map->count;++i) if (map->entries[i].ps!=ps) map->entries[kept++]=map->entries[i];
@@ -432,19 +447,33 @@ static int apply_button_map(ButtonMap *map, const char *spec, bool keyboard) {
     return used;
 }
 
+/* The maps: the defaults, mouse look's buttons, then the bindings that differ. Built at the first
+ * call and again when the menu rebinds. Called under lock. */
 static void load_button_maps(void) {
+    static ButtonMap key_defaults, pad_defaults;
+    static unsigned applied;
     static bool loaded;
-    if (loaded) return;
-    loaded=true;
-    const int pad=apply_button_map(&pad_map,getenv("GOW3_PAD_MAP"),false);
     load_mouse();
+    if (loaded && applied==input.bindings_generation) return;
+    if (!loaded) key_defaults=key_map, pad_defaults=pad_map;
+    const bool again=loaded;
+    loaded=true;
+    applied=input.bindings_generation;
+    char key_spec[2048]="", pad_spec[2048]="";
+    const char *keys_text=key_spec, *pad_text=pad_spec;
+    if (applied) gow3gpu_button_maps(key_spec,sizeof(key_spec),pad_spec,sizeof(pad_spec));
+    else keys_text=getenv("GOW3_KEY_MAP"), pad_text=getenv("GOW3_PAD_MAP"); /* no settings (tests) */
+    ButtonMap keys_map=key_defaults, pads_map=pad_defaults;
+    const int pad=apply_button_map(&pads_map,pad_text,false);
     /* Mouse look: the left button fires (R2) and the right one aims (L2), unless the map moves them. */
-    if (mouse_cfg.look && key_map.count+2<=sizeof(key_map.entries)/sizeof(*key_map.entries)) {
-        key_map.entries[key_map.count++]=(ButtonSource){MOUSE_SOURCE|1,BTN_R2};
-        key_map.entries[key_map.count++]=(ButtonSource){MOUSE_SOURCE|2,BTN_L2};
+    if (mouse_cfg.look && keys_map.count+2<=sizeof(keys_map.entries)/sizeof(*keys_map.entries)) {
+        keys_map.entries[keys_map.count++]=(ButtonSource){MOUSE_SOURCE|1,BTN_R2};
+        keys_map.entries[keys_map.count++]=(ButtonSource){MOUSE_SOURCE|2,BTN_L2};
     }
-    const int keys=apply_button_map(&key_map,getenv("GOW3_KEY_MAP"),true);
-    if (pad || keys) printf("Runtime: pad map: %d gamepad and %d keyboard buttons remapped\n",pad,keys);
+    const int keys=apply_button_map(&keys_map,keys_text,true);
+    key_map=keys_map; pad_map=pads_map;
+    if (again) printf("Runtime: pad map changed: %d gamepad and %d keyboard buttons remapped\n",pad,keys);
+    else if (pad || keys) printf("Runtime: pad map: %d gamepad and %d keyboard buttons remapped\n",pad,keys);
 }
 
 static void key_axis(uint8_t *axis, bool negative, bool positive) {
@@ -498,7 +527,7 @@ int runtime_pad_prompt_set(void) {
 /* The key or mouse button bound to a prompt icon (the game's EIconType, not the pad bits): 1 and
  * an upper-case label of up to 8 characters for a key, 2/3 for the left/right mouse button, 0
  * when it keeps the PS4 icon (unbound, a stick axis, a label the art cannot draw). */
-int runtime_pad_prompt_binding(unsigned icon, char *label, size_t size) {
+static int prompt_key_binding(unsigned icon, char *label, size_t size) {
     /* EIconType 9 Select (the touchpad on PS4), 10/11 the stick presses (Left_Analog/Right_Analog). */
     static const uint32_t buttons[16]={BTN_TRIANGLE,BTN_CIRCLE,BTN_CROSS,BTN_SQUARE,
         BTN_L2,BTN_R2,BTN_L1,BTN_R1,BTN_OPTIONS,BTN_TOUCHPAD,BTN_L3,BTN_R3,BTN_UP,BTN_RIGHT,BTN_DOWN,BTN_LEFT};
@@ -544,7 +573,7 @@ int runtime_pad_prompt_binding(unsigned icon, char *label, size_t size) {
 
 /* The Xbox button pressing a prompt icon's PS4 button (the pad map, GOW3_PAD_MAP): 4 and its
  * label (A B X Y LB RB LT RT LS RS MENU VIEW UP DOWN LEFT RIGHT), 0 when it keeps the PS4 icon. */
-int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size) {
+static int prompt_xbox_binding(unsigned icon, char *label, size_t size) {
     static const uint32_t buttons[16]={BTN_TRIANGLE,BTN_CIRCLE,BTN_CROSS,BTN_SQUARE,
         BTN_L2,BTN_R2,BTN_L1,BTN_R1,BTN_OPTIONS,BTN_TOUCHPAD,BTN_L3,BTN_R3,BTN_UP,BTN_RIGHT,BTN_DOWN,BTN_LEFT};
     static const struct { int source; const char *label; } names[]={
@@ -573,6 +602,20 @@ int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size) {
     if (!name) return 0;
     memcpy(label,name,strlen(name)+1);
     return 4;
+}
+
+/* The maps can be rebuilt by a pad sample (rebinding in the menu): read them under the lock. */
+int runtime_pad_prompt_binding(unsigned icon, char *label, size_t size) {
+    pthread_mutex_lock(&lock);
+    const int kind=prompt_key_binding(icon,label,size);
+    pthread_mutex_unlock(&lock);
+    return kind;
+}
+int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size) {
+    pthread_mutex_lock(&lock);
+    const int kind=prompt_xbox_binding(icon,label,size);
+    pthread_mutex_unlock(&lock);
+    return kind;
 }
 
 /* OWL: fixed adaptive trigger effects on a DualSense, sent only when the pad or the wanted
@@ -614,6 +657,55 @@ static void sample_gyro(SDL_Gamepad *g, int aiming) {
     if (out[0]!=0.0f || out[1]!=0.0f) mouse_moved_us=now_us(); /* raised turn limits, as for the mouse */
 }
 
+/* OWL: the light strip of a DualSense or DualShock 4 (setting light_strip): the game's colour
+ * (scePadSetLightBar, as before), the player's own, or dark. Sent only when the pad or the wanted
+ * colour changes, so a new pad and a change in the menu take effect at once. Called under lock. */
+static struct { uint32_t colour; int known; } game_light;
+static void apply_light_strip(SDL_Gamepad *g) {
+    static SDL_JoystickID sent_id;
+    static uint32_t sent;
+    static int sent_mode, logged;
+    if (!g) return;
+    uint32_t wanted;
+    if (input.light_strip==1) wanted=input.light_strip_color&0xffffffu;
+    else if (input.light_strip==2) wanted=0;
+    else if (game_light.known) wanted=game_light.colour;
+    else return; /* the game has not set one yet: the pad keeps what it shows */
+    const SDL_JoystickID id=SDL_GetGamepadID(g);
+    const int mode_changed=input.light_strip!=sent_mode;
+    if (id==sent_id && wanted==sent && !mode_changed) return;
+    const uint8_t r=(uint8_t)(wanted>>16), green=(uint8_t)(wanted>>8), b=(uint8_t)wanted;
+    const bool ok=SDL_SetGamepadLED(g,r,green,b);
+    sent_id=id; sent=wanted; sent_mode=input.light_strip;
+    if (mode_changed || logged<8) {
+        if (!mode_changed) ++logged;
+        printf("Runtime: light bar %u %u %u (%s)%s\n",r,green,b,
+               input.light_strip==1 ? "custom" : input.light_strip==2 ? "off" : "game",ok ? "" : " (not supported)");
+    }
+}
+
+/* GOW3_LIGHTBAR_LOG=1: every change of the colour the game asks for (whatever the setting, pad or
+ * not), with the seconds since the first one and "new" the first time a colour shows up. */
+static int lightbar_log(void) {
+    static int log=-1;
+    if (log<0) { const char *e=getenv("GOW3_LIGHTBAR_LOG"); log=e && e[0]=='1'; }
+    return log;
+}
+static void log_game_light(uint32_t colour) {
+    static uint32_t seen[512];
+    static size_t seen_count;
+    static uint64_t first;
+    if (!lightbar_log()) return;
+    if (!first) first=now_us();
+    size_t i=0;
+    while (i<seen_count && seen[i]!=colour) ++i;
+    const int fresh=i==seen_count;
+    if (fresh && seen_count<sizeof(seen)/sizeof(*seen)) seen[seen_count++]=colour;
+    printf("Light bar log: %.3f s game colour %u %u %u #%06x%s\n",(double)(now_us()-first)/1e6,
+           colour>>16,(colour>>8)&0xff,colour&0xff,colour,fresh ? " new" : "");
+    fflush(stdout);
+}
+
 static void sample_host(PadData *d) {
     memset(d,0,sizeof(*d));
     d->left_x=d->left_y=d->right_x=d->right_y=128;
@@ -623,6 +715,7 @@ static void sample_host(PadData *d) {
     SDL_Gamepad *g=current_gamepad();
     gow3gpu_input_settings(&input);
     apply_triggers(g);
+    apply_light_strip(g);
     gyro_x=gyro_y=0.0f; /* until this sample's gyro (none with the menu open or no pad) */
     if (gow3gpu_overlay_captures_input()) { /* settings menu open: neutral input */
         if (back_hold.since) back_hold.opened=1; /* the press that opened it stays with the menu */
@@ -1022,33 +1115,29 @@ static ABI int32_t pad_vibration(int32_t handle, const uint8_t *param) {
 static ABI int32_t pad_ok_handle(int32_t handle) { return handle==PAD_HANDLE && opened ? 0 : ERR_INVALID_HANDLE; }
 static ABI int32_t pad_ok_handle_flag(int32_t handle, uint8_t flag) { (void)flag; return pad_ok_handle(handle); }
 
-/* OWL: the game's light bar colour reaches the controller (it was accepted and ignored).
- * Sent only when the pad or the colour changes: the game may set it every frame. */
+/* OWL: the game's light bar colour reaches the controller (it was accepted and ignored), unless
+ * the light_strip setting says otherwise (apply_light_strip). The game may set it every frame. */
 static ABI int32_t pad_light_bar(int32_t handle, const uint8_t *rgb) {
     if (handle!=PAD_HANDLE || !opened) return ERR_INVALID_HANDLE;
     if (!rgb) return ERR_INVALID_ARG;
-    static SDL_JoystickID sent_id;
-    static uint32_t sent;
-    static int logged;
     pthread_mutex_lock(&lock);
-    SDL_Gamepad *g=current_gamepad();
-    if (g) {
-        const SDL_JoystickID id=SDL_GetGamepadID(g);
-        const uint32_t colour=0x1000000u|(uint32_t)rgb[0]<<16|(uint32_t)rgb[1]<<8|rgb[2];
-        if (id!=sent_id || colour!=sent) {
-            const bool ok=SDL_SetGamepadLED(g,rgb[0],rgb[1],rgb[2]);
-            sent_id=id; sent=colour;
-            if (logged<8) {
-                ++logged;
-                printf("Runtime: light bar %u %u %u%s\n",rgb[0],rgb[1],rgb[2],ok ? "" : " (not supported)");
-            }
-        }
-    }
+    const uint32_t colour=(uint32_t)rgb[0]<<16|(uint32_t)rgb[1]<<8|rgb[2];
+    if (!game_light.known || colour!=game_light.colour) log_game_light(colour);
+    game_light.colour=colour; game_light.known=1;
+    gow3gpu_input_settings(&input);
+    apply_light_strip(current_gamepad());
     pthread_mutex_unlock(&lock);
     return 0;
 }
+/* Accepted and ignored, as before; logged with the colours. */
+static ABI int32_t pad_light_bar_reset(int32_t handle) {
+    if (handle!=PAD_HANDLE || !opened) return ERR_INVALID_HANDLE;
+    static int logged;
+    if (lightbar_log() && logged<100) { ++logged; puts("Light bar log: the game reset the light bar"); fflush(stdout); }
+    return 0;
+}
 static const RuntimeExport exports[]={
-    {"scePadSetLightBar",pad_light_bar}, {"scePadResetLightBar",pad_ok_handle},
+    {"scePadSetLightBar",pad_light_bar}, {"scePadResetLightBar",pad_light_bar_reset},
     {"scePadInit",pad_init}, {"scePadOpen",pad_open}, {"scePadClose",pad_close},
     {"scePadReadState",pad_read_state}, {"scePadRead",pad_read},
     {"scePadGetControllerInformation",pad_info}, {"scePadSetVibration",pad_vibration},

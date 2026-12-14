@@ -24,6 +24,8 @@ KEPT_LAUNCHER = {'language', 'launcher_theme', 'launcher_gpu', 'launcher_gpu_off
                  'online_nickname', 'health_seen'}
 # Written by the game from what the launcher passed it (environment): launcher.json says the same.
 DERIVED_INI = {'upscaler', 'frame_gen', 'output_res', 'live_resolution', 'jitter'}
+# settings.ini keys a copy from an earlier version lacks: what their absence means.
+INI_IMPLICIT = {'key_map': '', 'pad_map': '', 'light_strip': 'game', 'light_strip_color': '200,30,20'}
 # Keys launcher.json only has once the player touched them.
 LAUNCHER_IMPLICIT = {'frame_gen': 'off', 'ultrawide': 'off', 'dlc_dirs': []}
 
@@ -158,7 +160,7 @@ def changes(core):
         for key in sorted(set(old) | set(new)):
             if _kept_ini(key) or key in DERIVED_INI or key in found:
                 continue
-            implicit = core.GRAPHICS_DEFAULTS.get(key)
+            implicit = INI_IMPLICIT.get(key, core.GRAPHICS_DEFAULTS.get(key))
             before, after = old.get(key, implicit), new.get(key, implicit)
             if not _same(before, after):
                 found[key] = (before, after)
