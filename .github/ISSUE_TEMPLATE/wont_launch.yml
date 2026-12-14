@@ -44,7 +44,7 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: Bug report zip
-      description: In the launcher, press "Make bug report" (Home; in the classic window, Game tab) and drag the user\bug-report-<date>.zip it makes here. If the launcher itself does not open, attach user\launcher.log, or write that there is none.
+      label: user/last_run.log
+      description: Attach the file from the port's folder.
     validations:
       required: true

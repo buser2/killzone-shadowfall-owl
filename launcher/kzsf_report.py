@@ -164,7 +164,18 @@ def _scrubbed_file(path):
     return scrub(text)
 
 
-def make_bug_report(core):
+def health_text(core, ui):
+    """The "check my setup" results as plain text."""
+    view = kzsf_health.check_all(core, core.load_launcher(), core.load_graphics(), ui)
+    lines = [view['summary']]
+    for item in view['items']:
+        lines.append(f"[{item['status_label']}] {item['title']}: {item['detail']}")
+        if item['fix']:
+            lines.append(f"    {item['fix']}")
+    return '\n'.join(lines) + '\n'
+
+
+def make_bug_report(core, ui='web'):
     """Writes user/bug-report-<date>.zip and returns its path; OSError."""
     latest = next(iter(sessions(core)), None)
     files = [(f'logs/{latest.name}/{name}', latest / name) for name in ('game.log', 'errors.log')] if latest else []
@@ -175,7 +186,7 @@ def make_bug_report(core):
             entries.append((name, _scrubbed_file(path)))
     if kzsf_health is not None:
         try:
-            health = str(kzsf_health.report_text(core))
+            health = health_text(core, ui)
         except Exception as error:  # noqa: BLE001  (a broken check must not stop the report)
             health = f'The health check failed: {type(error).__name__}: {error}'
         entries.append(('health.txt', scrub(health)))

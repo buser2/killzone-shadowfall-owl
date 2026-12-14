@@ -1804,7 +1804,7 @@ class Launcher:
 
     def bug_report(self):
         try:
-            path = kzsf_report.make_bug_report(sys.modules[__name__])
+            path = kzsf_report.make_bug_report(sys.modules[__name__], 'tk')
             kzsf_report.show_in_folder(path)
         except OSError as error:
             self.messagebox.showerror('Killzone Shadow Fall', tr('bug_report_failed', error=error), parent=self.root)
