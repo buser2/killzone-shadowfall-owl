@@ -228,6 +228,19 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(view['items'][0]['id'], 'files')
         self.assertEqual(view['level'], 'problem')
 
+    def test_report_text(self):
+        home = self.root
+        with mock.patch.object(health, 'gpu_info', return_value=gpu()), \
+                mock.patch.object(health.Path, 'home', return_value=home), \
+                mock.patch.object(health.tempfile, 'mkstemp', side_effect=PermissionError):
+            text = health.report_text(core, {'game_dir': str(self.game), 'update_dir': ''}, {})
+        self.assertIn('[PROBLEM] OWL folder', text)
+        self.assertIn('[OK] Game files', text)
+        self.assertIn('%USERPROFILE%', text)
+        self.assertNotIn(str(home), text)
+        with mock.patch.object(core, 'load_launcher', side_effect=OSError):
+            self.assertIn('failed', health.report_text(core))
+
     def test_play_warns_once_per_problem(self):
         settings = {'game_dir': str(self.game), 'update_dir': ''}
         warn = lambda: health.play_warning(core, settings, {}, 'web')  # noqa: E731

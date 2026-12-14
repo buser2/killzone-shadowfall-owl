@@ -875,6 +875,28 @@ def check_all(core, settings, graphics, ui):
     return view(core, run_checks(Context(core, settings, graphics, ui, gpu_info(core, fresh=True))))
 
 
+def report_text(core, settings=None, graphics=None):
+    """The whole check as plain text, for a bug report: no window, nothing started but the graphics
+    card probe, and it never raises. In core.LANG; the user's home folder reads %USERPROFILE%."""
+    try:
+        settings = core.load_launcher() if settings is None else settings
+        graphics = core.load_graphics() if graphics is None else graphics
+        ui = 'tk' if os.environ.get('KZSF_LAUNCHER_UI', '').lower() == 'tk' else 'web'
+        shown = view(core, run_checks(Context(core, settings, graphics, ui)))
+        lines = [f"OWL {core.OWL_VERSION} · {tr(core, 'nav')}: {shown['summary']}"]
+        for item in shown['items']:
+            lines.append(f"[{item['status'].upper()}] {item['title']}: {item['detail']}")
+            if item['fix']:
+                lines.append(f"    {tr(core, 'fix_label')} {item['fix']}")
+        text = '\n'.join(lines) + '\n'
+        home = str(Path.home())
+        for form in (home, home.replace('\\', '/')):
+            text = text.replace(form, '%USERPROFILE%')
+        return text
+    except Exception as error:  # noqa: BLE001  (the report goes out without it)
+        return f'Setup check failed: {type(error).__name__}\n'
+
+
 def play_warning(core, settings, graphics, ui):
     """The text to show before the game starts, or '': only for problems not shown before (each is
     remembered in launcher.json until it goes away). Never stops PLAY from working."""
