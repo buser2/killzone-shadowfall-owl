@@ -192,6 +192,12 @@ TEXTS = {
         'controller_help': 'Botón del mando que hace de cada botón de PS4. Los gatillos y sticks no se cambian.',
         'vibration': 'Vibración',
         'dead_zone': 'Zona muerta de sticks', 'pad_speaker': 'Altavoz del mando',
+        'pad_look': 'Puntería OWL con el stick',
+        'pad_look_help': 'El stick derecho gira en proporción a cuánto lo empujás, como el mouse. Desactivada: la curva '
+                         'del juego, lenta hasta que el stick llega al borde.',
+        'pad_look_sens': 'Sensibilidad del stick', 'pad_look_curve': 'Curva de respuesta del stick',
+        'pad_look_curve_help': '10: lineal. Más alto: puntería más fina cerca del centro y más rápida en el borde. '
+                               '16 por defecto.',
         'quick_menu': 'Mantener Select/Share: menú rápido', 'quick_menu_hint': 'Consejos al iniciar',
         'menu_combo': 'Botones que abren el menú del port',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'Ninguno (solo Insert)'],
@@ -448,6 +454,11 @@ TEXTS = {
         'controller_help': 'The controller button that acts as each PS4 button. Triggers and sticks are fixed.',
         'vibration': 'Vibration',
         'dead_zone': 'Stick dead zone', 'pad_speaker': 'Controller speaker',
+        'pad_look': 'OWL stick aiming',
+        'pad_look_help': 'The right stick turns in step with how far you push it, like the mouse. Off: the game\'s '
+                         'own curve, slow until the stick reaches its edge.',
+        'pad_look_sens': 'Stick sensitivity', 'pad_look_curve': 'Stick response curve',
+        'pad_look_curve_help': '10: linear. Higher: finer aim near the centre, faster at the edge. 16 by default.',
         'quick_menu': 'Hold Select/Share: quick menu', 'quick_menu_hint': 'Tips at startup',
         'menu_combo': 'Buttons that open the port menu',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'None (Insert only)'],
@@ -882,6 +893,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'smart_pending': True, 'precompile': True,
                      'draw_pipe': True, 'nowait_writes': True, 'fast_locks': True,
                      'res_method': 'upscale', 'discord_rpc': True, 'pad_dead_zone': 0,
+                     'pad_look': True, 'pad_look_sens': 100, 'pad_look_curve': 16,
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom'}
@@ -1090,6 +1102,9 @@ SHARED_SETTINGS = {
     'mouse_invert': (bool, lambda v: '1' if v else '0'),
     'fov': (int, lambda v: str(int(v))),
     'pad_dead_zone': (int, lambda v: str(int(v))),
+    'pad_look': (bool, lambda v: '1' if v else '0'),
+    'pad_look_sens': (int, lambda v: str(max(20, min(400, int(v))))),
+    'pad_look_curve': (int, lambda v: str(max(10, min(30, int(v))))),
     'pad_speaker': (int, lambda v: str(int(v))),
     'music_volume': (int, lambda v: str(int(v))),
     'sound_output': (str, lambda v: v if v in SOUND_OUTPUTS else 'auto'),

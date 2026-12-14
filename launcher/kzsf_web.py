@@ -521,6 +521,11 @@ class Api:
                 {'title': t('sec_pad_extra'), 'items': [
                     slider('vibration', 'vibration', 0, 100, 5, '%', default=100),
                     slider('pad_dead_zone', 'dead_zone', 0, 30, 1, '%', default=0),
+                    toggle('pad_look', 'pad_look', 'pad_look_help'),
+                    slider('pad_look_sens', 'pad_look_sens', 20, 400, 10, '%', default=100,
+                           show_if={'key': 'pad_look', 'in': ['1']}),
+                    slider('pad_look_curve', 'pad_look_curve', 10, 30, 1, '', 'pad_look_curve_help', default=16,
+                           show_if={'key': 'pad_look', 'in': ['1']}),
                     slider('pad_speaker', 'pad_speaker', 0, 100, 5, '%', default=100),
                     {'type': 'help', 'help': t('pad_extra_help')},
                     toggle('quick_menu', 'quick_menu'),
@@ -603,6 +608,7 @@ class Api:
         values = dict(self._graphics)
         for key in ('window_size', 'mouse_look', 'mouse_sens', 'mouse_invert', 'mouse_turn_boost', 'smart_pending',
                     'precompile', 'draw_pipe', 'nowait_writes', 'fast_locks', 'res_method', 'discord_rpc', 'pad_dead_zone',
+                    'pad_look', 'pad_look_sens', 'pad_look_curve',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'prompt_style', 'upscale_quality',
                     'check_updates', 'game_language', 'menu_combo', 'graphics_preset'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
@@ -724,7 +730,8 @@ class Api:
             value = c.turn_boost(value)
         elif key == 'mouse_sens':
             value = max(0.2, min(10.0, round(float(value) * 10) / 10))
-        elif key in ('pad_dead_zone', 'pad_speaker', 'music_volume', 'prompt_style', 'menu_combo'):
+        elif key in ('pad_dead_zone', 'pad_speaker', 'music_volume', 'prompt_style', 'menu_combo', 'pad_look_sens',
+                     'pad_look_curve'):
             value = int(value)
         elif not isinstance(value, bool):
             value = str(value)

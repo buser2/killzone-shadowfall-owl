@@ -121,6 +121,7 @@ void runtime_pad_free_camera(int active);
 int runtime_pad_free_camera_input(float move[3], float look[4], float *speed, unsigned *keys);
 /* GOW3_MOUSE_TEST segment: index (value in *value), -1 before it starts, -2 when done. */
 int runtime_pad_mouse_test(float *value);
+int runtime_pad_mouse_test_stick(void);
 /* Guest flexible memory (CPU and GPU read/write) for pixels the loader hands to the game; NULL
  * when the pool is full. size: whole pages. */
 void *runtime_memory_map_host_pixels(uint64_t size);

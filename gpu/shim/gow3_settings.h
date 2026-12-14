@@ -114,6 +114,9 @@ struct Values {
     std::atomic<int> lod_distance{100};       ///< LOD distance percent, 50..300 (src/probe.c LOD hook)
     std::atomic<int> fov{100};                ///< horizontal FOV percent, 80..150 (src/probe.c FOV hook)
     std::atomic<int> pad_dead_zone{0};        ///< extra stick dead zone percent, 0..30
+    std::atomic<bool> pad_look{true};         ///< OWL: controller look through the direct look path (runtime_pad.c)
+    std::atomic<int> pad_look_sens{100};      ///< OWL: controller look sensitivity percent, 20..400
+    std::atomic<int> pad_look_curve{16};      ///< OWL: controller look curve in tenths, 10 (linear)..30
     std::atomic<int> pad_speaker{100};        ///< controller speaker sounds percent
     std::atomic<int> music_volume{100};       ///< music percent; 100: the game's own setting (issue #4)
     std::atomic<int> sound_output{0};         ///< OWL: 0 auto, 1 stereo, 2 7.1 surround (runtime_audio.c)

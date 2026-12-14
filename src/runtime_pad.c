@@ -259,6 +259,15 @@ static volatile int mouse_direct;
  * next by double) and lets tiny vertical jitter tilt the view; a shorter window than the stick's
  * 25 ms keeps flicks crisp. */
 static float mouse_raw_vx, mouse_raw_vy;
+/* OWL controller look (2026-12-14 stick test): the game's own right-stick curve turns 6 deg/s at
+ * half deflection, 55 at 95% and jumps to 123 at the edge, so most of the stick does little and
+ * full tilt is a switch. With pad_look on (and the direct look routine found) the right stick goes
+ * through the same linear path as the mouse instead: radial dead zone, |t|^curve, full deflection
+ * = PAD_LOOK_FULL x sensitivity (look x 1 = about 125 deg/s). The game's stick is then centred
+ * while the look routine runs (gameplay); menus keep the stick. */
+#define PAD_LOOK_FULL 1.6f
+static float pad_look_x, pad_look_y;
+static volatile uint64_t look_routine_us;
 /* OWL: gyro aiming look input for the game's look routine (pad_gyro.h), from the last pad sample. */
 static volatile float gyro_x, gyro_y;
 /* Last mouse motion, last on-foot limits call (gow3_mouse_look_limits) and its speed factor. */
@@ -277,7 +286,7 @@ static float mouse_direct_axis(const char *name) {
  * turn, starting 20 s after the look routine first runs (a loaded checkpoint), as if the mouse
  * moved that fast; probe.c logs the view's turn rate per value ("Mouse test:"). */
 static float mouse_test_values[16], mouse_test_accel[16];
-static int mouse_test_count=-1, mouse_test_pulse_ms;
+static int mouse_test_count=-1, mouse_test_pulse_ms, mouse_test_stick;
 static uint64_t mouse_test_start_us;
 int runtime_pad_mouse_test(float *value) {
     if (mouse_test_count<=0 || !mouse_test_start_us) return -1;
@@ -288,6 +297,7 @@ int runtime_pad_mouse_test(float *value) {
     if (value) *value=mouse_test_values[i];
     return i;
 }
+int runtime_pad_mouse_test_stick(void) { return mouse_test_stick; }
 static float mouse_test_x(void) {
     if (mouse_test_count<0) {
         mouse_test_count=0;
@@ -303,9 +313,14 @@ static float mouse_test_x(void) {
         for (const char *p=e;p && *p && n<16;) { mouse_test_accel[n++]=(float)atof(p); p=strchr(p,','); if (p) ++p; }
         e=getenv("GOW3_MOUSE_TEST_PULSE");
         mouse_test_pulse_ms=e ? atoi(e) : 0;
+        /* GOW3_MOUSE_TEST_STICK=1: the values deflect the right stick (0..1) instead, for the
+         * controller's own turn speed and ramp. */
+        e=getenv("GOW3_MOUSE_TEST_STICK");
+        mouse_test_stick=e && atoi(e)>0;
         if (mouse_test_count) printf("Runtime: mouse test with %d values from GOW3_MOUSE_TEST (pulse %d ms)\n",mouse_test_count,mouse_test_pulse_ms);
     }
     if (!mouse_test_count) return 0.0f;
+    if (mouse_test_stick) { if (!mouse_test_start_us) mouse_test_start_us=now_us()+20000000u; return 0.0f; }
     if (!mouse_test_start_us) mouse_test_start_us=now_us()+20000000u;
     float v=0.0f;
     if (runtime_pad_mouse_test(&v)<0) return 0.0f;
@@ -318,6 +333,8 @@ ABI void gow3_mouse_look_adjust(float *x, float *y) {
      * y grows upwards (the stick's byte grows downwards), hence the minus. */
     static float sign_x, sign_y;
     if (!mouse_direct) return;
+    look_routine_us=now_us();
+    *x+=pad_look_x; *y-=pad_look_y;
     *x+=gyro_x; *y+=gyro_y;
     *x+=mouse_test_x();
     if (mouse_raw_vx==0.0f && mouse_raw_vy==0.0f) return;
@@ -727,6 +744,26 @@ static void sample_host(PadData *d) {
         mouse_vx=mouse_vy=mouse_raw_vx=mouse_raw_vy=0.0f;
     }
     mouse_last_us=now;
+    if (mouse_test_stick) {
+        float v=0.0f;
+        if (runtime_pad_mouse_test(&v)>=0 && !(mouse_test_pulse_ms>0 && (now-mouse_test_start_us)/1000u%1000u>=(uint64_t)mouse_test_pulse_ms))
+            d->right_x=(uint8_t)SDL_clamp(128.0f+v*127.0f,0.0f,255.0f);
+    }
+    pad_look_x=pad_look_y=0.0f;
+    if (input.pad_look && mouse_direct) {
+        const float fx=((float)d->right_x-128.0f)/127.0f, fy=((float)d->right_y-128.0f)/127.0f;
+        const float m=SDL_sqrtf(fx*fx+fy*fy), dz=0.06f;
+        if (m>dz) {
+            float t=(m-dz)/(1.0f-dz);
+            if (t>1.0f) t=1.0f;
+            const float curve=input.pad_look_curve>=1.0f ? input.pad_look_curve : 1.6f;
+            const float sens=input.pad_look_sens>0.0f ? input.pad_look_sens : 1.0f;
+            const float c=SDL_powf(t,curve)*PAD_LOOK_FULL*sens/m;
+            pad_look_x=fx*c; pad_look_y=fy*c;
+            mouse_moved_us=now; /* no turn ramp, like the mouse */
+        }
+        if (now-look_routine_us<200000) d->right_x=d->right_y=128;
+    }
     if (d->buttons & BTN_L2) d->l2=255;
     if (d->buttons & BTN_R2) d->r2=255;
 }

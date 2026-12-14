@@ -396,6 +396,9 @@ extern "C" void gow3gpu_input_settings(Gow3InputSettings* out) {
     out->gyro_aim = s.gyro_aim.load(std::memory_order_relaxed);
     out->gyro_sens = s.gyro_sens.load(std::memory_order_relaxed);
     out->gyro_invert = s.gyro_invert.load(std::memory_order_relaxed) ? 1 : 0;
+    out->pad_look = s.pad_look.load(std::memory_order_relaxed) ? 1 : 0;
+    out->pad_look_sens = float(s.pad_look_sens.load(std::memory_order_relaxed)) / 100.0f;
+    out->pad_look_curve = float(s.pad_look_curve.load(std::memory_order_relaxed)) / 10.0f;
 }
 
 extern "C" int gow3gpu_pad_speaker_percent(void) {

@@ -172,6 +172,12 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.fov = value.empty() ? 100 : std::clamp((i + 2) / 5 * 5, 80, 200);
     } else if (key == "pad_dead_zone") {
         v.pad_dead_zone = std::clamp(i, 0, 30);
+    } else if (key == "pad_look") {
+        v.pad_look = value.empty() || i != 0;
+    } else if (key == "pad_look_sens") {
+        v.pad_look_sens = value.empty() ? 100 : std::clamp(i, 20, 400);
+    } else if (key == "pad_look_curve") {
+        v.pad_look_curve = value.empty() ? 16 : std::clamp(i, 10, 30);
     } else if (key == "pad_speaker") {
         v.pad_speaker = value.empty() ? 100 : std::clamp(i, 0, 100);
     } else if (key == "music_volume") {
@@ -283,6 +289,8 @@ void Load() {
         {"GOW3_MIP_LOD_BIAS", "mip_lod_bias"},        {"GOW3_OUTPUT_RES", "output_res"},
         // Killzone controls (tests; the launcher keeps them in this file).
         {"GOW3_MOUSE_SENS", "mouse_sens"},            {"GOW3_MOUSE_DIRECT_SPEED", "mouse_turn_boost"},
+        {"GOW3_PAD_LOOK", "pad_look"},              {"GOW3_PAD_LOOK_SENS", "pad_look_sens"},
+        {"GOW3_PAD_LOOK_CURVE", "pad_look_curve"},
         {"GOW3_MOUSE_INVERT_Y", "mouse_invert"},      {"GOW3_FOV", "fov"}, {"GOW3_LOD_DISTANCE", "lod_distance"},
         {"GOW3_PAD_SPEAKER_VOLUME", "pad_speaker"},   {"GOW3_QUICK_MENU", "quick_menu"},
         {"GOW3_MUSIC_VOLUME", "music_volume"},      {"GOW3_SOUND_OUTPUT", "sound_output"},
@@ -447,6 +455,8 @@ void Save() {
                  int(v.motion_blur.load()), int(v.depth_of_field.load()), int(v.bloom.load()),
                  int(v.film_grain.load()), int(v.camera_shake.load()));
     std::fprintf(file, "music_volume=%d\n", v.music_volume.load());
+    std::fprintf(file, "pad_look=%d\npad_look_sens=%d\npad_look_curve=%d\n", int(v.pad_look.load()),
+                 v.pad_look_sens.load(), v.pad_look_curve.load());
     static const char* const sound_outputs[] = {"auto", "stereo", "7.1"};
     std::fprintf(file, "sound_output=%s\n", sound_outputs[std::clamp(v.sound_output.load(), 0, 2)]);
     std::fprintf(file, "frame_pacer=%s\nfast_loading=%s\n", v.frame_pacer ? "on" : "off",

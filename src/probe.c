@@ -927,18 +927,21 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh) {
     if (!free_camera.active) {
         /* Issue #3: the view's turn rate per GOW3_MOUSE_TEST value (forward = pose[4..6]). */
         static int test_segment = -1;
-        static float test_value, last_heading, turned, test_seconds, peak;
+        static float test_value, last_heading, turned, test_seconds, peak, early[2];
         float value = 0;
         const int segment = runtime_pad_mouse_test(&value);
         const float heading = atan2f(pose[5], pose[4]);
         if (segment != test_segment) {
             if (test_segment >= 0 && test_seconds > 0)
-                printf("Mouse test: x+%g -> view turns %.0f deg/s on average, %.0f deg/s at most, %.0f deg in all\n", test_value,
-                       turned / test_seconds * 57.2958f, peak * 57.2958f, turned * 57.2958f);
-            test_segment = segment; test_value = value; turned = test_seconds = peak = 0;
+                printf("%s test: %s%g -> view turns %.0f deg/s on average, %.0f deg/s at most, %.0f deg in all; first 0.25 s %.0f deg, first 0.5 s %.0f deg\n",
+                       runtime_pad_mouse_test_stick() ? "Stick" : "Mouse", runtime_pad_mouse_test_stick() ? "stick " : "x+", test_value,
+                       turned / test_seconds * 57.2958f, peak * 57.2958f, turned * 57.2958f, early[0] * 57.2958f, early[1] * 57.2958f);
+            test_segment = segment; test_value = value; turned = test_seconds = peak = early[0] = early[1] = 0;
         } else if (segment >= 0 && seconds > 0) {
             const float step = fabsf(remainderf(heading - last_heading, 6.28318530718f));
             turned += step; test_seconds += seconds;
+            if (test_seconds <= 0.25f) early[0] = turned;
+            if (test_seconds <= 0.5f) early[1] = turned;
             if (step / seconds > peak) peak = step / seconds;
         }
         last_heading = heading;

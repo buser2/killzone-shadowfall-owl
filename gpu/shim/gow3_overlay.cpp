@@ -542,6 +542,14 @@ void ControlsTab() {
         SliderRow("Vibration", s.vibration, 0, 100, "%d%%", "0% turns vibration off.");
         SliderRow("Stick dead zone", s.pad_dead_zone, 0, 30, "%d%%",
                   "Raise it if the camera or character moves on its own (worn stick).");
+        CheckRow("OWL stick aiming", s.pad_look,
+                 "Right stick turns in step with how far you push it (like the mouse). Off: the game's own curve, "
+                 "slow until the stick reaches its edge.");
+        ImGui::BeginDisabled(!s.pad_look.load());
+        SliderRow("Stick sensitivity", s.pad_look_sens, 20, 400, "%d%%", "How fast the view turns at full deflection.");
+        SliderRow("Stick response curve", s.pad_look_curve, 10, 30, "%d",
+                  "10: linear. Higher: finer aim near the centre, faster at the edge. 16 by default.");
+        ImGui::EndDisabled();
         SliderRow("Controller speaker", s.pad_speaker, 0, 100, "%d%%",
                   "Sounds the PS4 sends to the controller's speaker; here they play on your speakers.");
         if (music_slot.load())

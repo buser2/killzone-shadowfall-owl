@@ -55,6 +55,9 @@ typedef struct {
     int gyro_aim;           /* OWL: gyro aiming, 0 off, 1 while aiming (L2), 2 always */
     float gyro_sens;        /* OWL: gyro aiming sensitivity, 0.2..4 */
     int gyro_invert;        /* OWL: invert the gyro's up/down */
+    int pad_look;           /* OWL: 1 controller look through the direct look path, 0 the game's own */
+    float pad_look_sens;    /* OWL: controller look sensitivity, 0.2..4 */
+    float pad_look_curve;   /* OWL: controller look response curve exponent, 1 (linear)..3 */
 } Gow3InputSettings;
 void gow3gpu_input_settings(Gow3InputSettings *out);
 /* Controller speaker sounds, 0..100 percent (live). */
