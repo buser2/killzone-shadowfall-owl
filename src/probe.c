@@ -918,8 +918,14 @@ static uintptr_t photo_hud_byte(void) {
     int32_t index = 0;
     if (!photo_settings_global) return 0;
     const uintptr_t settings = (uintptr_t)image + photo_settings_global;
-    if (!cheat_read(settings + 0x798, &profiles, 8) || !profiles || !cheat_read(profiles + 0x1f0, &index, 4) ||
-        index < 0 || index > 7 || !cheat_read(settings + 0x7a8, &values, 8) || !values) return 0;
+    /* The profile index is only there while the settings screen is open; else the first profile. */
+    if (cheat_read(settings + 0x798, &profiles, 8) && profiles && !cheat_read(profiles + 0x1f0, &index, 4)) index = 0;
+    const int ok = index >= 0 && index <= 7 && cheat_read(settings + 0x7a8, &values, 8) && values;
+    if (!ok) {
+        printf("Photo mode: HUD switch not found (settings image+0x%" PRIx64 ", profiles %p, index %d, values %p)\n",
+               photo_settings_global, (void *)profiles, index, (void *)values);
+        return 0;
+    }
     return values + (uintptr_t)index * 0x4c0 + 0x20753;
 }
 static void photo_freeze(void) {
