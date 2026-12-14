@@ -31,6 +31,11 @@ to build.
   (before, pinning turned itself off on CPUs like the 14900K). Windows efficiency mode (EcoQoS)
   off and 1 ms timer resolution for the game process (GOW3_POWER_TWEAKS=0 turns both off).
 - Hardware-report issue form; bug-report forms ask for the right log files.
+- Shader warm-up from your own game files (experimental, off unless asked for with
+  GOW3_WARMUP_SEED=1): an empty shader cache is filled before the game from a shipped list
+  (hashes, offsets and pipeline state, no game code) and then precompiled. GOW3_WARMUP_VERIFY=1
+  checks the rebuild against your cache. Adapted from Mevlock's first-run warm-up in
+  [uncharted_pc](https://github.com/Mevlock/uncharted_pc-dev) (GPL-2.0-or-later).
 - Fixed: the startup precompile deleted the cache records of every object-motion pipeline. The
   newest copy of each is now kept.
 

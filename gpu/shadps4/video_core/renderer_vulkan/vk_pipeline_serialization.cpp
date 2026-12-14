@@ -581,6 +581,10 @@ private:
     bool closing = false;
 };
 
+u32 ShaderBinaryVersionInUse() {
+    return CurrentShaderBinaryVersion();
+}
+
 void RegisterPipelineData(const ComputePipelineKey& key,
                           ComputePipeline::SerializationSupport& sdata) {
     if (!Storage::DataBase::Instance().IsOpened()) {

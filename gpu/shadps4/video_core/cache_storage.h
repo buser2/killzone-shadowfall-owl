@@ -65,6 +65,12 @@ public:
     /// hard drive or with an antivirus scanning each open, one file at a time took 30 ms: #84).
     void StartPrefetch();
     void StopPrefetch();
+    /// gow3: returns once every blob saved so far is on disk.
+    void Flush();
+    /// gow3: the folder of the loose blobs (the warm-up keeps its marker files there).
+    [[nodiscard]] const std::filesystem::path& Folder() const {
+        return cache_path;
+    }
 
 private:
     std::vector<std::jthread> prefetch_threads{};

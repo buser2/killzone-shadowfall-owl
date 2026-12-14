@@ -1162,7 +1162,8 @@ void Translator::EmitFetch(const GcnInst& inst) {
     fetch_data = ParseFetchShader(info);
     ASSERT(fetch_data.has_value());
 
-    if (EmulatorSettings.IsDumpShaders()) {
+    // gow3: a shader warm-up rebuild has no fetch shader in memory to dump.
+    if (EmulatorSettings.IsDumpShaders() && !sharp_override) {
         using namespace Common::FS;
         const auto dump_dir = GetUserPath(PathType::ShaderDir) / "dumps";
         if (!std::filesystem::exists(dump_dir)) {

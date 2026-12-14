@@ -161,6 +161,12 @@ public:
     /// the results a few at a time (PumpWarmUp). False when it cannot (zip archive store).
     bool StartBackgroundWarmUp();
     void StartOnDemand();
+    /// gow3: first-run shader warm-up (vk_warmup.cpp), before any of the three above. True when
+    /// pipelines it seeded are to be built by WarmUp; call ShaderWarmupBuilt after that.
+    bool RunShaderWarmup(
+        const std::function<void(u32 done, u32 total, const char* stage)>& progress);
+    void ShaderWarmupBuilt();
+    static bool ShaderWarmupRequested();
     void Sync();
     void ReportCompilerStats();
 

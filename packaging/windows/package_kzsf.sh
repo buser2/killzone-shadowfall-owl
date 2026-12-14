@@ -82,6 +82,10 @@ cp /clang64/bin/openssl.exe /clang64/bin/libcrypto-*-x64.dll /clang64/bin/libssl
 cp run.py LICENSE "$dest/"
 # RecompLauncher's setup file (recomplauncher.com): next to the launcher exe it names.
 cp recomplauncher.json "$dest/"
+# The shader warm-up (GOW3_WARMUP_SEED): which shaders to rebuild and where they are in the
+# player's own game files. Hashes, offsets and pipeline state, no game code.
+mkdir -p "$dest/warmup"
+cp warmup/variants.list.gz warmup/ship-locations.tsv "$dest/warmup/"
 # The render resolution patches (tools/make_kzsf_res_patches.py): our own file, no game data.
 cp patches/Killzone_Shadow_Fall.xml "$dest/patches/"
 cp packaging/windows/LEEME-README.txt "$dest/LEEME - README.txt"

@@ -21,6 +21,26 @@ using SharpLocation = u16;
 
 constexpr SharpLocation UNKNOWN_LOCATION = std::numeric_limits<u16>::max();
 
+struct BufferResource;
+struct ImageResource;
+struct SamplerResource;
+struct FMaskResource;
+
+/// gow3 (shader warm-up): rebuilding a cached shader happens without the game's memory. While
+/// one is set, the descriptors that would be read from there come from it instead (made up from
+/// the variant's specialization, video_core/renderer_vulkan/vk_warmup_build.cpp).
+struct SharpOverride {
+    virtual AmdGpu::Buffer GetBuffer(const BufferResource& desc) const = 0;
+    virtual AmdGpu::Image GetImage(const ImageResource& desc) const = 0;
+    virtual AmdGpu::Sampler GetSampler(const SamplerResource& desc) const = 0;
+    virtual AmdGpu::Image GetFMask(const FMaskResource& desc) const = 0;
+
+protected:
+    ~SharpOverride() = default;
+};
+/// Of the current thread; the other threads keep reading the descriptors of the running game.
+inline thread_local const SharpOverride* sharp_override = nullptr;
+
 template <typename T>
 struct SharpFetch {
     static constexpr std::size_t N = sizeof(T) / sizeof(u32);
@@ -89,6 +109,10 @@ struct BufferResource {
     }
 
     constexpr AmdGpu::Buffer GetSharp(const auto& info) const noexcept {
+        // load_mask: at least one dword comes from memory; immediates need no override.
+        if (sharp_override && sharp_fetch.load_mask && !IsSpecial()) [[unlikely]] {
+            return sharp_override->GetBuffer(*this);
+        }
         AmdGpu::Buffer buffer;
         if (!sharp_fetch.Fetch(info.FlatUserData().data(), &buffer)) {
             return AmdGpu::Buffer::Null();
@@ -127,6 +151,9 @@ struct ImageResource {
     SharpFetchPostOp post_op{};
 
     constexpr AmdGpu::Image GetSharp(const auto& info) const noexcept {
+        if (sharp_override && sharp_fetch.load_mask) [[unlikely]] {
+            return sharp_override->GetImage(*this);
+        }
         AmdGpu::Image image{};
         if (!Fetch(info.FlatUserData().data(), &image)) {
             return AmdGpu::Image::Null(is_depth);
@@ -176,6 +203,9 @@ struct SamplerResource {
     bool is_depth{};
 
     constexpr AmdGpu::Sampler GetSharp(const auto& info) const noexcept {
+        if (sharp_override && sharp_fetch.load_mask) [[unlikely]] {
+            return sharp_override->GetSampler(*this);
+        }
         AmdGpu::Sampler sampler{};
         sharp_fetch.Fetch(info.FlatUserData().data(), &sampler);
         if (post_op == SharpFetchPostOp::DisableAnisoIfSingleLod) {
@@ -204,6 +234,9 @@ struct FMaskResource {
     SharpLocation sharp_idx;
 
     constexpr AmdGpu::Image GetSharp(const auto& info) const noexcept {
+        if (sharp_override) [[unlikely]] {
+            return sharp_override->GetFMask(*this);
+        }
         return info.template ReadUdSharp<AmdGpu::Image>(sharp_idx);
     }
 };

@@ -238,6 +238,13 @@ struct Info : InfoPersistent {
     }
 
     void RefreshFlatBuf() {
+        if (sharp_override) [[unlikely]] {
+            // gow3 (shader warm-up): the walker would follow pointers into the game's memory,
+            // and the descriptors do not come from this buffer then.
+            flattened_ud_buf.assign(std::max<u32>(srt_info.flattened_bufsize_dw,
+                                                  NUM_USER_DATA_REGS), 0);
+            return;
+        }
         flattened_ud_buf.resize(srt_info.flattened_bufsize_dw);
         ASSERT(user_data.size() <= NUM_USER_DATA_REGS);
         std::memcpy(flattened_ud_buf.data(), user_data.data(), user_data.size_bytes());

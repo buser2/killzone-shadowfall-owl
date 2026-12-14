@@ -52,7 +52,7 @@ else
     # The zip's listing and contents (MSYS2 has no unzip by default): one "LEVEL<tab>message" per
     # result, and indented detail lines.
     report=$("$python" -I - "$zip" "$dist" "$version" <<'PY'
-import re, sys, zipfile
+import gzip, re, sys, zipfile
 from pathlib import Path
 
 zip_path, dist, version = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
@@ -133,6 +133,20 @@ for found, good, bad in (
         say('FAIL', f'the zip holds {bad}:', found)
     else:
         say('PASS', good)
+
+# The shader warm-up's files: there, and holding only the line types that carry no game code.
+with zipfile.ZipFile(zip_path) as z:
+    for wanted, tags, unpack in (('warmup/variants.list.gz', {b'H', b'V', b'P'}, gzip.decompress),
+                                 ('warmup/ship-locations.tsv', {b'F', b'S'}, bytes)):
+        found = [n for n in names if n.partition('/')[2] == wanted]
+        if not found:
+            say('FAIL', f'the zip has no {wanted}')
+            continue
+        other = {line.split(b' ')[0][:8] for line in unpack(z.read(found[0])).splitlines()} - tags
+        if other:
+            say('FAIL', f'{wanted} holds other lines than {b" ".join(sorted(tags)).decode()}')
+        else:
+            say('PASS', f'{wanted}: present')
 
 readme = [n for n in names if n.partition('/')[2] == 'LEEME - README.txt']
 with zipfile.ZipFile(zip_path) as z:

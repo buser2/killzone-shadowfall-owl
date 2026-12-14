@@ -348,9 +348,29 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
                               EmulatorSettings.IsPipelineCacheEnabled();
     const bool capture_only = EmulatorSettingsImpl::Flag("GOW3_PIPELINE_BINARY_ISOLATED", false) &&
                               EmulatorSettingsImpl::Flag("GOW3_PIPELINE_CAPTURE_ONLY", false);
+    auto last = std::chrono::steady_clock::now();
+    const auto loading = [&](u32 done, u32 total, const char* stage) {
+        Gow3Overlay::SetLoadingStage(stage);
+        const auto now = std::chrono::steady_clock::now();
+        if (now - last < std::chrono::milliseconds(250)) {
+            return;
+        }
+        last = now;
+        Gow3Overlay::SetLoading(true, done, total);
+        PresentLoadingFrame();
+    };
+    // gow3: first-run shader warm-up (GOW3_WARMUP_VERIFY / GOW3_WARMUP_SEED, vk_warmup.cpp).
+    // What it seeded is built right away by the blocking warm-up below.
+    bool seeded = false;
+    if (PipelineCache::ShaderWarmupRequested()) {
+        Gow3Overlay::SetLoading(true, 0, 0);
+        PresentLoadingFrame();
+        seeded = rasterizer->GetPipelineCache().RunShaderWarmup(loading);
+        Gow3Overlay::SetLoading(false, 0, 0);
+    }
     // gow3: GOW3_PRECOMPILE (launcher option): build every cached pipeline before the game
     // starts, even where the driver's pipeline binaries would restore them on demand.
-    const bool precompile = EmulatorSettingsImpl::Flag("GOW3_PRECOMPILE", false);
+    const bool precompile = seeded || EmulatorSettingsImpl::Flag("GOW3_PRECOMPILE", false);
     if (!precompile &&
         UseOnDemandPipelines(binary_cache, instance.GetPipelineBinaryGlobalKey().keySize != 0,
                              capture_only)) {
@@ -368,20 +388,13 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     }
     Gow3Overlay::SetLoading(true, 0, 0);
     PresentLoadingFrame();
-    auto last = std::chrono::steady_clock::now();
     if (precompile) {
         std::printf("Pipeline startup: precompiling the cached pipelines before the game\n");
     }
-    rasterizer->GetPipelineCache().WarmUp([&](u32 done, u32 total, const char* stage) {
-        Gow3Overlay::SetLoadingStage(stage);
-        const auto now = std::chrono::steady_clock::now();
-        if (now - last < std::chrono::milliseconds(250)) {
-            return;
-        }
-        last = now;
-        Gow3Overlay::SetLoading(true, done, total);
-        PresentLoadingFrame();
-    });
+    rasterizer->GetPipelineCache().WarmUp(loading);
+    if (seeded) {
+        rasterizer->GetPipelineCache().ShaderWarmupBuilt();
+    }
     Gow3Overlay::SetLoading(false, 0, 0);
     // gow3: measuring the precompile alone: quit once it is done, before the game runs.
     if (precompile && EmulatorSettingsImpl::Flag("GOW3_PRECOMPILE_EXIT", false)) {

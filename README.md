@@ -151,6 +151,8 @@ and the NVIDIA DLSS SDK), are in [packaging/windows/README.md](packaging/windows
   of Lesca's port (its README is in [docs/gow3_pc](docs/gow3_pc/README.md)).
 - **Supermedo** and **deadinside28**: [bloodborne_pc](https://github.com/deadinside28/bloodborne_pc),
   the original native port technique, and [uncharted_pc](https://github.com/Supermedo/uncharted_pc).
+- **Mevlock**: [uncharted_pc](https://github.com/Mevlock/uncharted_pc-dev), the first-run shader
+  warm-up from the player's own game files that OWL's is adapted from (GPL-2.0-or-later).
 - **HayatoG**: [iss_pc](https://github.com/HayatoG/iss_pc) (shader permutation and cache fixes,
   driver pipeline cache, texture LOD bias).
 - **shadPS4 team**: the [shadPS4](https://github.com/shadps4-emu/shadPS4) video core.
