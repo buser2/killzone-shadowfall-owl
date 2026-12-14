@@ -811,6 +811,11 @@ bool PipelineCache::LoadGraphicsPipeline(Serialization::Archive& ar) {
         Serialization::Archive meta_ar{std::move(meta_blob)};
 
         if (!LoadPipelineStage(meta_ar, stage_idx)) {
+            if (warmup_motion_program) {
+                auto key = sel.graphics_key;
+                key.stage_hashes[stage_idx] = warmup_motion_program;
+                warmup_motion_identity = std::hash<GraphicsPipelineKey>{}(key);
+            }
             return false;
         }
     }
@@ -854,6 +859,11 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage) 
     // so bullet holes never found a surface).
     std::optional<Shader::Gcn::FetchShaderData> stage_fetch;
     if (!LoadShaderMeta(ar, program->info, stage_fetch, spec, perm_idx)) {
+        // gow3: refused for the addresses it embeds, not because the record is stale.
+        if (program->info.hw_stage == Shader::HwStage::Vertex &&
+            spec.runtime_info.hw.vs.motion_vectors) {
+            warmup_motion_program = program->info.pgm_hash;
+        }
         return false;
     }
     // GOW3_SERIALIZED_FETCH_FIX=0 restores the old overwrite (for A/B tests).
@@ -1034,6 +1044,10 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     // compiled in game are saved again under a fresh record.
     std::vector<std::string> stale;
     u32 damaged = 0;
+    // gow3: records of motion-vector pipelines cannot be preloaded either (their vertex shader
+    // is compiled again in game, for this session's buffers) but hold the render state of a
+    // pipeline the player uses: the newest copy of each is kept.
+    std::unordered_map<u64, std::vector<std::string>> motion_records;
     Storage::DataBase::Instance().ForEachNamedBlob(
         Storage::BlobType::PipelineKey, [&](std::string_view name, std::vector<u8>&& data) {
             ++num_total_pipelines;
@@ -1048,6 +1062,8 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
             sel.infos.fill(nullptr);
             sel.modules.fill(nullptr);
             sel.fetch_shader.reset();
+            warmup_motion_program = 0;
+            warmup_motion_identity = 0;
             bool result{};
             try {
                 Serialization::Archive ar{std::move(data)};
@@ -1069,6 +1085,8 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
 
             if (result) {
                 ++num_pipelines;
+            } else if (warmup_motion_identity) {
+                motion_records[warmup_motion_identity].emplace_back(name);
             } else {
                 stale.emplace_back(name);
             }
@@ -1107,11 +1125,28 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                 warmup_threads, memory.PeakWorkingSetSize / 1048576.0);
     LOG_INFO(Render, "Preloaded {} pipelines", num_pipelines);
     ReportPipelineBinaryCache();
-    if (num_total_pipelines > num_pipelines) {
-        LOG_WARNING(Render, "{} stale pipelines were found. Consider re-generating the cache",
-                    num_total_pipelines - num_pipelines);
+    // Each session saves a motion pipeline again under a new permutation: older copies go.
+    for (auto& [identity, names] : motion_records) {
+        const auto written = [](const std::string& name) {
+            std::error_code error;
+            return std::filesystem::last_write_time(
+                Storage::DataBase::Instance().Folder() / (name + ".key"), error);
+        };
+        const auto newest = std::ranges::max_element(names, {}, written);
+        for (auto it = names.begin(); it != names.end(); ++it) {
+            if (it != newest) {
+                stale.push_back(*it);
+            }
+        }
     }
-
+    if (!motion_records.empty()) {
+        std::printf("Pipeline warm-up: kept %zu motion-vector records (built in game)\n",
+                    motion_records.size());
+    }
+    if (!stale.empty()) {
+        LOG_WARNING(Render, "{} stale pipelines were found. Consider re-generating the cache",
+                    stale.size());
+    }
     for (const auto& name : stale) {
         Storage::DataBase::Instance().Remove(Storage::BlobType::PipelineKey, name);
     }

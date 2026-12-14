@@ -278,6 +278,11 @@ private:
     /// gow3: GOW3_PARALLEL_WARMUP: WarmUp builds the cached pipelines on these threads.
     struct WarmupPool;
     WarmupPool* warmup_pool = nullptr;
+    /// gow3: the last record WarmUp read was refused only for its motion vertex shader: that
+    /// program's hash, then the record's key with the hash in place of the permutation (the
+    /// same for the copies of one pipeline that different sessions saved). Zero otherwise.
+    u64 warmup_motion_program = 0;
+    u64 warmup_motion_identity = 0;
     std::mutex warmup_results_mutex;
     std::vector<std::pair<GraphicsPipelineKey, std::unique_ptr<GraphicsPipeline>>> warmup_graphics;
     std::vector<std::pair<ComputePipelineKey, std::unique_ptr<ComputePipeline>>> warmup_compute;

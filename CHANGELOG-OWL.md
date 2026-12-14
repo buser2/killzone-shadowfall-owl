@@ -31,6 +31,8 @@ to build.
   (before, pinning turned itself off on CPUs like the 14900K). Windows efficiency mode (EcoQoS)
   off and 1 ms timer resolution for the game process (GOW3_POWER_TWEAKS=0 turns both off).
 - Hardware-report issue form; bug-report forms ask for the right log files.
+- Fixed: the startup precompile deleted the cache records of every object-motion pipeline. The
+  newest copy of each is now kept.
 
 ## OWL 1.0.4 (2026-12-13)
 
