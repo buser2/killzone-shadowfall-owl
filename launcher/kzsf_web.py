@@ -546,8 +546,10 @@ class Api:
                  'help': t('reshade_help') + ' ' + t('reshade_found' if any(
                      (c.PORT_DIR / 'bin' / n).is_file() for n in ('ReShade.ini', 'ReShade64.dll', 'dxgi.dll'))
                      else 'reshade_missing')},
-                {'type': 'button', 'label': t('shortcut'), 'help': t('shortcut_help'),
-                 'button': t('shortcut_create'), 'id': 'create_shortcut', 'icon': 'home'},
+                # RecompLauncher has its own shortcuts; this one would start OWL without it.
+                *([] if c.RECOMPLAUNCHER else [
+                    {'type': 'button', 'label': t('shortcut'), 'help': t('shortcut_help'),
+                     'button': t('shortcut_create'), 'id': 'create_shortcut', 'icon': 'home'}]),
             ]},
             {'title': t('sec_maint'), 'items': [
                 {'type': 'cache', 'label': t('cache_label'), 'button': t('clear_cache')},
@@ -1155,7 +1157,7 @@ class Api:
         self.cache_size()
         if self._settings.get('check_updates', True):
             self.check_updates(quiet=True)
-        if c.kzsf_update.failed_update(c.UPDATE_DIR):
+        if c.UPDATES_ENABLED and c.kzsf_update.failed_update(c.UPDATE_DIR):
             self._emit('message', {'text': c.tr('update_previous_failed'), 'level': 'warn'})
 
 
