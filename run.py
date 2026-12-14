@@ -329,12 +329,23 @@ def main():
                    '--patches', str(out / 'patches.bin'), '--app0', str(game),
                    '--user', str(user_dir),
                    '--timeout', env.get('GOW3_TIMEOUT', '0'), *isa_args, *args]
-        # Private multiplayer (beta): the free map packs (FREECONTENT folders beside the game)
+        # The DLC folders (launcher setting, KZSF_DLC_DIRS): the game lists, mounts and unlocks
+        # those add-ons (dlc_scan.py).
+        addons = []
+        if env.get('KZSF_DLC_DIRS'):
+            from dlc_scan import prepare_game
+            try:
+                addons, dlc_options = prepare_game(env['KZSF_DLC_DIRS'], game, out)
+                command += dlc_options
+            except (ValueError, OSError) as error:
+                print(f'DLC folders not used: {error}', flush=True)
+        # Their map data, and in private multiplayer (beta) the free map packs beside the game,
         # join the game's cache. Adapted from the KZSF private multiplayer prototype.
         dlc = nullcontext([])
-        if env.get('KZSF_PRIVATE_HTTP'):
+        folders = [addon.path for addon in addons if addon.data]
+        if folders or env.get('KZSF_PRIVATE_HTTP'):
             from dlc_cache import cache_mounts
-            dlc = cache_mounts(game, data / 'out')
+            dlc = cache_mounts(game, data / 'out', folders)
         process = None
         try:
             with dlc as dlc_args:
@@ -350,7 +361,7 @@ def main():
                 finally:
                     if presence:
                         presence.close()
-        except ValueError as error:
+        except (ValueError, OSError) as error:
             if process:
                 raise
             print(f'DLC maps not added: {error}', flush=True)

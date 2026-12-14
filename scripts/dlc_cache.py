@@ -1,4 +1,7 @@
-"""Mount installed free-map resources together with the updated base cache."""
+"""Mount the add-on map data (free and co-op packs) together with the updated base cache.
+
+The packs are the FREECONTENT##### / COOPEXPANSION### folders inside the game folder, and those
+found in the player's DLC folders (dlc_scan.py). Nothing is written to either."""
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -6,7 +9,7 @@ import re
 import shutil
 import tempfile
 
-from mods import LINKED, expand, make_link
+from mods import LINKED, expand, make_link, symlinks_work
 
 
 def _reject_link(path):
@@ -14,11 +17,14 @@ def _reject_link(path):
         raise ValueError(f'DLC content links are unsupported: {path}')
 
 
-def _files(game):
+def _game_addons(game):
+    return [addon for addon in sorted(game.iterdir())
+            if re.fullmatch(r'FREECONTENT[0-9]{5}|COOPEXPANSION[0-9]{3}', addon.name)]
+
+
+def _files(addons):
     files = []
-    for addon in sorted(game.iterdir()):
-        if not re.fullmatch(r'FREECONTENT[0-9]{5}', addon.name):
-            continue
+    for addon in addons:
         _reject_link(addon)
         cache = addon / 'localcachepink'
         _reject_link(cache)
@@ -36,13 +42,27 @@ def _files(game):
     return files
 
 
+def _linkable(additions, game, directory):
+    """Without symlink rights a file on another drive could only be copied (gigabytes of maps):
+    those packs stay out of the cache; the game still reads them as mounted add-ons."""
+    device = directory.stat().st_dev
+    kept = [(relative, source) for relative, source in additions if source.stat().st_dev == device]
+    if len(kept) == len(additions) or symlinks_work(directory):
+        return additions
+    print(f'DLC cache: {len(additions) - len(kept)} files on another drive than the game left out '
+          '(put the DLC folders on the same drive)', flush=True)
+    return kept
+
+
 @contextmanager
-def cache_mounts(game, directory):
+def cache_mounts(game, directory, folders=()):
+    """The --mount options of a cache view with the packs of the game folder and of folders (the
+    add-ons with data found in the DLC folders); [] when there is nothing to add."""
     game = Path(game).resolve(strict=True)
     directory = Path(directory).resolve()
     if directory == game or directory.is_relative_to(game):
         raise ValueError('The temporary DLC cache must be outside Game.')
-    additions = _files(game)
+    additions = _files(_game_addons(game) + [Path(folder).resolve(strict=True) for folder in folders])
     if not additions:
         yield []
         return
@@ -50,6 +70,7 @@ def cache_mounts(game, directory):
     # Keep hard links on the game volume; a cross-volume fallback would copy gigabytes.
     if game.stat().st_dev != directory.stat().st_dev:
         raise ValueError('Game and the private launcher must be on the same volume for DLC.')
+    additions = _linkable(additions, game, directory)
     cache = game / 'localcachepink'
     _reject_link(cache)
     # A short path also keeps the game's long asset names within Windows path limits.
