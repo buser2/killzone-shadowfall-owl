@@ -4,6 +4,24 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## OWL 1.0.4 (2026-12-13)
+
+- Issue #5 ("error 20", black screen): some PKG extractors leave the system module `dlcldr.prx`
+  in the game root; the game loaded it and stopped on an import OWL doesn't provide
+  (`4qL3yyKEXoM#dlcldr`). `/app0/dlcldr.prx` is now hidden from the game. The launcher also warns
+  when the 01.81 update was only partly copied into the game folder (`sce_discmap_patch.plt` missing).
+- Issue #2: files unpacked from a downloaded zip carry Windows' Mark of the Web, and .NET Framework
+  then refuses to load the launcher's WebView2 assemblies, so the classic window opened. The
+  launcher removes the mark from its own .dll/.pyd/.exe files at start, and `user\launcher.log`
+  now gives the actual reason (with the WebView2 Runtime and .NET versions) when it can't.
+- Issue #3: measured the view's turn rate under synthetic mouse input (GOW3_MOUSE_TEST): linear up
+  to 2000 deg/s, no cap, but 150 ms flicks lost ~20% to the game's turn acceleration ramp. The
+  mouse's acceleration factor is now 1000 (was 50): no ramp. Sensitivity range 0.2-10 (was 4).
+- Issue #4: new Music setting (0-100%, launcher Advanced > Game and the Insert menu). The game's
+  menu stops at 50%; below 100% OWL writes the game's music volume directly (0% = off), at 100%
+  the game's own value is restored.
+- CUSA00008 (North America) accepted like the other untested regions.
+
 ## OWL 1.0.3 (2026-12-12)
 
 - Browse no longer freezes in the launcher's classic window either (issue #2, second report). On PCs
