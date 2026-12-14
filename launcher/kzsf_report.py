@@ -164,19 +164,9 @@ def _scrubbed_file(path):
     return scrub(text)
 
 
-def health_text(core, ui):
-    """The "check my setup" results as plain text."""
-    view = kzsf_health.check_all(core, core.load_launcher(), core.load_graphics(), ui)
-    lines = [view['summary']]
-    for item in view['items']:
-        lines.append(f"[{item['status_label']}] {item['title']}: {item['detail']}")
-        if item['fix']:
-            lines.append(f"    {item['fix']}")
-    return '\n'.join(lines) + '\n'
-
-
-def make_bug_report(core, ui='web'):
-    """Writes user/bug-report-<date>.zip and returns its path; OSError."""
+def make_bug_report(core):
+    """Writes user/bug-report-<date>.zip and returns its path; OSError. Takes a few seconds (the health
+    check asks the graphics card): call it off the window's thread."""
     latest = next(iter(sessions(core)), None)
     files = [(f'logs/{latest.name}/{name}', latest / name) for name in ('game.log', 'errors.log')] if latest else []
     files += [(name, core.USER_DIR / name) for name in ('launcher.log', 'settings.ini', 'launcher.json')]
@@ -186,7 +176,7 @@ def make_bug_report(core, ui='web'):
             entries.append((name, _scrubbed_file(path)))
     if kzsf_health is not None:
         try:
-            health = health_text(core, ui)
+            health = str(kzsf_health.report_text(core))
         except Exception as error:  # noqa: BLE001  (a broken check must not stop the report)
             health = f'The health check failed: {type(error).__name__}: {error}'
         entries.append(('health.txt', scrub(health)))

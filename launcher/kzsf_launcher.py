@@ -1803,13 +1803,20 @@ class Launcher:
         self.refresh_game()
 
     def bug_report(self):
-        try:
-            path = kzsf_report.make_bug_report(sys.modules[__name__], 'tk')
-            kzsf_report.show_in_folder(path)
-        except OSError as error:
+        def work():  # in the background: the health check can take some seconds
+            try:
+                path, error = kzsf_report.make_bug_report(sys.modules[__name__]), None
+                kzsf_report.show_in_folder(path)
+            except OSError as e:
+                path, error = None, e
+            self.root.after(0, lambda: self.bug_report_done(path, error))
+        threading.Thread(target=work, daemon=True).start()
+
+    def bug_report_done(self, path, error):
+        if error:
             self.messagebox.showerror('Killzone Shadow Fall', tr('bug_report_failed', error=error), parent=self.root)
-            return
-        if self.messagebox.askyesno('Killzone Shadow Fall', tr('bug_report_done', name=path.name), parent=self.root):
+        elif self.messagebox.askyesno('Killzone Shadow Fall', tr('bug_report_done', name=path.name),
+                                      parent=self.root):
             webbrowser.open(kzsf_report.ISSUES_URL)
 
     def benchmark(self):
