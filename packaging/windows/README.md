@@ -43,6 +43,16 @@ The old God of War III launcher (`gow3_launcher_win.py`), its package script and
 AppImage packaging were removed from the OWL fork (2026-12-10); a Linux build around the Killzone
 launcher is planned (Bazzite).
 
+## Releasing
+
+1. Set `OWL_VERSION` (launcher), the first line of `LEEME-README.txt`, the `## OWL <version>` entry
+   in `CHANGELOG-OWL.md` and `docs/release-notes/OWL-<version>.md` (from `TEMPLATE.md`); commit.
+2. `bash packaging/windows/package_kzsf.sh`
+3. `bash packaging/windows/release_check.sh` (only reads; prints PASS / WARN / FAIL).
+4. Upload the zip to VirusTotal by hand, **paste the scan link into the release notes**, commit and
+   run the check again.
+5. Tag, push and create the GitHub release (the check prints the commands).
+
 ## What is different from Linux
 
 | Linux | Windows |
