@@ -30,6 +30,7 @@ import time
 import webbrowser
 import zipfile
 
+import kzsf_dlc
 import kzsf_fsr4
 import kzsf_texpack
 import kzsf_update
@@ -568,6 +569,8 @@ TEXTS = {
         'donate': 'Support with PayPal',
     },
 }
+for _lang, _texts in kzsf_dlc.TEXTS.items():
+    TEXTS[_lang].update(_texts)
 LANG = 'es'
 
 
@@ -828,7 +831,7 @@ GRAPHICS_DEFAULTS = {
     'cheat_chapters': '0',
     'hdr_output': '0', 'hdr_paper_white': '200', 'reflex': '0', 'smaa': '0',
 }
-LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'language': '', 'window_size': '1920x1080',
+LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language': '', 'window_size': '1920x1080',
                      'key_map': {}, 'pad_map': {}, 'mouse_look': True, 'mouse_sens': 1.0,
                      'mouse_invert': False, 'mouse_turn_boost': 6, 'check_updates': True,
                      'smart_pending': True, 'precompile': True,
@@ -1340,6 +1343,7 @@ def game_env(settings, graphics, needs_update):
         env['GOW3_PATCH_DIR'] = str(update_folder_root(settings['update_dir']))
     else:
         env.pop('GOW3_PATCH_DIR', None)
+    kzsf_dlc.environment(settings, env)
     return env
 
 
@@ -1754,6 +1758,10 @@ class Launcher:
                                     justify='left', wraplength=self.px(820))
         self.game_status.pack(fill='x', pady=(self.px(10), 0))
 
+        self.dlc_frame = tk.Frame(parent, bg=PANEL)
+        self.dlc_frame.pack(fill='x')
+        kzsf_dlc.tk_section(self, sys.modules[__name__], self.dlc_frame)
+
         self.fov_section(parent)
         self.heading(parent, tr('tools'), pady=(22, 8))
         tools = tk.Frame(parent, bg=PANEL)
@@ -1836,6 +1844,7 @@ class Launcher:
         self.draw_banner()
         self.game_entry.configure(text=str(folder))
         self.refresh_game()
+        kzsf_dlc.tk_section(self, sys.modules[__name__], self.dlc_frame)  # the release may differ
 
     def choose_update(self):
         folder = self.filedialog.askdirectory(title=tr('choose_update'), parent=self.root,

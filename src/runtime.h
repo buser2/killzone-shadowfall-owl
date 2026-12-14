@@ -52,6 +52,7 @@ uintptr_t runtime_time_resolve(const char *name);
 int runtime_tsc_calibrate(void);
 const uint64_t *runtime_tsc_multiplier(void);
 void runtime_content_configure(const uint32_t values[5]);
+int runtime_content_load_addons(const char *listing);
 uintptr_t runtime_content_resolve(const char *name);
 void runtime_content_report(void);
 typedef struct { const char *name; void *function; } RuntimeExport;

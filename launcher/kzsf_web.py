@@ -567,6 +567,7 @@ class Api:
                 'fsr4_missing', 'fsr4_download', 'press_key', 'clear_confirm', 'reset_all_confirm',
                 'update_previous_failed', 'cleared')
         texts = {k: t(k) for k in keys}
+        texts.update({k: t(k) for k in self._core.kzsf_dlc.TEXTS['en']})
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
 
@@ -638,6 +639,7 @@ class Api:
                 'fsr4_ready': not self._core.kzsf_fsr4.missing(c.FSR4_DIR),
                 'texpack': self._texpack_view,
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
+                'dlc': self._dlc(),
                 'online': self.online_info()}
 
     # -- options ------------------------------------------------------------------------------
@@ -786,7 +788,25 @@ class Api:
                               folder)
             self._settings['game_dir'] = str(folder)
             c.save_launcher(self._settings)
-        return {'game': self._game(), 'art': self._art('pic0.png', 1600), 'icon': self._art('icon0.png', 128)}
+        return {'game': self._game(), 'art': self._art('pic0.png', 1600), 'icon': self._art('icon0.png', 128),
+                'dlc': self._dlc()}  # the release may differ
+
+    def _dlc(self):
+        return self._core.kzsf_dlc.view(self._core, self._settings)
+
+    def add_dlc_folder(self):
+        c = self._core
+        folder = self._ask_folder('')
+        if folder:
+            if not c.kzsf_dlc.add_folder(self._settings, folder):
+                return {'error': c.tr('dlc_bad_path')}
+            c.save_launcher(self._settings)
+        return {'dlc': self._dlc()}
+
+    def remove_dlc_folder(self, folder):
+        self._core.kzsf_dlc.remove_folder(self._settings, folder)
+        self._core.save_launcher(self._settings)
+        return {'dlc': self._dlc()}
 
     def choose_update(self):
         folder = self._ask_folder(self._settings['update_dir'])

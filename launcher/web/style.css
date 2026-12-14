@@ -219,6 +219,7 @@ select option { background: #1a252d; color: var(--text); }
 .game-state.ok { background: rgba(90, 212, 138, 0.10); color: var(--ok); }
 .game-state.warn { background: rgba(232, 177, 58, 0.10); color: var(--warn); }
 .game-state.error { background: rgba(228, 96, 96, 0.10); color: var(--error); }
+.dlc-list { margin-top: 6px; font-size: 12px; font-weight: 400; color: var(--text); }
 .quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 6px 20px 20px; }
 .quick button { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); background: var(--bg-2);
   border-radius: 12px; padding: 14px 16px; cursor: pointer; font-weight: 600; text-align: left;

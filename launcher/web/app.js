@@ -425,7 +425,29 @@ function homePage() {
       h('button', { onclick: () => api().open('saves') }, icon('save'), T('open_saves')),
       h('button', { onclick: () => api().open('shots') }, icon('image'), T('open_shots')),
       h('button', { onclick: () => api().open('logs') }, icon('file'), T('open_logs'))));
-  return [hero, folder, setupCard(), quick, h('div.page-note', T('home_hint'))];
+  return [hero, folder, dlcCard(), setupCard(), quick, h('div.page-note', T('home_hint'))];
+}
+
+// The add-on folders (kzsf_dlc.py) and what was found in them.
+function dlcCard() {
+  const d = S.dlc || { folders: [], addons: [], problems: [], summary: '' };
+  const change = async (call, ...args) => {
+    const r = await api()[call](...args);
+    if (!r) return;
+    if (r.error) { message(r.error); return; }
+    S.dlc = r.dlc;
+    renderPage();
+  };
+  const kinds = [...new Set(d.addons.map(a => a[0]))];
+  return h('section.card', h('div.card-head', h('div.card-title', T('dlc_folders'))),
+    d.folders.map(folder => h('div.folder', h('div.folder-path', { title: folder }, folder),
+      h('button.btn', { onclick: () => change('remove_dlc_folder', folder) }, T('dlc_remove')))),
+    h('div.folder', h('button.btn', { onclick: () => change('add_dlc_folder') }, icon('folder'), T('dlc_add'))),
+    h('div.card-help', { style: 'padding-top:8px' }, helpText(T('dlc_folders_help'))),
+    d.summary ? h(`div.game-state.${d.addons.length ? 'ok' : 'warn'}`, icon(d.addons.length ? 'check' : 'alert'),
+      h('div', d.summary, kinds.map(kind => h('div.dlc-list', `${kind}: ${
+        d.addons.filter(a => a[0] === kind).map(a => a[1]).join(', ')}`)),
+        d.problems.map(line => h('div.dlc-list', line)))) : null);
 }
 
 // What the game will start with: a few key options and their current choice; a row opens its page.
@@ -594,6 +616,7 @@ async function chooseFolder(call) {
   const r = await api()[call]();
   if (!r) return;
   S.game = r.game;
+  if ('dlc' in r) S.dlc = r.dlc;
   if ('art' in r) { S.art = r.art; S.icon = r.icon; return render(); }
   renderPage();
 }
