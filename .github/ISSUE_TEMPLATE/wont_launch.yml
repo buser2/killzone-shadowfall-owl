@@ -44,7 +44,7 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: user/last_run.log
-      description: Attach the file from the port's folder.
+      label: Logs
+      description: Drag and drop here user\launcher.log, plus game.log and errors.log from the newest folder in user\logs\ (named by date and time) if there is one.
     validations:
       required: true

@@ -54,8 +54,8 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: user/last_run.log
-      description: Attach the file from the port's folder (drag and drop it here). Required for crashes, black screens, graphics glitches and performance issues.
+      label: Logs
+      description: Drag and drop here the files game.log and errors.log from the newest folder in user\logs\ (named by date and time), plus user\launcher.log. Required for crashes, black screens, graphics glitches and performance issues.
     validations:
       required: false
 
