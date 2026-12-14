@@ -1,0 +1,138 @@
+name: "Hardware report: how does OWL run on your PC?"
+description: Share your specs and frame rate, whether it runs well or badly
+title: "Hardware report: "
+labels: ["hardware-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Good and bad results both help. For a bug or a crash, use the other forms.
+
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU
+      placeholder: "Ryzen 7 5700X"
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU
+      description: Include the video memory
+      placeholder: "RX 6600, 8 GB"
+    validations:
+      required: true
+
+  - type: input
+    id: driver
+    attributes:
+      label: GPU driver version
+      placeholder: "Adrenalin 26.8.1"
+    validations:
+      required: true
+
+  - type: input
+    id: ram
+    attributes:
+      label: RAM
+      placeholder: "16 GB"
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 24H2"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Port version
+      description: Shown at the bottom of the launcher sidebar
+      placeholder: OWL 1.1
+    validations:
+      required: true
+
+  - type: input
+    id: title_id
+    attributes:
+      label: Game region / title ID
+      description: CUSA00190 (USA), CUSA00191 (Latin America), CUSA00002 (Europe), CUSA00085 (Japan) or CUSA00008 (North America)
+      placeholder: CUSA00190
+    validations:
+      required: true
+
+  - type: input
+    id: resolution
+    attributes:
+      label: Resolution
+      description: Output resolution
+      placeholder: "2560x1440"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: preset
+    attributes:
+      label: Graphics preset
+      options:
+        - Auto
+        - Low
+        - Medium
+        - High
+        - Ultra
+        - Custom
+    validations:
+      required: true
+
+  - type: input
+    id: upscaler
+    attributes:
+      label: Upscaler and quality
+      description: Resolution method and FSR / DLSS quality; mention frame generation if it is on
+      placeholder: "FSR 3.1, Quality"
+    validations:
+      required: true
+
+  - type: input
+    id: fps
+    attributes:
+      label: Average FPS
+      placeholder: "about 55, drops to 40 in big fights"
+    validations:
+      required: true
+
+  - type: textarea
+    id: stutter
+    attributes:
+      label: Stutter and other problems
+      description: How often, how long and where. Write "none" if it runs smoothly.
+    validations:
+      required: true
+
+  - type: textarea
+    id: played
+    attributes:
+      label: What did you play?
+      description: Chapters or areas, and roughly for how long
+      placeholder: "Chapters 1-3, about 2 hours"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Drag and drop these two files from the port's folder:
+        - `user\logs\<latest>\game.log` (the folder with the most recent date and time)
+        - `user\launcher.log`
+
+        Logs can contain folder paths with your Windows user name. Edit them out first if you mind.
+    validations:
+      required: false
