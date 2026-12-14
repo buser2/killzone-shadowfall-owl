@@ -507,6 +507,11 @@ function setupCard() {
     rows.push(h('button.setup-row', { onclick: () => { ui.page = pageId; document.querySelector('.scroll').scrollTop = 0; renderPage(); } },
       h('span.setup-label', item.label), h('span.setup-value', text)));
   }
+  // The AI texture pack in use (the game's texture_pack setting), or Off.
+  const gfx = S.pages.find(p => p.id === 'graphics');
+  const pack = gfx && gfx.sections.flatMap(sec => sec.items || []).find(i => i.type === 'texpack');
+  if (pack) rows.push(h('button.setup-row', { onclick: () => { ui.page = 'graphics'; document.querySelector('.scroll').scrollTop = 0; renderPage(); } },
+    h('span.setup-label', pack.label), h('span.setup-value', pack.active || T('off'))));
   return h('section.card', h('div.card-head', h('div.card-title', T('home_setup'))), h('div.setup', rows));
 }
 

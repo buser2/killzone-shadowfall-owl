@@ -966,7 +966,16 @@ class Api:
         have = sorted(p.name + ('' if (p / 'complete').exists() or not (p / '_work').exists()
                                 else t('texpack_unfinished'))
                       for p in root.iterdir() if (p / 'index.txt').exists()) if root.is_dir() else []
-        return {'type': 'texpack', 'label': t('texpack_build'), 'help': t('texpack_help'), 'options': options,
+        names = sorted(p.name for p in root.iterdir() if (p / 'index.txt').exists()) if root.is_dir() else []
+        index = 0  # the game's texture_pack line in settings.ini (load_graphics doesn't carry it)
+        try:
+            for line in Path(c.SETTINGS_FILE).read_text(encoding='utf-8', errors='replace').splitlines():
+                if line.strip().startswith('texture_pack='):
+                    index = int(line.split('=', 1)[1].strip() or 0)
+        except (OSError, ValueError):
+            index = 0
+        active = names[index - 1] if 0 < index <= len(names) else None
+        return {'type': 'texpack', 'active': active, 'label': t('texpack_build'), 'help': t('texpack_help'), 'options': options,
                 'suggested': suggested, 'start': t('texpack_start'), 'stop': t('texpack_stop'),
                 'have': t('texpack_have', packs=', '.join(have)) if have else t('texpack_none')}
 
