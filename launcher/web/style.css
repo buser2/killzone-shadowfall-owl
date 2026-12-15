@@ -340,3 +340,47 @@ input.text:focus-visible { border-color: var(--accent); }
 .check-detail { color: var(--muted); font-size: 12.5px; margin-top: 3px; user-select: text; overflow-wrap: anywhere; }
 .check.warn .check-detail, .check.error .check-detail { color: var(--text); }
 .check-fix { font-size: 12.5px; margin-top: 5px; color: var(--muted); user-select: text; }
+
+/* Trophies: the key card, the summary, one card per grade (earned in colour, the rest greyed). */
+.game-state.info { background: var(--field); color: var(--muted); }
+.key-format { display: flex; justify-content: space-between; gap: 12px; padding: 4px 22px 6px; color: var(--muted);
+  font-size: 12.5px; }
+.key-count { font-variant-numeric: tabular-nums; color: var(--faint); }
+.key-count.bad { color: var(--error); }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong);
+  border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.t-busy { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin: 0 4px 16px; }
+.t-summary { display: flex; align-items: center; gap: 18px; padding: 10px 20px 12px; }
+.t-count { font: 700 18px/1 var(--font-display); white-space: nowrap; }
+.t-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--field); overflow: hidden; }
+.t-bar > div { height: 100%; background: var(--accent); border-radius: 4px; }
+.grade-P { --grade: #9fb4d6; }
+.grade-G { --grade: #e7b94a; }
+.grade-S { --grade: #b9c0ca; }
+.grade-B { --grade: #cd8a5b; }
+.t-head { display: flex; align-items: center; gap: 10px; padding: 14px 20px 10px; }
+.t-medal { width: 12px; height: 12px; border-radius: 50%; background: var(--grade); box-shadow: 0 0 10px var(--grade); }
+.t-grade { font: 700 12px/1 var(--font); letter-spacing: 0.12em; text-transform: uppercase; color: var(--grade); }
+.t-of { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.t-row { display: flex; align-items: center; gap: 14px; padding: 10px 20px; border-top: 1px solid var(--line); }
+.t-icon { position: relative; width: 56px; height: 56px; border-radius: 10px; flex: none; overflow: hidden;
+  background: var(--field); display: grid; place-items: center; color: var(--faint); }
+.t-icon > svg { width: 24px; height: 24px; }
+.t-icon.big { width: 72px; height: 72px; }
+.t-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s; }
+.t-icon img.ready { opacity: 1; }
+.t-body { flex: 1; min-width: 0; }
+.t-name { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.t-dlc { font: 700 9.5px/1 var(--font); letter-spacing: 0.1em; padding: 3px 6px; border-radius: 5px;
+  background: var(--accent-soft); color: var(--accent); }
+.t-detail { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.t-date { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.t-row.locked .t-icon img, .t-tile.locked .t-icon img { filter: grayscale(1); }
+.t-row.locked .t-icon, .t-tile.locked .t-icon { opacity: .5; }
+.t-row.locked .t-name { color: var(--muted); }
+.t-row.locked .t-dlc { filter: grayscale(1); opacity: .7; }
+.t-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 14px 10px; padding: 16px 20px; }
+.t-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.t-num { font-size: 12px; font-weight: 600; color: var(--text); }
+.t-tile.locked .t-num { color: var(--faint); }

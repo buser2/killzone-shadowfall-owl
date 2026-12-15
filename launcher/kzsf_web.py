@@ -20,6 +20,7 @@ import webbrowser
 import zipfile
 
 import kzsf_health
+import kzsf_trophy_page
 import kzsf_undo
 
 WEB_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent)) / 'web'
@@ -400,6 +401,7 @@ class Api:
         self._connection = ''
         self._health = None  # the last results of Check my setup (kzsf_health.view)
         self._health_busy = False
+        self._trophy_page = kzsf_trophy_page.TrophyPage()  # the Trophies page's file, read once per run
 
     # -- texts and pages ----------------------------------------------------------------------
 
@@ -603,7 +605,8 @@ class Api:
         home = {'id': 'home', 'icon': 'home', 'title': t('nav_home'), 'type': 'home'}
         online = {'id': 'online', 'icon': 'users', 'title': t('tab_online'), 'type': 'online', 'badge': t('online_beta')}
         health = {'id': 'health', 'icon': 'check', 'title': kzsf_health.tr(c, 'nav'), 'type': 'health'}
-        return [home, health, display, graphics, controls, cheats, online, advanced]
+        trophies = {'id': 'trophies', 'icon': 'trophy', 'title': kzsf_trophy_page.tr(c, 'nav_trophies'), 'type': 'trophies'}
+        return [home, health, display, graphics, controls, cheats, trophies, online, advanced]
 
     def _texts(self):
         t = self._t
@@ -616,6 +619,7 @@ class Api:
         texts.update(kzsf_health.texts(self._core))
         texts.update({k: t(k) for k in self._core.kzsf_dlc.TEXTS['en']})
         texts.update({k: t(k) for k in self._core.kzsf_trophy.TEXTS['en']})
+        texts.update(kzsf_trophy_page.texts(self._core))
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
 
@@ -888,6 +892,7 @@ class Api:
     # few seconds at most. The key text is never kept or logged here.
     def save_trophy_key(self, text):
         result = self._core.kzsf_trophy.apply_key(self._core, self._settings, text)
+        self._trophy_page.forget()
         result['trophy'] = self._trophy()
         return result
 
@@ -906,7 +911,28 @@ class Api:
 
     def remove_trophy_key(self):
         self._core.kzsf_trophy.remove_key(self._core)
+        self._trophy_page.forget()
         return {'trophy': self._trophy()}
+
+    # The Trophies page (kzsf_trophy_page.py): the player's own trophy file and saved unlocks. The file is
+    # decrypted in the background (the page hears 'trophies' with the view) and kept in memory for this run;
+    # the icons come in small batches as data URLs. Nothing of it is written to disk or logged.
+    def trophy_load(self):
+        page = self._trophy_page
+        serial = page.begin()
+        core, settings = self._core, dict(self._settings)
+
+        def work():
+            try:
+                view = page.load(core, settings)
+            except Exception:  # noqa: BLE001  (never print: the error text may hold trophy text)
+                view = {'state': 'unreadable', 'key': 'none', 'message': kzsf_trophy_page.tr(core, 'tr_unreadable')}
+            if page.current(serial):
+                self._emit('trophies', view)
+        threading.Thread(target=work, daemon=True).start()
+
+    def trophy_icons(self, ids):
+        return self._trophy_page.icons(ids)
 
     def add_dlc_folder(self):
         c = self._core
@@ -1413,7 +1439,11 @@ def preview(path):
     core.LANG = os.environ.get('KZSF_LANG') or core.load_launcher().get('language') or core.windows_language()
     api = Api(core)
     api._health = kzsf_health.check_all(core, api._settings, api._graphics, 'web')
-    Path(path).write_text(page_html(api.get_state()), encoding='utf-8')
+    state = api.get_state()
+    # The Trophies page's answers, read now (the preview has no window to hear events).
+    state['trophy_view'] = api._trophy_page.load(core, api._settings)
+    state['trophy_icons'] = api._trophy_page.icons(list(range(kzsf_trophy_page.SLOTS)))
+    Path(path).write_text(page_html(state), encoding='utf-8')
 
 
 if __name__ == '__main__':
