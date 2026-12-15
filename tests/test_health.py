@@ -16,6 +16,7 @@ import kzsf_launcher as core  # noqa: E402
 LUMP = 'localcachepink/lumps/levels.a.core'
 STREAM = 'localcachepink/streams/effects.b.corestream'
 MODULE = 'prx/assets.c.prx'
+SPEECH = 'assets_description.defaultsp_defaultsp_speech.core'
 DiskUsage = namedtuple('DiskUsage', 'total used free')
 VULKAN_13 = (1 << 22) | (3 << 12) | 280
 
@@ -66,7 +67,8 @@ class HealthTests(unittest.TestCase):
 
     def make_game(self, title='CUSA00190', version='01.81'):
         for name in ('eboot.bin', 'sce_module/libc.prx', LUMP, STREAM, MODULE, 'sce_discmap.plt',
-                     'sce_discmap_patch.plt', 'localcachepink/lumps/english/x.core'):
+                     'sce_discmap_patch.plt', 'localcachepink/lumps/english/x.core',
+                     'localcachepink/lumps/english/' + SPEECH):
             write(self.game / name)
         write(self.game / 'sce_sys/param.sfo',
               json.dumps({'TITLE_ID': title, 'APP_VER': version, 'TITLE': 'Killzone'}).encode())
@@ -119,6 +121,65 @@ class HealthTests(unittest.TestCase):
         self.make_game()
         shutil.rmtree(self.game / 'localcachepink/lumps/english')
         self.assertEqual(self.run_one(health.check_files).status, 'problem')
+
+    # -- languages: the speech lump decides (EU release; Lesca #47, #53, #108) -----------------
+
+    def lumps(self, **languages):
+        """The language folders of the game: {name: [files]}; the update's when called with a root."""
+        shutil.rmtree(self.game / 'localcachepink/lumps/english')
+        for name, files in languages.items():
+            (self.game / 'localcachepink/lumps' / name).mkdir(parents=True, exist_ok=True)
+            for file in files:
+                write(self.game / 'localcachepink/lumps' / name / file)
+
+    def test_a_language_counts_only_with_its_speech_lump(self):
+        self.lumps(english=['x.core'], french=[SPEECH], german=[SPEECH + '.patch'], spanish=['x.core'],
+                   italian=[])
+        names = lambda: [entry[0] for entry in core.game_languages(str(self.game))]  # noqa: E731
+        self.assertEqual(names(), ['french', 'german'])
+        self.assertEqual(core.incomplete_languages(str(self.game)), ['english', 'spanish', 'italian'])
+        self.assertEqual(core.game_languages('', ''), [])
+
+    def test_the_update_folder_can_complete_a_language(self):
+        self.lumps(english=['x.core'], french=[SPEECH])
+        update = self.root / 'update'
+        write(update / 'sce_sys/param.sfo', b'{}')
+        write(update / 'localcachepink/lumps/english' / (SPEECH + '.patch'))
+        write(update / 'localcachepink/lumps/german/y.core')
+        self.assertEqual([e[0] for e in core.game_languages(str(self.game), str(update))], ['english', 'french'])
+        self.assertEqual(core.incomplete_languages(str(self.game), str(update)), ['german'])
+        self.assertEqual([e[0] for e in core.game_languages(str(self.game))], ['french'])
+
+    def test_a_saved_incomplete_language_falls_back_like_automatic(self):
+        self.lumps(english=['x.core'], french=[SPEECH], german=[SPEECH])
+        settings = {'game_dir': str(self.game), 'update_dir': ''}
+        with mock.patch.object(core, 'WINDOWS', False):
+            self.assertEqual(core.game_language_id({**settings, 'game_language': 'german'}), 4)  # complete: kept
+            # english has the folder but not the speech lump: Automatic's answer (no English: the first
+            # complete one), not the broken language.
+            self.assertEqual(core.game_language_id({**settings, 'game_language': 'english'}), 2)
+            self.assertEqual(core.game_language_id({**settings, 'game_language': 'auto'}), 2)
+        self.assertEqual(core.game_language_id({'game_dir': str(self.root / 'nothing')}), 1)
+
+    def test_check_files_names_the_incomplete_languages(self):
+        self.lumps(english=['x.core'])  # the EU dump's state
+        result = self.run_one(health.check_files)
+        self.assertEqual((result.status, result.action), ('problem', 'choose_game'))
+        self.assertIn('english', result.detail)
+        self.assertIn(SPEECH, result.detail)
+        self.assertIsNone(self.run_one(health.check_lang))  # check_files already speaks
+        shutil.rmtree(self.game / 'localcachepink/lumps/english')
+        self.assertNotIn(SPEECH, self.run_one(health.check_files).detail)  # no folder at all: the old text
+
+    def test_check_lang_warns_only_for_a_mix(self):
+        self.assertIsNone(self.run_one(health.check_lang))  # complete
+        self.lumps(english=[SPEECH], german=['x.core'], italian=[])
+        result = self.run_one(health.check_lang)
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('german, italian', result.detail)
+        self.assertEqual(self.run_one(health.check_files).status, 'ok')
+        self.assertIn(health.check_lang, health.CHECKS)
+        self.assertIsNone(health.check_lang(health.Context(core, {'game_dir': ''}, {})))
 
     def test_other_region_warns_and_tolerates_other_lumps(self):
         self.make_game(title='CUSA00002')

@@ -6,6 +6,12 @@ to build.
 
 ## After OWL 1.1.0 (unreleased)
 
+- A game language counts only when its `localcachepink/lumps/<language>` folder holds
+  `assets_description.defaultsp_defaultsp_speech.core` (or its `.core.patch`, in the game or the update
+  folder). The European release (CUSA00002) stops at the start of the campaign without that file; Auto and
+  the Game language list now skip such languages, a saved incomplete one falls back like Auto, and Check my
+  setup names the incomplete languages (Lesca's issues #47, #53, #108). Not tested in game.
+
 - Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
   the in-game menu, Mouse & keyboard and Controller tabs; live):
   - **Turn smoothing**: the game eases every turn in, like a thumbstick, so quick mouse flicks

@@ -852,21 +852,43 @@ GAME_LANGUAGES = (  # (lumps folder, PS4 language id, name in that language, Win
     ('turkish', 19, 'Türkçe', 0x1f), ('arabic', 21, 'العربية', 0x01))
 
 
-def game_languages(game_dir, update_dir=''):
-    """The GAME_LANGUAGES the dump (and its update) has folders for, in that order."""
-    found = set()
+# The game's first speech lump (or its patch): a language folder without it stops the campaign on
+# its first loading screen (the EU release, Lesca's issues #47, #53, #108).
+LANGUAGE_MARKERS = ('assets_description.defaultsp_defaultsp_speech.core',
+                    'assets_description.defaultsp_defaultsp_speech.core.patch')
+
+
+def language_folders(game_dir, update_dir=''):
+    """{language folder: whether it is complete} in localcachepink/lumps of the dump and its update:
+    complete means one of them holds LANGUAGE_MARKERS in it."""
+    found = {}
     for folder in (game_dir, update_dir and update_folder_root(update_dir)):
         try:
-            found |= {d.name.casefold() for d in (Path(folder) / 'localcachepink' / 'lumps').iterdir()
-                      if d.is_dir()} if folder else set()
+            for d in (Path(folder) / 'localcachepink' / 'lumps').iterdir() if folder else ():
+                if d.is_dir():
+                    key = d.name.casefold()
+                    found[key] = found.get(key, False) or any((d / name).is_file() for name in LANGUAGE_MARKERS)
         except OSError:
             pass
-    return [entry for entry in GAME_LANGUAGES if entry[0] in found]
+    return found
+
+
+def game_languages(game_dir, update_dir=''):
+    """The GAME_LANGUAGES the dump (and its update) has complete folders for, in that order."""
+    found = language_folders(game_dir, update_dir)
+    return [entry for entry in GAME_LANGUAGES if found.get(entry[0])]
+
+
+def incomplete_languages(game_dir, update_dir=''):
+    """The language folders (GAME_LANGUAGES, in that order) the dump has but without LANGUAGE_MARKERS."""
+    found = language_folders(game_dir, update_dir)
+    return [entry[0] for entry in GAME_LANGUAGES if entry[0] in found and not found[entry[0]]]
 
 
 def game_language_id(settings):
     """The PS4 language id for settings['game_language'] ('auto': Windows' language when the dump has
-    it, else English, else the first one it has)."""
+    it, else English, else the first one it has; only complete languages count, and a saved one that
+    is not falls back the same way)."""
     available = game_languages(settings.get('game_dir'), settings.get('update_dir'))
     if not available:
         return 1

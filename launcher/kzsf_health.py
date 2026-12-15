@@ -93,6 +93,14 @@ TEXTS = {
         'files_eboot': 'eboot.bin o los módulos de sce_module faltan o están vacíos.',
         'files_no_language': 'No hay ninguna carpeta de idioma en localcachepink/lumps: el juego se detiene al cargar '
                              'un nivel.',
+        'files_lang_incomplete': 'Ninguna carpeta de idioma de localcachepink/lumps está completa (falta '
+                                 'assets_description.defaultsp_defaultsp_speech.core en: {names}): el juego se '
+                                 'detiene al empezar la campaña.',
+        'lang_title': 'Idiomas del juego',
+        'lang_incomplete': 'Idiomas incompletos, que se ignoran: {names} (falta '
+                           'assets_description.defaultsp_defaultsp_speech.core o su .patch en su carpeta de '
+                           'localcachepink/lumps). Se usa un idioma completo.',
+        'lang_fix': 'Si falta el idioma que quieres, vuelve a copiar el juego completo. Si no, no hay nada que hacer.',
 
         'update_title': 'Actualización del juego',
         'update_ok': 'La actualización {ver} está completa.',
@@ -211,6 +219,14 @@ TEXTS = {
                        'off copy, or an update copied only in part.',
         'files_eboot': 'eboot.bin or the modules in sce_module are missing or empty.',
         'files_no_language': 'localcachepink/lumps has no language folder: the game stops when a level loads.',
+        'files_lang_incomplete': 'No language folder in localcachepink/lumps is complete (assets_description.'
+                                 'defaultsp_defaultsp_speech.core is missing in: {names}): the game stops when the '
+                                 'campaign starts.',
+        'lang_title': 'Game languages',
+        'lang_incomplete': 'Incomplete languages, which are ignored: {names} (assets_description.defaultsp_'
+                           'defaultsp_speech.core or its .patch is missing from their localcachepink/lumps folder). '
+                           'A complete language is used.',
+        'lang_fix': 'If the language you want is missing, copy the whole game again. Otherwise nothing needs fixing.',
 
         'update_title': 'Game update',
         'update_ok': 'The {ver} update is complete.',
@@ -436,7 +452,9 @@ def check_files(ctx):
         return ctx.check('files', PROBLEM, ctx.t('files_missing', n=len(missing), names=_names(missing)), fix,
                          'choose_game')
     if not core.game_languages(ctx.game_dir, game['update']):
-        return ctx.check('files', PROBLEM, ctx.t('files_no_language'), fix, 'choose_game')
+        incomplete = core.incomplete_languages(ctx.game_dir, game['update'])
+        text = ctx.t('files_lang_incomplete', names=', '.join(incomplete)) if incomplete else ctx.t('files_no_language')
+        return ctx.check('files', PROBLEM, text, fix, 'choose_game')
     empty = [name for name, _ in manifest if found.get(name.casefold()) == 0]
     if empty:
         return ctx.check('files', PROBLEM, ctx.t('files_empty', n=len(empty), names=_names(empty)), fix,
@@ -449,6 +467,18 @@ def check_files(ctx):
         if short:
             return ctx.check('files', WARN, ctx.t('files_short', n=len(short), names=_names(short)), fix)
     return ctx.check('files', OK, ctx.t('files_ok' if tested else 'files_ok_region', n=len(found)))
+
+
+def check_lang(ctx):
+    """Language folders without the speech lump: the game would stop at the campaign start (EU release,
+    Lesca's issues #47, #53, #108). Nothing to say when all are complete, or none is (check_files speaks)."""
+    game = ctx.game()
+    if not ctx.game_dir or not game['ok']:
+        return None
+    incomplete = ctx.core.incomplete_languages(ctx.game_dir, game['update'])
+    if incomplete and ctx.core.game_languages(ctx.game_dir, game['update']):
+        return ctx.check('lang', WARN, ctx.t('lang_incomplete', names=', '.join(incomplete)), ctx.t('lang_fix'))
+    return None
 
 
 def check_update_copy(ctx):
@@ -821,7 +851,7 @@ def check_cpu(ctx):
 # ---------------------------------------------------------------------------------------------
 # Running them.
 
-CHECKS = (check_version, check_files, check_update_copy, check_dlcldr, check_path_length, check_names,
+CHECKS = (check_version, check_files, check_lang, check_update_copy, check_dlcldr, check_path_length, check_names,
           check_writable, check_gpu, check_vram, check_disk, check_webview, check_layers, check_cpu)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
