@@ -21,6 +21,7 @@ const ICONS = {
   heart: '<path d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9Z"/>',
   chat: '<path d="M4 5h16v11H8l-4 4Z"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  trophy: '<path d="M8 4h8v6a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
 };
 
@@ -74,6 +75,8 @@ function previewApi() {
     save_trophy_key: () => ({ state: 'unchecked', message: s.texts.trophy_key_unchecked, saved: true, trophy: { saved: true } }),
     choose_trophy_key_file: () => null,
     remove_trophy_key: () => ({ trophy: { saved: false } }),
+    trophy_load: () => { setTimeout(() => window.kz.event('trophies', s.trophy_view), 400); },
+    trophy_icons: (ids) => Object.fromEntries(ids.filter(i => s.trophy_icons && s.trophy_icons[i]).map(i => [i, s.trophy_icons[i]])),
     reset_controls: () => s, reset_all: () => s, set_language: () => s,
   };
   return new Proxy({}, { get: (_, name) => (...args) => Promise.resolve(answers[name] ? answers[name](...args) : null) });
@@ -483,7 +486,7 @@ function homePage() {
       h('button', { onclick: () => api().open('logs') }, icon('file'), T('open_logs')),
       h('button', { onclick: () => action('bug_report') }, icon('alert'), T('bug_report')),
       h('button', { onclick: () => action('benchmark') }, icon('bolt'), T('benchmark'))));
-  return [hero, folder, dlcCard(), trophyKeyCard(), setupCard(), quick, h('div.page-note', T('home_hint'))];
+  return [hero, folder, dlcCard(), setupCard(), quick, h('div.page-note', T('home_hint'))];
 }
 
 // The add-on folders (kzsf_dlc.py) and what was found in them.
@@ -508,13 +511,52 @@ function dlcCard() {
         d.problems.map(line => h('div.dlc-list', line)))) : null);
 }
 
-// The optional trophy key (kzsf_trophy.py): real PS4 trophy names. The key is checked against the
-// player's own trophy file and kept in user/ps4/trophy/key.txt on this PC only; the page never stores it.
+// -- trophies -----------------------------------------------------------------------------------
+// The Trophies page (kzsf_trophy_page.py): the optional trophy key, then the player's own trophies read
+// from their own trophy file. The view (names, grades, unlocks) arrives as the 'trophies' event and the
+// icons as data URLs in small batches; all of it stays in this page's memory.
+
+const TROPHY_KEY_EXAMPLE = '0123456789ABCDEF0123456789ABCDEF';  // made up: the format only
+const fmt = (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+
+function openTrophies() {
+  ui.trophyBusy = true;
+  api().trophy_load();
+  renderPage();
+}
+
+// The key's state line: the answer to the last Save, else what the loaded view found.
+function trophyKeyState() {
+  if (ui.trophyStatus) return { level: ui.trophyStatus.level === 'checking' ? 'warn' : ui.trophyStatus.level, text: ui.trophyStatus.text };
+  const key = S.trophy_view ? S.trophy_view.key : ((S.trophy || {}).saved ? 'saved' : 'none');
+  switch (key) {
+    case 'working': return { level: 'ok', text: T('tr_key_working') };
+    case 'mismatch': return { level: 'error', text: T('trophy_key_mismatch') };
+    case 'bad': return { level: 'error', text: T('tr_key_saved_bad') };
+    case 'unchecked': return { level: 'warn', text: T('tr_key_unchecked_now') };
+    case 'texts': return { level: 'warn', text: T('tr_texts_unreadable') };
+    case 'saved': return { level: 'info', text: T('trophy_key_saved') };
+    default: return { level: 'info', text: T('tr_key_none') };
+  }
+}
+
+// The key is checked against the player's own trophy file and kept in user/ps4/trophy/key.txt on this PC
+// only; the page never stores it.
 function trophyKeyCard() {
   const k = S.trophy || { saved: false };
   const st = ui.trophyStatus;
-  const input = textInput(ui.trophyDraft || '', { type: 'password', placeholder: T('trophy_key_hint'), maxlength: 100 });
-  input.addEventListener('input', () => { ui.trophyDraft = input.value; });
+  const busy = st && st.level === 'checking';
+  const input = textInput(ui.trophyDraft || '', { type: 'password', placeholder: TROPHY_KEY_EXAMPLE, maxlength: 100 });
+  const count = h('span.key-count');
+  const typed = () => input.value.replace(/\s+/g, '').replace(/^0x/i, '');
+  const update = () => {
+    ui.trophyDraft = input.value;
+    const text = typed();
+    count.textContent = text ? `${text.length} / 32` : '';
+    count.classList.toggle('bad', text.length > 0 && !/^[0-9a-f]{0,32}$/i.test(text));
+  };
+  input.addEventListener('input', update);
+  update();
   const run = async (call, ...args) => {
     ui.trophyStatus = { level: 'checking', text: T('trophy_key_checking') };
     renderPage();
@@ -527,11 +569,12 @@ function trophyKeyCard() {
       ui.trophyStatus = null;
     }
     if (r.saved) ui.trophyDraft = '';
-    renderPage();
+    if (r.saved || r.trophy) openTrophies(); else renderPage();
   };
-  const busy = st && st.level === 'checking';
-  const shown = st || (k.saved ? { level: 'ok', text: T('trophy_key_saved') } : null);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !busy) run('save_trophy_key', input.value); });
+  const shown = trophyKeyState();
   return h('section.card', h('div.card-head', h('div.card-title', T('trophy_key'))),
+    h('div.card-help', { style: 'padding-top:8px' }, h('div.help.open', T('tr_key_help'))),
     h('div.folder', input,
       h('button.btn', { disabled: busy, onclick: () => run('save_trophy_key', input.value) }, T('trophy_key_save')),
       h('button.btn', { disabled: busy, onclick: () => run('choose_trophy_key_file') }, icon('file'), T('trophy_key_file')),
@@ -539,12 +582,75 @@ function trophyKeyCard() {
         const r = await api().remove_trophy_key();
         if (r && r.trophy) S.trophy = r.trophy;
         ui.trophyStatus = null;
-        renderPage();
+        openTrophies();
       } }, T('trophy_key_remove')) : null),
-    h('div.card-help', { style: 'padding-top:8px' }, helpText(T('trophy_key_help'))),
-    h('div.folder', h('button.btn.ghost', { onclick: () => api().open_url('trophy_key') }, T('trophy_key_where'))),
-    shown ? h(`div.game-state.${shown.level === 'checking' ? 'warn' : shown.level}`,
-      icon(shown.level === 'ok' ? 'check' : shown.level === 'error' ? 'x' : 'alert'), h('div', shown.text)) : null);
+    h('div.key-format', h('span', T('tr_key_format')), count),
+    h('div.folder', h('button.btn.ghost', { onclick: () => api().open_url('trophy_key') }, icon('info'), T('trophy_key_where'))),
+    h(`div.game-state.${shown.level}`,
+      icon(shown.level === 'ok' ? 'check' : shown.level === 'error' ? 'x' : shown.level === 'warn' ? 'alert' : 'info'),
+      h('div', shown.text)));
+}
+
+function trophyIcon(id, has, cls) {
+  const url = ui.trophyIcons && ui.trophyIcons[id];
+  const img = has ? h('img', { 'data-trophy': id, alt: '', draggable: 'false', src: url || null, class: url ? 'ready' : '' }) : null;
+  return h(`div.t-icon${cls || ''}`, icon('trophy'), img);
+}
+
+function trophyRow(t) {
+  return h(`div.t-row${t.earned ? '' : '.locked'}`, trophyIcon(t.id, t.icon),
+    h('div.t-body', h('div.t-name', t.name, t.dlc ? h('span.t-dlc', T('tr_dlc')) : null),
+      t.detail ? h('div.t-detail', t.detail) : null),
+    h('div.t-date', t.earned && t.date ? fmt(T('tr_earned_on'), { date: t.date }) : ''));
+}
+
+function trophyList(v) {
+  if (v.state !== 'ready') return [h('section.card', h('div.game-state.warn', icon('alert'), h('div', v.message)))];
+  const out = [];
+  const pct = v.total ? Math.round(v.earned * 100 / v.total) : 0;
+  out.push(h('section.card', h('div.card-head', h('div.card-title', T('tr_list'))),
+    h('div.t-summary', h('div.t-count', fmt(T('tr_total'), { earned: v.earned, total: v.total })),
+      h('div.t-bar', h('div', { style: `width:${pct}%` }))),
+    v.platinum_note ? h('div.card-help', { style: 'padding-top:2px' }, h('div.help.open', v.platinum_note)) : null,
+    v.mode === 'grid' ? h('div.card-help', { style: 'padding-top:2px' }, h('div.help.open', T('tr_no_key_note'))) : null));
+  if (v.mode === 'grid') {
+    out.push(h('section.card', h('div.t-grid', v.grid.map(item =>
+      h(`div.t-tile${item.earned ? '' : '.locked'}`, { title: item.earned && item.date ? fmt(T('tr_earned_on'), { date: item.date }) : '' },
+        trophyIcon(item.id, true, '.big'), h('div.t-num', `#${item.id}`))))));
+    return out;
+  }
+  for (const section of v.sections) {
+    out.push(h(`section.card.grade-${section.grade}`,
+      h('div.t-head', h('span.t-medal'), h('span.t-grade', section.title),
+        h('span.t-of', fmt(T('tr_earned_of'), { earned: section.earned, total: section.total }))),
+      section.trophies.map(trophyRow)));
+  }
+  return out;
+}
+
+function trophiesPage() {
+  const v = S.trophy_view;
+  const out = [trophyKeyCard()];
+  if (ui.trophyBusy) out.push(h('div.t-busy', h('span.spinner'), T('tr_loading')));
+  if (v) out.push(...trophyList(v));
+  return out;
+}
+
+// The icons of the view, 12 at a time, put into the page as they arrive.
+async function loadTrophyIcons(v) {
+  if (ui.trophyIconToken !== v.token) { ui.trophyIcons = {}; ui.trophyIconToken = v.token; }
+  const wanted = v.mode === 'grid' ? v.grid.map(i => i.id)
+    : (v.sections || []).flatMap(s => s.trophies).filter(t => t.icon).map(t => t.id);
+  const ids = wanted.filter(id => !(id in ui.trophyIcons));
+  const run = (ui.trophyIconRun = (ui.trophyIconRun || 0) + 1);
+  for (let i = 0; i < ids.length; i += 12) {
+    const r = await api().trophy_icons(ids.slice(i, i + 12));
+    if (run !== ui.trophyIconRun) return;
+    for (const [id, url] of Object.entries(r || {})) {
+      ui.trophyIcons[id] = url;
+      document.querySelectorAll(`img[data-trophy="${id}"]`).forEach(img => { img.src = url; img.classList.add('ready'); });
+    }
+  }
 }
 
 // What the game will start with: a few key options and their current choice; a row opens its page.
@@ -595,6 +701,7 @@ function renderPage() {
   const top = scroll.scrollTop;
   const page = S.pages.find(p => p.id === ui.page);
   if (page.type === 'health' && !S.health && !ui.healthBusy) return runHealth();
+  if (page.type === 'trophies' && !S.trophy_view && !ui.trophyBusy) return openTrophies();
   const head = h('div.page-head', h('h1.page-title', page.type === 'home' ? '' : page.title),
     page.tabs ? h('div.subtabs', page.tabs.map(t => h(`button${(ui.sub[page.id] || page.tabs[0].id) === t.id ? '.active' : ''}`,
       { onclick: () => { ui.sub[page.id] = t.id; ui.capturing = null; renderPage(); } }, t.title))) : null);
@@ -604,7 +711,7 @@ function renderPage() {
     h('button.btn.primary', { onclick: () => action('install_update') }, T('update_now'))) : null;
   const content = h('div.content', page.type === 'home' ? null : head, update,
     page.type === 'home' ? homePage() : page.type === 'online' ? onlinePage()
-      : page.type === 'health' ? healthPage() : settingsPage(page));
+      : page.type === 'health' ? healthPage() : page.type === 'trophies' ? trophiesPage() : settingsPage(page));
   scroll.replaceChildren(content);
   scroll.scrollTop = top;
   document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === ui.page));
@@ -640,7 +747,9 @@ function render() {
   const app = document.getElementById('app');
   const nav = h('nav.nav', S.pages.map(p => h(`button.nav-item${p.id === ui.page ? '.active' : ''}`,
     { 'data-page': p.id, onclick: () => { ui.page = p.id; ui.capturing = null; document.querySelector('.scroll').scrollTop = 0;
-      if (p.type === 'health' && !ui.healthBusy) runHealth(); else renderPage(); } },
+      if (p.type === 'health' && !ui.healthBusy) runHealth();
+      else if (p.type === 'trophies') openTrophies();  // the unlocks may have changed since the last visit
+      else renderPage(); } },
     icon(p.icon), p.title, p.badge ? h('span.nav-badge', p.badge) : null)));
   const side = h('aside.sidebar',
     h('div.brand', h('div.brand-icon', { style: S.icon ? `background-image:url(${S.icon})` : '' }),
@@ -795,6 +904,7 @@ window.kz = {
       case 'fsr4': ui.fsr4 = data; if (data.state === 'ready') S.fsr4_ready = true; renderPage(); break;
       case 'texpack': ui.texpack = data; renderPage(); break;
       case 'update': S.update = data; renderPage(); break;
+      case 'trophies': S.trophy_view = data; ui.trophyBusy = false; if (ui.page === 'trophies') renderPage(); loadTrophyIcons(data); break;
       case 'status': ui.status = data; renderBar(); break;
       case 'playing': S.playing = data.playing; renderBar(); if (ui.page === 'online') renderPage(); break;
       case 'online':

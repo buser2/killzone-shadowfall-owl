@@ -79,7 +79,7 @@ def key_file(core):
 
 
 def commid_file(core):
-    return core.USER_DIR / 'trophy' / 'commid.txt'
+    return core.USER_DIR / 'ps4' / 'trophy' / 'commid.txt'  # next to key.txt: where the game caches the ID
 
 
 def parse_key(text):
