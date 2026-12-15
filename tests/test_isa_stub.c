@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
+#include <io.h>
 #include <windows.h>
 #else
 #include <signal.h>
@@ -327,6 +328,31 @@ static void test_site_of_stub(void) {
     assert(isa_rewrite_site_of_stub(t, (uintptr_t)stubs + t->count * 256) == -1);
 }
 
+/* A scratch file for the report. tmpfile() fails on Windows (it wants the drive root), so there the file
+ * goes in TEMP, TMP or the Windows temp folder under a unique name; path is set so the caller removes it. Elsewhere tmpfile(). */
+static FILE *open_temp_file(char *path, size_t size) {
+#ifdef _WIN32
+    const char *dir = getenv("TEMP");
+    if (!dir || !*dir) dir = getenv("TMP");
+    char name[600], base[500];
+    if (!dir || !*dir) {   /* some launchers strip TEMP and TMP: ask Windows */
+        DWORD len = GetTempPathA((DWORD)sizeof base, base);
+        if (len == 0 || len >= sizeof base) return NULL;
+        if (base[len - 1] == '\\' || base[len - 1] == '/') base[len - 1] = 0;
+        dir = base;
+    }
+    if (snprintf(name, sizeof name, "%s\\owl-isa-stub-XXXXXX", dir) >= (int)sizeof name) return NULL;
+    if (_mktemp_s(name, strlen(name) + 1) != 0) return NULL;
+    if (strlen(name) >= size) return NULL;
+    FILE *f = fopen(name, "w+b");
+    if (f) strcpy(path, name);
+    return f;
+#else
+    (void)path; (void)size;
+    return tmpfile();
+#endif
+}
+
 static void test_report_top_sites(void) {
     static const uint8_t kinds[4] = {ISA_BLSR, ISA_MOVBE_LOAD, ISA_LZCNT, ISA_BEXTR};
     IsaSite sites[4];
@@ -341,14 +367,19 @@ static void test_report_top_sites(void) {
     t.sites = sites;
     t.hits = hits;
     t.count = 4;
-    FILE *f = tmpfile();
-    assert(f != NULL);
+    char tmp_path[600] = "";
+    FILE *f = open_temp_file(tmp_path, sizeof tmp_path);
+    if (f == NULL) {
+        fprintf(stderr, "test_report_top_sites: cannot create a temp file\n");
+        exit(1);
+    }
     isa_rewrite_report(&t, f);
     rewind(f);
     char text[256];
     size_t n = fread(text, 1, sizeof text - 1, f);
     text[n] = 0;
     fclose(f);
+    if (tmp_path[0]) remove(tmp_path);
     assert(strcmp(text, "ISA: most executed sites:\n  0x30 lzcnt 7\n  0x10 blsr 5\n  0x40 bextr 1\n") == 0);
 }
 

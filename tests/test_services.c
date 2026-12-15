@@ -15,6 +15,12 @@ int64_t runtime_file_close(int fd) { (void)fd; return 0; }
 static int choice_next=-1;
 int gow3gpu_choice_begin(const char *title, const char *const *items, const char *const *images, int count, int focus) { (void)title; (void)items; (void)images; (void)focus; return count>0; }
 int gow3gpu_choice_poll(void) { return choice_next; }
+/* Trophies and file paths: neutral stubs, nothing is ever unlocked or found. */
+void gow3gpu_trophy_setup(const char *trp_path, const int64_t *unlocked_time, int count, const char *key_path, const char *commid_path, int language) { (void)trp_path; (void)unlocked_time; (void)count; (void)key_path; (void)commid_path; (void)language; }
+int gow3gpu_trophy_unlocked(int id, int64_t unix_time) { (void)id; (void)unix_time; return -1; }
+int gow3gpu_trophy_platinum_due(void) { return -1; }
+int runtime_file_translate(const char *guest, char *out, size_t size) { (void)guest; (void)out; (void)size; return -1; }
+const char *runtime_file_user_dir(void) { return "owl-test-user"; }
 int runtime_savedata_param(int32_t user, const char *dir, void *param) { (void)user; (void)dir; (void)param; return -1; }
 int runtime_savedata_icon(int32_t user, const char *dir, char *out, size_t size) { (void)user; (void)dir; (void)out; (void)size; return -1; }
 #ifdef _WIN32
@@ -90,11 +96,24 @@ int main(void) {
 
     float ratio=0; assert(safe_area(&ratio)==0 && ratio==1.0f && safe_area(NULL)==SYSTEM_PARAMETER);
 
+#ifdef _WIN32 /* tmpfile() fails on Windows (it wants the drive root): a named file in the temp folder */
+    char trace_path[MAX_PATH+64]="";
+    {
+        char dir[MAX_PATH]; DWORD len=GetTempPathA((DWORD)sizeof dir,dir);
+        if (len==0 || len>=sizeof dir || snprintf(trace_path,sizeof trace_path,"%sowl-services-%lu.tmp",dir,(unsigned long)GetCurrentProcessId())<0) trace_path[0]=0;
+    }
+    FILE *trace=trace_path[0] ? fopen(trace_path,"w+b") : NULL;
+    if (!trace) { fprintf(stderr,"test_services: cannot create a temp file\n"); return 1; }
+#else
     FILE *trace=tmpfile(); assert(trace);
+#endif
     net_trace_line(trace,"sceNetSend",3);
     rewind(trace);
     char line[80]; assert(fgets(line,sizeof line,trace) && !strcmp(line,"NETTRACE sceNetSend result=3\n"));
     fclose(trace);
+#ifdef _WIN32
+    remove(trace_path);
+#endif
     int32_t state=0;
     assert(trace_sceNpGetState(USER_ID,&state)==0 && state==1);
     assert(trace_sceNetCtlGetState(&state)==0 && state==0);
