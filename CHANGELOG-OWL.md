@@ -22,6 +22,10 @@ to build.
   partial-update warning appears only when the update's content is really absent (no `.core.patch` lumps and
   `eboot.bin` is not the 01.81 one), no longer merely when `sce_discmap_patch.plt` is missing, which some
   merge tools never write. Not tested in game.
+- The Hong Kong / Asia release (CUSA00065, Traditional Chinese) is accepted as an untested region, like
+  Europe, Latin America and Japan: the launcher, Check my setup, the save copy and the patch file's title
+  list know it (Lesca's issues #22, #58, #71, #121). The built-in patches were written against the US
+  release (CUSA00190), so on other regions they may not be found. Not tested in game.
 
 - Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
   the in-game menu, Mouse & keyboard and Controller tabs; live):

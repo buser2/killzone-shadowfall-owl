@@ -184,6 +184,25 @@ class HealthTests(unittest.TestCase):
         self.assertIn(health.check_lang, health.CHECKS)
         self.assertIsNone(health.check_lang(health.Context(core, {'game_dir': ''}, {})))
 
+    def test_hong_kong_release_is_accepted_as_untested(self):
+        self.make_game(title='CUSA00065')
+        ok, message, needs_update = core.check_game(self.game, '')
+        self.assertEqual((ok, needs_update), (True, False))
+        self.assertIn('CUSA00065', message)
+        self.assertIn('untested', message)
+        result = self.run_one(health.check_version)
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('CUSA00065', result.detail)
+        self.assertIn('CUSA00065', core.TITLE_IDS)
+        self.assertIn('CUSA00065', core.TEXTS['en']['game_folder_help'])
+
+    def test_saves_of_the_hong_kong_release_are_adopted(self):
+        savedata = core.PS4_DIR / 'savedata' / '1'
+        write(savedata / 'CUSA00065' / 'sdimg_SPRJ0005')
+        core.adopt_region_saves()
+        self.assertTrue((savedata / core.TITLE_ID / 'sdimg_SPRJ0005').is_file())
+        self.assertTrue((savedata / 'CUSA00065' / 'sdimg_SPRJ0005').is_file())  # copied, not moved
+
     def test_other_region_warns_and_tolerates_other_lumps(self):
         self.make_game(title='CUSA00002')
         self.assertEqual(self.run_one(health.check_version).status, 'warn')

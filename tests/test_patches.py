@@ -72,6 +72,7 @@ class GameProfileTests(unittest.TestCase):
         from unittest import mock
         import patches
         self.assertEqual(game_profile('CUSA00002')[1], BUILT_IN)
+        self.assertEqual(game_profile('CUSA00065')[1], BUILT_IN)  # Hong Kong / Asia
         self.assertEqual(game_profile('CUSA99999', 'Killzone™ Shadow Fall')[1], BUILT_IN)
         self.assertIsNone(game_profile('CUSA99999', 'Another Game'))
         with mock.patch.object(patches, 'game_sfo', return_value={'TITLE_ID': 'CUSA77777', 'TITLE': 'Killzone Shadow Fall'}):
