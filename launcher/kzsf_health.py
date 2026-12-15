@@ -66,6 +66,7 @@ TEXTS = {
         'failed': 'No se pudo revisar: {error}',
         'choose_game': 'Elegir carpeta', 'choose_update': 'Elegir actualización', 'open_folder': 'Abrir carpeta',
         'apply_auto_preset': 'Usar el ajuste automático', 'texture_pack_off': 'Desactivar el pack',
+        'native_render': 'Usar render nativo',
         'gpu_driver': 'Descargar driver', 'webview2': 'Abrir la página de WebView2',
 
         'version_title': 'Versión del juego',
@@ -156,6 +157,17 @@ TEXTS = {
         'vram_resolution_fix': 'Baja la resolución de salida en Pantalla.',
         'vram_pack_fix': 'Desactiva el pack, o crea uno más pequeño (Rápido o Equilibrado).',
 
+        'fsr_title': 'FSR en Radeon RX 5000/6000',
+        'fsr_ok': '{gpu}: sin FSR 3.1 ni generación de frames, lo más seguro en esta serie de Radeon.',
+        'fsr_upscale': '{gpu}: el escalado FSR 3.1 está activo. En las Radeon RX 5000/6000 puede hacer que el juego '
+                       'pierda la tarjeta gráfica («device lost», error 23) y se cierre.',
+        'fsr_framegen': '{gpu}: la generación de frames está activa y usa FSR 3.1. En las Radeon RX 5000/6000 puede '
+                        'hacer que el juego pierda la tarjeta gráfica («device lost», error 23) y se cierre.',
+        'fsr_both': '{gpu}: el escalado FSR 3.1 y la generación de frames están activos. En las Radeon RX 5000/6000 '
+                    'pueden hacer que el juego pierda la tarjeta gráfica («device lost», error 23) y se cierre.',
+        'fsr_fix': 'Juega con render nativo: sin escalado y con la generación de frames desactivada. El botón lo '
+                   'cambia por ti (calidad de escalado y resolución en Nativa, generación de frames en Desactivada).',
+
         'disk_title': 'Espacio libre',
         'disk_ok': '{free} libres en la unidad de OWL.',
         'disk_low': 'Quedan {free} libres en la unidad de OWL; la caché de shaders puede llegar a ocupar unos '
@@ -186,6 +198,7 @@ TEXTS = {
         'failed': 'Could not check: {error}',
         'choose_game': 'Choose folder', 'choose_update': 'Choose the update', 'open_folder': 'Open folder',
         'apply_auto_preset': 'Use the automatic preset', 'texture_pack_off': 'Turn the pack off',
+        'native_render': 'Use native rendering',
         'gpu_driver': 'Get the driver', 'webview2': 'Open the WebView2 page',
 
         'version_title': 'Game version',
@@ -270,6 +283,17 @@ TEXTS = {
         'vram_preset_fix': 'Use the automatic graphics preset.',
         'vram_resolution_fix': 'Lower the output resolution under Display.',
         'vram_pack_fix': 'Turn the pack off, or build a smaller one (Quick or Balanced).',
+
+        'fsr_title': 'FSR on Radeon RX 5000/6000',
+        'fsr_ok': '{gpu}: no FSR 3.1 or frame generation, the safest on this Radeon series.',
+        'fsr_upscale': '{gpu}: FSR 3.1 upscaling is on. On Radeon RX 5000/6000 it can make the game lose the '
+                       'graphics card ("device lost", error 23) and close.',
+        'fsr_framegen': '{gpu}: frame generation is on, and it uses FSR 3.1. On Radeon RX 5000/6000 it can make the '
+                        'game lose the graphics card ("device lost", error 23) and close.',
+        'fsr_both': '{gpu}: FSR 3.1 upscaling and frame generation are on. On Radeon RX 5000/6000 they can make the '
+                    'game lose the graphics card ("device lost", error 23) and close.',
+        'fsr_fix': 'Play with native rendering: no upscaling, frame generation off. The button changes it for you '
+                   '(upscaling quality and resolution on Native, frame generation on Off).',
 
         'disk_title': 'Free disk space',
         'disk_ok': '{free} free on the OWL drive.',
@@ -738,6 +762,19 @@ def check_vram(ctx):
     return ctx.check('vram', OK, ctx.t('vram_ok', gb=gb))
 
 
+def check_fsr(ctx):
+    """Radeon RX 5000/6000 with FSR 3.1 upscaling or frame generation: the game loses the card there
+    (Lesca's v0.8.1, "device lost", code 23)."""
+    device = game_gpu(ctx.gpu().get('devices', []))
+    if device is None or not ctx.core.is_radeon_rdna12(device['name']):
+        return None
+    upscaling, frame_gen = ctx.core.fsr3_in_use(ctx.settings, ctx.graphics)
+    if upscaling or frame_gen:
+        key = 'fsr_both' if upscaling and frame_gen else 'fsr_upscale' if upscaling else 'fsr_framegen'
+        return ctx.check('fsr', WARN, ctx.t(key, gpu=device['name']), ctx.t('fsr_fix'), 'native_render')
+    return ctx.check('fsr', OK, ctx.t('fsr_ok', gpu=device['name']))
+
+
 # ---------------------------------------------------------------------------------------------
 # The launcher, overlays, processor.
 
@@ -822,7 +859,7 @@ def check_cpu(ctx):
 # Running them.
 
 CHECKS = (check_version, check_files, check_update_copy, check_dlcldr, check_path_length, check_names,
-          check_writable, check_gpu, check_vram, check_disk, check_webview, check_layers, check_cpu)
+          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_webview, check_layers, check_cpu)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
 
@@ -912,6 +949,12 @@ def perform(core, action, settings, graphics):
         core.save_launcher(settings)
         graphics.update(values)
         core.save_graphics(values)
+    elif action == 'native_render':
+        settings['upscale_quality'] = 'native'
+        settings['frame_gen'] = 'off'
+        core.save_launcher(settings)
+        graphics['render_resolution'] = 'native'
+        core.save_graphics({'render_resolution': 'native'})
     elif action == 'texture_pack_off':
         core.save_graphics({'texture_pack': '0'})
     elif action == 'open_folder':
