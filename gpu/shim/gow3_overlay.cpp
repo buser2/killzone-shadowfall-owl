@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <string>
 #include <mutex>
@@ -2282,6 +2283,28 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     last_present = now;
     if (ms > 0.0f && ms < 1000.0f) {
         frame_ms_avg = frame_ms_avg == 0.0f ? ms : frame_ms_avg * 0.95f + ms * 0.05f;
+    }
+    // Automated tests: GOW3_MENU_TEST="tab,seconds[,trophy]" opens the Insert menu on that tab
+    // (0-based, Trophies is the last) once the seconds have passed since the first frame; with a
+    // trophy id it also shows that trophy's pop-up first (shown only, nothing is saved).
+    static const auto first_frame = now;
+    static int menu_test[3] = {-2, 0, -1};
+    if (menu_test[0] == -2) {
+        menu_test[0] = -1;
+        if (const char* env = std::getenv("GOW3_MENU_TEST")) {
+            std::sscanf(env, "%d,%d,%d", &menu_test[0], &menu_test[1], &menu_test[2]);
+        }
+    }
+    if (menu_test[0] >= 0 && now - first_frame >= std::chrono::seconds(menu_test[1])) {
+        if (menu_test[2] >= 0) {
+            Gow3Trophy::Unlocked(menu_test[2], static_cast<int64_t>(std::time(nullptr)), true);
+            menu_test[2] = -1;
+            menu_test[1] += 6;
+        } else {
+            SetOpen(true);
+            requested_tab = menu_test[0];
+            menu_test[0] = -1;
+        }
     }
     // Benchmarks: GOW3_FPS_LOG=1 prints the presented frame rate every 5 s to game.log: average
     // FPS, average and 99th-percentile frame time ("FPS log:" lines).
