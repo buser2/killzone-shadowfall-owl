@@ -106,7 +106,7 @@ TEXTS = {
         'choose_update': 'Elegí la carpeta de la actualización',
         'no_folder': 'Todavía no elegiste la carpeta del juego.',
         'no_eboot': 'En esa carpeta no hay eboot.bin.',
-        'partial_update': '⚠ La carpeta dice versión 01.81 pero le falta sce_discmap_patch.plt de la actualización: si copiaste la actualización acá, copiá TODOS sus archivos (no solo sce_sys) y reemplazá los existentes.',
+        'partial_update': '⚠ La carpeta dice versión 01.81 pero no tiene los archivos de la actualización (ni lumps .core.patch ni el eboot.bin 01.81): si copiaste la actualización acá, copiá TODOS sus archivos (no solo sce_sys) y reemplazá los existentes.',
         'missing_streams': '⚠ Faltan {n} archivos del juego (localcachepink/streams): el volcado está incompleto. El juego va a ir lento y con tirones, y algunas texturas no cargan. Copiá el juego de nuevo a una carpeta con una ruta corta (por ejemplo C:\\Games\\KZ).',
         'no_sfo': 'Falta sce_sys/param.sfo: el dump está incompleto.',
         'wrong_game': 'Esa carpeta es de otro juego ({id}). Este port es para Killzone Shadow Fall ({want}).',
@@ -396,7 +396,7 @@ TEXTS = {
         'choose_update': 'Choose the update folder',
         'no_folder': 'No game folder chosen yet.',
         'no_eboot': 'There is no eboot.bin in that folder.',
-        'partial_update': '⚠ This folder says version 01.81 but has no sce_discmap_patch.plt from the update: if you copied the update into it, copy ALL of the update\'s files (not only sce_sys) and replace the existing ones.',
+        'partial_update': '⚠ This folder says version 01.81 but holds none of the update\'s files (no .core.patch lumps, and eboot.bin is not the 01.81 one): if you copied the update into it, copy ALL of the update\'s files (not only sce_sys) and replace the existing ones.',
         'missing_streams': '⚠ {n} game files are missing (localcachepink/streams): the dump is incomplete. The game will run slowly and stutter, and some textures will not load. Copy the game again, to a folder with a short path (for example C:\\Games\\KZ).',
         'no_sfo': 'sce_sys/param.sfo is missing: the dump is incomplete.',
         'wrong_game': 'That folder holds another game ({id}). This port is for Killzone Shadow Fall ({want}).',
@@ -940,10 +940,65 @@ def streams_warning(game_dir, update_dir):
     return ' ' + tr('missing_streams', n=len(missing)) if missing else ''
 
 
+# The 01.81 eboot of CUSA00190: its size is checked first, the hash only when the size fits.
+EBOOT_0181_SIZE = 30105638
+EBOOT_0181_SHA256 = '434e9ac17a2b31fd2e62e7b1f8e2df03b56ee49ca95c5685b0b74431290b2e9f'
+_eboot_hashes = {}
+
+
+def eboot_is_0181(game_dir):
+    """Whether eboot.bin is the CUSA00190 01.81 one (a merged dump may keep the 1.00 param.sfo)."""
+    import hashlib
+    path = Path(game_dir) / 'eboot.bin'
+    try:
+        stat = path.stat()
+        if stat.st_size != EBOOT_0181_SIZE:
+            return False
+        key = (str(path), stat.st_size, stat.st_mtime_ns)
+        if key not in _eboot_hashes:
+            digest = hashlib.sha256()
+            with open(path, 'rb') as f:
+                for block in iter(lambda: f.read(1 << 20), b''):
+                    digest.update(block)
+            _eboot_hashes[key] = digest.hexdigest() == EBOOT_0181_SHA256
+        return _eboot_hashes[key]
+    except OSError:
+        return False
+
+
+def has_patch_lumps(game_dir):
+    """Whether localcachepink/lumps holds a .core.patch file (the update's lumps; the base game has none),
+    in it or in one of its language folders. Any region."""
+    lumps = Path(game_dir) / 'localcachepink' / 'lumps'
+    subfolders = []
+    try:
+        with os.scandir(lumps) as entries:
+            for entry in entries:
+                if entry.is_dir():
+                    subfolders.append(entry.path)
+                elif entry.name.casefold().endswith('.core.patch'):
+                    return True
+        for folder in subfolders:
+            with os.scandir(folder) as entries:
+                if any(e.name.casefold().endswith('.core.patch') for e in entries):
+                    return True
+    except OSError:
+        pass
+    return False
+
+
+def update_in_files(game_dir):
+    """Whether the files say the update is in: patch lumps, or the 01.81 eboot. param.sfo says nothing
+    for a merged dump that kept the 1.00 one (Lesca's issue #114), and some merge tools never write
+    sce_discmap_patch.plt."""
+    return has_patch_lumps(game_dir) or eboot_is_0181(game_dir)
+
+
 def partial_update(game_dir):
-    """Issue #5: an update merged by hand where only sce_sys was copied reads as 01.81."""
+    """Issue #5: an update merged by hand where only sce_sys was copied reads as 01.81. Only when the
+    update's content is really absent (no patch lumps, and the eboot is not 01.81)."""
     game = Path(game_dir)
-    return (game / 'sce_discmap.plt').is_file() and not (game / 'sce_discmap_patch.plt').is_file()
+    return (game / 'sce_discmap.plt').is_file() and not update_in_files(game)
 
 
 def check_game(game_dir, update_dir):
@@ -964,7 +1019,8 @@ def check_game(game_dir, update_dir):
     # Another region: playable message plus the warning (untested, Japanese texts).
     other = '' if title_id == TITLE_ID else ' ' + tr('other_region_jp' if title_id == 'CUSA00085' else 'other_region',
                                                      id=title_id)
-    if version == GAME_VERSION:
+    if version == GAME_VERSION or update_in_files(game):
+        version = GAME_VERSION
         partial = ' ' + tr('partial_update') if partial_update(game) else ''
         return True, tr('ready', title=title, id=title_id, ver=version) + other + partial + streams_warning(game_dir, ''), False
     if not update_dir:

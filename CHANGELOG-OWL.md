@@ -17,6 +17,11 @@ to build.
   folder). The European release (CUSA00002) stops at the start of the campaign without that file; Auto and
   the Game language list now skip such languages, a saved incomplete one falls back like Auto, and Check my
   setup names the incomplete languages (Lesca's issues #47, #53, #108). Not tested in game.
+- The launcher and Check my setup read "already 01.81" from the files when `param.sfo` says otherwise: a
+  merged dump that kept the 1.00 `param.sfo` no longer asks for the update (Lesca's issue #114). The
+  partial-update warning appears only when the update's content is really absent (no `.core.patch` lumps and
+  `eboot.bin` is not the 01.81 one), no longer merely when `sce_discmap_patch.plt` is missing, which some
+  merge tools never write. Not tested in game.
 
 - Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
   the in-game menu, Mouse & keyboard and Controller tabs; live):

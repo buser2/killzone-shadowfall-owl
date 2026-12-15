@@ -105,8 +105,8 @@ TEXTS = {
 
         'update_title': 'Actualización del juego',
         'update_ok': 'La actualización {ver} está completa.',
-        'update_partial': 'La carpeta dice versión {ver}, pero le falta sce_discmap_patch.plt: la actualización se '
-                          'copió solo en parte.',
+        'update_partial': 'La carpeta dice versión {ver}, pero no tiene los archivos de la actualización (ni lumps '
+                          '.core.patch ni el eboot.bin 01.81): se copió solo en parte.',
         'update_partial_fix': 'Copia TODOS los archivos de la actualización sobre la carpeta del juego (no solo '
                               'sce_sys) y reemplaza los que ya estén.',
 
@@ -243,8 +243,8 @@ TEXTS = {
 
         'update_title': 'Game update',
         'update_ok': 'The {ver} update is complete.',
-        'update_partial': 'The folder says version {ver} but has no sce_discmap_patch.plt: the update was copied '
-                          'only in part.',
+        'update_partial': 'The folder says version {ver} but holds none of the update\'s files (no .core.patch '
+                          'lumps, and eboot.bin is not the 01.81 one): it was copied only in part.',
         'update_partial_fix': 'Copy ALL of the update\'s files over the game folder (not only sce_sys) and replace '
                               'the existing ones.',
 
