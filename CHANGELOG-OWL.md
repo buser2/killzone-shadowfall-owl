@@ -16,6 +16,9 @@ to build.
   from the patch file with the code that chose between them; the "Scene memory" patches that
   ultrawide scenes use stay (regenerated from the game file: identical).
 
+- The developer-only resolution census (`GOW3_RES_CENSUS`) is removed: it needed a resolution patch
+  to start, so it could no longer run.
+
 ## OWL 1.1.0 (unreleased)
 
 - Cleanup of what was left from the God of War III port and never ran on Killzone: the orb and
