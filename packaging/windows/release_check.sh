@@ -165,7 +165,7 @@ PY
             *) echo "$message" ;;
         esac
     done <<<"${report//$'\r'/}"
-    sha=$(sha256sum "$zip" | awk '{sub(/^\\/, "", $1); print $1}')
+    sha=$(sha256sum "$zip" | awk '{print $1}' | tr -d '\\')
     echo
     echo "SHA-256  $sha"
 fi
