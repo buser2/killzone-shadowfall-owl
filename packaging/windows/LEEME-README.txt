@@ -1,10 +1,27 @@
-KILLZONE SHADOW FALL OWL 1.0.4 - by Buser
+KILLZONE SHADOW FALL OWL 1.1.0 - by Buser
 =======================================
   OWL is Buser's fork of Lesca's native Windows port (v0.8.1): bullet holes, lighting flicker
   fix, true 4K (DLAA), HDR output, SMAA, NVIDIA Reflex, AI texture packs built from your own
   game files, graphics presets with auto-detect, and speed fixes. See CHANGELOG-OWL.md.
 
 [ENGLISH]
+
+New in 1.1
+  - Shader warm-up: the first start with an empty shader cache builds about 3,300 shader
+    pipelines from your own game files (about 45 s once, on an RTX card), so they do not
+    compile while you play.
+  - DLC: add the folders with your own extracted add-ons under "DLC folders" in the launcher.
+    Do not open the Co-op (Intercept) tab.
+  - Controller: OWL stick aiming (on by default) and the DualSense / DualShock 4 light strip
+    (game colours, your own colour, or off).
+  - In-game menu (Insert): new Image, Sound, Mouse & keyboard and Controller tabs; keys and
+    controller buttons can be changed there.
+  - F8: photo mode (free camera, world frozen, HUD hidden). F8 again to go back.
+  - Sound output > 7.1 surround: for Windows Sonic, Dolby Atmos for Headphones or DTS.
+  - Smoother frame pacing, no frame cap on loading screens, present mode setting.
+  - Launcher: "Check my setup", "Make bug report", "Benchmark results", and an offer to restore
+    your last working settings after a failed start. Works with RecompLauncher.
+  - Intel hybrid CPUs: better use of the performance cores.
 
 What it is
   An unofficial port that runs Killzone Shadow Fall (PS4) on Windows. The game's code runs
@@ -117,8 +134,9 @@ Support
 
 Reporting bugs
   https://github.com/buser2/killzone-shadowfall-owl/issues
-  Say what happened, in which chapter or place, your GPU, CPU and driver version, and attach
-  the logs folder of that session (Logs button in the launcher).
+  Say what happened and in which chapter or place, and attach the zip that "Make bug report"
+  in the launcher creates right after the problem (logs, options and your PC's parts, without
+  your Windows user name or PC name).
 
 Credits
   OWL fork and launcher: Buser. Original Killzone Shadow Fall port: Lesca.
@@ -130,6 +148,25 @@ Credits
 
 
 [ESPAÑOL]
+
+Novedades de la 1.1
+  - Precalentado de shaders: el primer inicio con la caché de shaders vacía arma unos 3.300
+    pipelines de shaders a partir de tus propios archivos del juego (unos 45 s por única vez, con
+    una placa RTX), así no se compilan mientras jugás.
+  - DLC: agregá en "Carpetas de DLC", en el launcher, las carpetas con tus propios DLC extraídos.
+    No abras la pestaña Co-op (Intercept).
+  - Mando: puntería OWL con el stick (activada por defecto) y la barra de luz del DualSense /
+    DualShock 4 (colores del juego, color propio o apagada).
+  - Menú del juego (Insert): pestañas nuevas de imagen, sonido, mouse y teclado, y mando; las
+    teclas y los botones del mando se cambian ahí.
+  - F8: modo foto (cámara libre, mundo congelado, HUD oculto). F8 otra vez para volver.
+  - Salida de sonido > Surround 7.1: para Windows Sonic, Dolby Atmos para auriculares o DTS.
+  - Cuadros a ritmo más parejo, sin límite de FPS en las pantallas de carga y opción de modo de
+    presentación.
+  - Launcher: "Revisar mi equipo", "Crear reporte de error", "Resultados de benchmark" y la opción
+    de volver a los últimos ajustes que funcionaron si el juego falla al arrancar. Compatible con
+    RecompLauncher.
+  - Procesadores Intel híbridos: mejor uso de los núcleos de rendimiento.
 
 Qué es
   Un port no oficial que ejecuta Killzone Shadow Fall (PS4) en Windows. El código del juego
@@ -248,8 +285,9 @@ Apoyar el proyecto
 
 Reportar errores
   https://github.com/buser2/killzone-shadowfall-owl/issues
-  Contá qué pasó, en qué capítulo o lugar, tu GPU, CPU y versión del driver, y adjuntá la
-  carpeta de logs de esa partida (botón Logs en el launcher).
+  Contá qué pasó y en qué capítulo o lugar, y adjuntá el zip que crea "Crear reporte de
+  error" en el launcher justo después del problema (registros, opciones y componentes de tu PC,
+  sin tu nombre de usuario de Windows ni el de la PC).
 
 Créditos
   Fork OWL y launcher: Buser. Port original de Killzone Shadow Fall: Lesca.
