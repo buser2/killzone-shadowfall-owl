@@ -8,6 +8,9 @@ from their own game files before the first frame: about 45 seconds, once (measur
 card). Those are then ready when you reach them, instead of compiling while you play. No game data
 ships with OWL, only a list of what to build and where it is in your files.
 
+In the same stretch of the first level, a fresh install used to compile 452 pipelines while playing;
+with the warm-up it compiled 41.
+
 The warm-up only fills an empty shader cache. If you already have one from an earlier version, it
 is left as it is. `GOW3_WARMUP_SEED=0` turns the warm-up off.
 
