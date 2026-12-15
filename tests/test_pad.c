@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <unistd.h>
 #include "../src/runtime_pad.c"
+#include "../src/prompt_art.h"
 #ifdef _WIN32
 #define setenv(name, value, overwrite) _putenv_s(name, value)
 #endif
@@ -53,6 +54,8 @@ static PadData read_pad(void) {
 static int touch_at(const PadData *d, int x) {
     return d->touch_count==1 && d->touches[0].x==x && d->touches[0].y==471;
 }
+/* assert() can raise a modal dialog on Windows: say what failed and exit instead. */
+#define KEY_CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x); exit(1); } } while (0)
 static void pump(void) { SDL_UpdateJoysticks(); SDL_UpdateGamepads(); }
 
 int main(void) {
@@ -68,6 +71,38 @@ int main(void) {
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT,"0x1d50/0x6189");
     assert(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD));
     assert(pad_init()==0 && pad_open(1,0,0,NULL)==1);
+
+    /* The on-screen key prompt of a keypad key (Lesca issue #112): SDL3 names them "Keypad 8",
+     * "Keypad +", longer than the 8 characters a label may have, so they had no label. The first
+     * call loads the maps; then Cross's key is set to each keypad key in turn. */
+    {
+        char label[16];
+        (void)runtime_pad_prompt_binding(2,label,sizeof(label));
+        KEY_CHECK(key_map.entries[0].ps==BTN_CROSS);
+        static const struct { int scancode; const char *label; } keypad[]={
+            {SDL_SCANCODE_KP_0,"KP0"}, {SDL_SCANCODE_KP_1,"KP1"}, {SDL_SCANCODE_KP_2,"KP2"}, {SDL_SCANCODE_KP_3,"KP3"},
+            {SDL_SCANCODE_KP_4,"KP4"}, {SDL_SCANCODE_KP_5,"KP5"}, {SDL_SCANCODE_KP_6,"KP6"}, {SDL_SCANCODE_KP_7,"KP7"},
+            {SDL_SCANCODE_KP_8,"KP8"}, {SDL_SCANCODE_KP_9,"KP9"}, {SDL_SCANCODE_KP_PLUS,"KP+"}, {SDL_SCANCODE_KP_MINUS,"KP-"},
+            {SDL_SCANCODE_KP_MULTIPLY,"KP*"}, {SDL_SCANCODE_KP_DIVIDE,"KP/"}, {SDL_SCANCODE_KP_PERIOD,"KP."},
+            {SDL_SCANCODE_KP_DECIMAL,"KP."}, {SDL_SCANCODE_KP_ENTER,"ENTER"},
+            /* Keys that were labelled before keep their labels; others without one keep the PS4 icon. */
+            {SDL_SCANCODE_SPACE,"SPACE"}, {SDL_SCANCODE_Q,"Q"}, {SDL_SCANCODE_KP_EQUALS,NULL},
+            {SDL_SCANCODE_KP_000,NULL}, {SDL_SCANCODE_KP_MEMSTORE,NULL}};
+        for (size_t i=0;i<sizeof(keypad)/sizeof(*keypad);++i) {
+            key_map.entries[0].source=keypad[i].scancode;
+            const int kind=runtime_pad_prompt_binding(2,label,sizeof(label));
+            if (keypad[i].label) {
+                KEY_CHECK(kind==1 && !strcmp(label,keypad[i].label));
+                /* Every character of the label has pixels in the art's font, so it is drawn. */
+                for (const char *c=label;*c;++c) {
+                    unsigned bits=0;
+                    for (unsigned row=0;row<7;++row) bits|=gow3_prompt_font_row(*c,row);
+                    KEY_CHECK(bits);
+                }
+            } else KEY_CHECK(kind==0);
+        }
+        key_map.entries[0].source=SDL_SCANCODE_SPACE;
+    }
 
     /* A click without a touch surface (Back, Tab, Backspace, the pad file) plays like a finger:
      * the touch comes first, the button CLICK_LEAD_US later, and the touch stays CLICK_TAIL_US

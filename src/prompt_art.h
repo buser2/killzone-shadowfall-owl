@@ -30,6 +30,11 @@ static inline unsigned gow3_prompt_font_row(char c,unsigned row) {
     if(c>='0' && c<='9') return gow3_prompt_letters[26+c-'0'][row];
     if(c=='-') return row==3 ? 14u : 0u;
     if(c=='.') return row==6 ? 4u : 0u;
+    /* The keypad signs (labels KP+, KP*, KP/): a plus, an asterisk and a slash. */
+    static const uint8_t plus[7]={0,4,4,31,4,4,0},star[7]={0,4,21,14,21,4,0},slash[7]={1,1,2,4,8,16,16};
+    if(c=='+') return plus[row];
+    if(c=='*') return star[row];
+    if(c=='/') return slash[row];
     return 0;
 }
 

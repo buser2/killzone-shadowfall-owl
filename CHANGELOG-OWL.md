@@ -6,6 +6,14 @@ to build.
 
 ## After OWL 1.1.0 (unreleased)
 
+- Keypad keys in the on-screen button prompts (Lesca issue #112): a prompt bound to a keypad key
+  ("Keypad 8", "Keypad +", ...) kept the PlayStation icon, because SDL names those keys with more
+  than the 8 characters a label may have. They now show a short label: `KP0` to `KP9`, `KP+`,
+  `KP-`, `KP*`, `KP/` and `KP.`. The label font gains `+`, `*` and `/` for that. Keypad Enter still
+  shows ENTER; other keypad keys (`=`, `,`, `00`...) keep the PlayStation icon. Unit test in
+  `tests/test_pad.c` (which keys give which label, and that the font draws every character).
+  Not tested in game.
+
 - Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
   the in-game menu, Mouse & keyboard and Controller tabs; live):
   - **Turn smoothing**: the game eases every turn in, like a thumbstick, so quick mouse flicks
