@@ -26,7 +26,7 @@
 /* sceKernelGetDirectMemorySize on a retail PS4 for a game without extended memory: 5248 MiB
  * total - 512 MiB flexible - 128 MiB = 4608 MiB, as shadPS4 computes it. Games size their heaps
  * from it, and Killzone Shadow Fall keeps "all the rest" in 32 bits: more than 4 GiB of free
- * direct memory truncated its main heap. GOW3_DMEM_MB sets another size (resolution patches). */
+ * direct memory truncated its main heap. GOW3_DMEM_MB sets another size (the scene memory patches). */
 static uint64_t pool_size_bytes(void) {
     static uint64_t size;
     if (!size) {

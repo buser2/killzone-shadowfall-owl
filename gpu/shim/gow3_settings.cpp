@@ -168,8 +168,6 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.frames_queued = Gow3Graphics::ParseFramesQueued(value.empty() ? -1 : i);
     } else if (key == "render_resolution") {
         v.render_resolution = Gow3Graphics::ParseResolution(value);
-    } else if (key == "engine_fps") {
-        v.engine_fps = Gow3Graphics::ParseEngineFps(i);
     } else if (key == "deferred_readback") {
         v.deferred_readback = i != 0;
     } else if (key == "stale_readback") {
@@ -360,10 +358,6 @@ void Load() {
     v.startup_output_res = v.output_res;
     v.startup_live_resolution = v.live_resolution;
     v.startup_render_resolution = v.render_resolution;
-    v.startup_engine_fps = v.engine_fps;
-    const char* applied = std::getenv("GOW3_ENGINE_FPS");
-    v.applied_engine_fps = applied && applied[0] ? Gow3Graphics::ParseEngineFps(std::atoi(applied))
-                                                 : v.engine_fps.load();
     v.startup_deferred_readback = v.deferred_readback;
     v.startup_stale_readback = v.stale_readback;
     v.startup_anisotropy = v.anisotropy;
@@ -384,7 +378,6 @@ bool EffectsNeedRestart() {
 bool GraphicsNeedRestart() {
     const auto& v = Get();
     return EffectsNeedRestart() || v.render_resolution != v.startup_render_resolution ||
-           v.engine_fps != v.startup_engine_fps ||
            v.deferred_readback != v.startup_deferred_readback ||
            v.stale_readback != v.startup_stale_readback ||
            v.anisotropy != v.startup_anisotropy;
@@ -472,14 +465,14 @@ void Save() {
     std::fprintf(file,
                  "display_mode=%s\nvsync=%d\nreflex=%d\nhdr_output=%d\nhdr_paper_white=%d\nhdr_peak=%d\nhdr_boost=%d\nfps_limit=%d\nasync_shaders=%d\n"
                  "fsr1=%d\nrcas=%d\nrcas_strength=%d\nsmaa=%d\nframes_queued=%d\n"
-                 "render_resolution=%s\nengine_fps=%d\ndeferred_readback=%d\nstale_readback=%d\n"
+                 "render_resolution=%s\ndeferred_readback=%d\nstale_readback=%d\n"
                  "restart_unconfirmed=%d\n",
                  Gow3Graphics::DisplayModeKeys[std::clamp(v.display_mode.load(), 0, 2)].data(),
                  int(v.vsync.load()), v.reflex.load(), int(v.hdr_output.load()),
                  v.hdr_paper_white.load(), v.hdr_peak.load(), v.hdr_boost.load(), v.fps_limit.load(), int(v.async_shaders.load()),
                  int(v.fsr1.load()), int(v.rcas.load()), v.rcas_strength.load(), int(v.smaa.load()), v.frames_queued.load(),
                  Gow3Graphics::Resolutions[std::clamp(v.render_resolution.load(), 0, 5)].data(),
-                 v.engine_fps.load(), int(v.deferred_readback.load()), int(v.stale_readback.load()),
+                 int(v.deferred_readback.load()), int(v.stale_readback.load()),
                  int(v.restart_unconfirmed.load()));
     std::fprintf(file, "anisotropy=%d\nvibration=%d\nmip_lod_bias=%.3f\nlod_distance=%d\n",
                  v.anisotropy.load(), v.vibration.load(), v.mip_lod_bias.load(), v.lod_distance.load());

@@ -1077,8 +1077,8 @@ def apply_preset(preset, settings, card=None):
     if method:
         settings['res_method'] = method
     return values, method
-# FSR / DLSS quality modes: the game's render size per output (resolution patches of that name in
-# patches/Killzone_Shadow_Fall.xml, tools/make_kzsf_res_patches.py). The usual 67 / 58 / 50 / 33 %
+# FSR / DLSS quality modes: the game's render size per output (GOW3_RENDER_RES, drawn by
+# src/scene_res_hook.h). The usual 67 / 58 / 50 / 33 %
 # per axis, never above the game's own 1080p (larger patches bring lighting artifacts).
 # 'full': the 3D scene at the output size (FSR / DLSS only anti-alias it, like DLAA).
 UPSCALE_QUALITIES = ('full', 'native', 'quality', 'balanced', 'performance', 'ultra')

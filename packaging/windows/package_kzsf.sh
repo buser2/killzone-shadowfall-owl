@@ -86,7 +86,7 @@ cp recomplauncher.json "$dest/"
 # player's own game files. Hashes, offsets and pipeline state, no game code.
 mkdir -p "$dest/warmup"
 cp warmup/variants.list.gz warmup/ship-locations.tsv "$dest/warmup/"
-# The render resolution patches (tools/make_kzsf_res_patches.py): our own file, no game data.
+# The game patches (the memory ones come from tools/make_kzsf_res_patches.py): our own file, no game data.
 cp patches/Killzone_Shadow_Fall.xml "$dest/patches/"
 cp packaging/windows/LEEME-README.txt "$dest/LEEME - README.txt"
 # The classic (Tk) launcher window, for PCs where the new one does not work.

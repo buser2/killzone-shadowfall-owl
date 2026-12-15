@@ -10,6 +10,12 @@ to build.
   patches Killzone does not have (two "skipped" lines gone from every game log), and code, imports
   and developer scripts that nothing used are removed.
 
+- Killzone has no frame rate patch, so the "Engine frame rate" setting and its code are gone (the
+  menu already hid it; an old `engine_fps` line in settings.ini is ignored and dropped at the next
+  save). The 14 classic resolution patches, which the launcher stopped applying in OWL 1.0, are gone
+  from the patch file with the code that chose between them; the "Scene memory" patches that
+  ultrawide scenes use stay (regenerated from the game file: identical).
+
 ## OWL 1.1.0 (unreleased)
 
 - Cleanup of what was left from the God of War III port and never ran on Killzone: the orb and

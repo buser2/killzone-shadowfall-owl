@@ -58,14 +58,6 @@ class GameProfileTests(unittest.TestCase):
         self.assertIsNone(game_profile('CUSA99999'))
         self.assertIsNone(game_profile(None))
 
-    def test_unavailable_frame_rate_patch_falls_back_to_the_highest_lower_one(self):
-        from graphics_options import restrict_to_available
-        available = {'Bug Fix - Texture Corruption Fix', 'Frame Rate Patch - 120 FPS'}
-        self.assertEqual(restrict_to_available(['Bug Fix - Texture Corruption Fix', 'Frame Rate Patch - 240 FPS'],
-                                               available),
-                         ['Bug Fix - Texture Corruption Fix', 'Frame Rate Patch - 120 FPS'])
-        self.assertEqual(restrict_to_available(['Resolution Patch - 8K'], available), [])
-
     def test_defaults_and_extras(self):
         with tempfile.TemporaryDirectory() as directory:
             xml = Path(directory) / 'built-in.xml'
@@ -75,11 +67,6 @@ class GameProfileTests(unittest.TestCase):
             # The launcher's selection is exact: unchecked defaults stay off.
             self.assertEqual(selected_patches(xml, '01.81', 'Off', only=True), ['Off'])
             self.assertEqual(selected_patches(xml, '01.81', '', only=True), [])
-
-    def test_one_resolution_patch_at_most(self):
-        self.assertEqual(selected_patches(BUILT_IN, '01.81', 'Resolution Patch - 4K'), ['Resolution Patch - 4K'])
-        with self.assertRaises(ValueError):
-            selected_patches(BUILT_IN, '01.81', 'Resolution Patch - 4K;Resolution Patch - 720p')
 
     def test_profile_by_title_for_any_region(self):
         from unittest import mock
@@ -167,7 +154,7 @@ class SignatureTests(unittest.TestCase):
 
     def test_requirements_from_patch_notes(self):
         # Notes ask for extra direct memory (shadPS4 "DMEM") and a VBlank rate.
-        self.assertEqual(patch_requirements(BUILT_IN, ['Resolution Patch - 4K', 'Scene memory - 256 MB'], '01.81'),
+        self.assertEqual(patch_requirements(BUILT_IN, ['Scene memory - 1280 MB'], '01.81'),
                          (DMEM_RETAIL_MB + 1312, None))
         self.assertEqual(patch_requirements(BUILT_IN, [], '01.81'), (None, None))
         self.xml.write_text('<Patch><Metadata Name="Fast" AppVer="01.81" Note="Requires setting VBlank to 120 FPS."/></Patch>')
