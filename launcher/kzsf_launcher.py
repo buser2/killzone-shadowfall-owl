@@ -199,6 +199,17 @@ TEXTS = {
         'pad_look_sens': 'Sensibilidad del stick', 'pad_look_curve': 'Curva de respuesta del stick',
         'pad_look_curve_help': '10: lineal. Más alto: puntería más fina cerca del centro y más rápida en el borde. '
                                '16 por defecto.',
+        'look_ramp': 'Suavizado de giro', 'aim_assist': 'Asistencia de puntería',
+        'ads_sens': 'Sensibilidad al apuntar con la mira', 'sprint_turn': 'Velocidad de giro al esprintar',
+        'mouse_look_ramp_help': 'El juego suaviza el comienzo de cada giro, como un stick, y los giros rápidos quedan '
+                                'cortos. Desactivado (por defecto): la vista sigue al mouse 1:1.',
+        'mouse_aim_assist_help': 'El juego frena la vista y sigue a los enemigos cerca de la mira. Desactivada por '
+                                 'defecto con el mouse.',
+        'pad_look_ramp_help': 'El juego suaviza el comienzo de cada giro. Activado (por defecto): como en PS4. '
+                              'Desactivado: la vista responde al stick al instante.',
+        'pad_aim_assist_help': 'El juego frena la vista y sigue a los enemigos cerca de la mira. Activada por '
+                               'defecto con el mando.',
+        'sprint_turn_help': '100 %: los giros más lentos del juego al esprintar.',
         'quick_menu': 'Mantener Select/Share: menú rápido', 'quick_menu_hint': 'Consejos al iniciar',
         'trophy_popups': 'Aviso al ganar un trofeo',
         'menu_combo': 'Botones que abren el menú del port',
@@ -474,6 +485,17 @@ TEXTS = {
                          'own curve, slow until the stick reaches its edge.',
         'pad_look_sens': 'Stick sensitivity', 'pad_look_curve': 'Stick response curve',
         'pad_look_curve_help': '10: linear. Higher: finer aim near the centre, faster at the edge. 16 by default.',
+        'look_ramp': 'Turn smoothing', 'aim_assist': 'Aim assist',
+        'ads_sens': 'Aim-down-sights sensitivity', 'sprint_turn': 'Sprint turn speed',
+        'mouse_look_ramp_help': 'The game eases every turn in, like a thumbstick, so quick flicks turn less. '
+                                'Off (default): the view follows the mouse 1:1.',
+        'mouse_aim_assist_help': 'The game slows the view and follows enemies near the crosshair. Off by default '
+                                 'for the mouse.',
+        'pad_look_ramp_help': 'The game eases every turn in. On (default): as on PS4. Off: the view answers the '
+                              'stick at once.',
+        'pad_aim_assist_help': 'The game slows the view and follows enemies near the crosshair. On by default for '
+                               'the controller.',
+        'sprint_turn_help': '100%: the game\'s own, slower turns while sprinting.',
         'quick_menu': 'Hold Select/Share: quick menu', 'quick_menu_hint': 'Tips at startup',
         'trophy_popups': 'Trophy pop-ups',
         'menu_combo': 'Buttons that open the port menu',
@@ -965,6 +987,8 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'draw_pipe': True, 'nowait_writes': True, 'fast_locks': True,
                      'res_method': 'upscale', 'discord_rpc': True, 'pad_dead_zone': 0,
                      'pad_look': True, 'pad_look_sens': 100, 'pad_look_curve': 16,
+                     'mouse_look_ramp': False, 'mouse_aim_assist': False, 'mouse_ads': 100, 'mouse_sprint_turn': 100,
+                     'pad_look_ramp': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
@@ -1160,6 +1184,14 @@ SHARED_SETTINGS = {
     'pad_look': (bool, lambda v: '1' if v else '0'),
     'pad_look_sens': (int, lambda v: str(max(20, min(400, int(v))))),
     'pad_look_curve': (int, lambda v: str(max(10, min(30, int(v))))),
+    'mouse_look_ramp': (bool, lambda v: '1' if v else '0'),
+    'mouse_aim_assist': (bool, lambda v: '1' if v else '0'),
+    'mouse_ads': (int, lambda v: str(max(20, min(300, int(v))))),
+    'mouse_sprint_turn': (int, lambda v: str(max(100, min(500, int(v))))),
+    'pad_look_ramp': (bool, lambda v: '1' if v else '0'),
+    'pad_aim_assist': (bool, lambda v: '1' if v else '0'),
+    'pad_ads': (int, lambda v: str(max(20, min(300, int(v))))),
+    'pad_sprint_turn': (int, lambda v: str(max(100, min(500, int(v))))),
     'pad_speaker': (int, lambda v: str(int(v))),
     'music_volume': (int, lambda v: str(int(v))),
     'sound_output': (str, lambda v: v if v in SOUND_OUTPUTS else 'auto'),

@@ -6,6 +6,7 @@
 #include <vector>
 #include "../src/cheat_hook.h"
 #include "../src/free_camera_hook.h"
+#include "../src/aim_hook.h"
 
 // The pattern's bytes with every "??" as `fill`.
 static std::vector<unsigned char> Bytes(const char* pattern, unsigned char fill) {
@@ -106,5 +107,26 @@ int main() {
     native[0] = 2;
     Gow3FreeCamera broken{};
     assert(!gow3_free_camera_start(&broken, native) && !broken.active);
-    std::puts("cheat-hook-test: OK (debug settings sites, Tactical Echo, camera bridge and pose)");
+    // OWL aiming (src/aim_hook.h): each site is found once in a padded copy of its pattern.
+    const Gow3Signature* aim_sites[] = {&gow3_ramp_site, &gow3_assist_site, &gow3_assist_exit_site, &gow3_sprint_site};
+    for (const Gow3Signature* site : aim_sites) {
+        std::vector<unsigned char> image(0x1000, 0x90);
+        auto code = Bytes(site->pattern, 0x11);
+        std::memcpy(image.data() + 0x300, code.data(), code.size());
+        assert(gow3_signature_find(image.data(), image.size(), site) == 0x300 + site->at);
+    }
+    // The ramp is skipped only for its four calls in the player's look path.
+    const uintptr_t img = 0x20000000;
+    assert(gow3_ramp_own_call(img, img + 0xe4c1c8, img + 0xb87f42));
+    assert(gow3_ramp_own_call(img, img + 0xe4c1e6, img + 0xb87f42));
+    assert(gow3_ramp_own_call(img, img + 0xb87e98, img + 0xb8aef9));
+    assert(gow3_ramp_own_call(img, img + 0xb87eba, img + 0xb87c49));
+    assert(!gow3_ramp_own_call(img, img + 0xe4c1c8, img + 0xb8aef9));
+    assert(!gow3_ramp_own_call(img, img + 0x123456, img + 0xb87f42));
+    // "test al,al" flags: ZF for 0, SF for bit 7, PF for an even bit count; CF and OF cleared.
+    assert(gow3_test_al_flags(0x801u, 0) == 0x44u);
+    assert(gow3_test_al_flags(0x40u, 1) == 0x0u);
+    assert(gow3_test_al_flags(0x0u, 0x81) == 0x84u);
+    assert(gow3_test_al_flags(0x200u, 3) == 0x204u);  // IF and other flags kept
+    std::puts("cheat-hook-test: OK (debug settings sites, Tactical Echo, camera bridge and pose, aiming)");
 }

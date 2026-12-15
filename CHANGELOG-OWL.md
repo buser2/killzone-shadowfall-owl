@@ -6,6 +6,21 @@ to build.
 
 ## After OWL 1.1.0 (unreleased)
 
+- Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
+  the in-game menu, Mouse & keyboard and Controller tabs; live):
+  - **Turn smoothing**: the game eases every turn in, like a thumbstick, so quick mouse flicks
+    turned less than the hand moved (issue #3). Off by default for the mouse (1:1 turns), on for
+    the controller (as on PS4).
+  - **Aim assist**: the game's slowdown and tracking near enemies. Off by default for the mouse, on
+    for the controller. One switch covers both; zoom-snap is not affected.
+  - **Aim-down-sights sensitivity** (20-300 %, default 100 %): mouse or stick sensitivity while
+    aiming (right mouse button / L2, whatever it is bound to).
+  - **Sprint turn speed** (100-500 %, default 100 % = the game's own): turning while sprinting.
+  The ramp, aim assist and sprint turn hooks are adapted from pearlxcore's Killzone Shadow Fall PC
+  port ([pearlxcore/KillzoneShadowFall-PC](https://github.com/pearlxcore/KillzoneShadowFall-PC),
+  GPL-2.0-or-later: `src/kzsf_aim_controls_win.h`, `src/kzsf_sprint_turn_win.h`); the
+  aim-down-sights setting follows the same idea in their port. Thanks, pearlxcore.
+
 - Tidying, nothing changes in the game: startup no longer asks for the texture fix and frame rate
   patches Killzone does not have (two "skipped" lines gone from every game log), and code, imports
   and developer scripts that nothing used are removed.

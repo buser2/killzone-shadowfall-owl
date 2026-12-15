@@ -403,6 +403,14 @@ extern "C" void gow3gpu_input_settings(Gow3InputSettings* out) {
     out->bindings_generation = s.bindings_generation.load(std::memory_order_acquire);
     out->light_strip = s.light_strip.load(std::memory_order_relaxed);
     out->light_strip_color = s.light_strip_color.load(std::memory_order_relaxed);
+    out->mouse_look_ramp = s.mouse_look_ramp.load(std::memory_order_relaxed) ? 1 : 0;
+    out->mouse_aim_assist = s.mouse_aim_assist.load(std::memory_order_relaxed) ? 1 : 0;
+    out->mouse_ads = float(s.mouse_ads.load(std::memory_order_relaxed)) / 100.0f;
+    out->mouse_sprint_turn = s.mouse_sprint_turn.load(std::memory_order_relaxed);
+    out->pad_look_ramp = s.pad_look_ramp.load(std::memory_order_relaxed) ? 1 : 0;
+    out->pad_aim_assist = s.pad_aim_assist.load(std::memory_order_relaxed) ? 1 : 0;
+    out->pad_ads = float(s.pad_ads.load(std::memory_order_relaxed)) / 100.0f;
+    out->pad_sprint_turn = s.pad_sprint_turn.load(std::memory_order_relaxed);
 }
 
 extern "C" void gow3gpu_button_maps(char* keys, uint64_t keys_size, char* pad, uint64_t pad_size) {
