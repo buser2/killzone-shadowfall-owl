@@ -80,4 +80,6 @@ Your settings, saves and texture packs (the `user` folder) are kept.
 - **Marakesch**: the private multiplayer prototype, which the map pack mounting comes from.
 
 ### Virus scan
-VirusTotal scan of the zip: https://www.virustotal.com/gui/file/SHA256
+VirusTotal scan of the download link (0 of 93 engines flag it): https://www.virustotal.com/gui/url/29db50d9be63c1c5a87fd7d42538f2fb7ed3640620a180cad82bcaca01bf57e7
+
+SHA-256 of the zip: `aa3ed1f454de981e841a1a712414e44be0b5f27e5aa8b41d02ff53aa374c086e`
