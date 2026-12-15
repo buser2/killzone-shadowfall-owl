@@ -34,6 +34,7 @@ import kzsf_dlc
 import kzsf_fsr4
 import kzsf_health
 import kzsf_report
+import kzsf_trophy
 import kzsf_texpack
 import kzsf_undo
 import kzsf_update
@@ -650,6 +651,8 @@ TEXTS = {
     },
 }
 for _lang, _texts in kzsf_dlc.TEXTS.items():
+    TEXTS[_lang].update(_texts)
+for _lang, _texts in kzsf_trophy.TEXTS.items():
     TEXTS[_lang].update(_texts)
 LANG = 'es'
 
@@ -2005,6 +2008,10 @@ class Launcher:
         self.dlc_frame = tk.Frame(parent, bg=PANEL)
         self.dlc_frame.pack(fill='x')
         kzsf_dlc.tk_section(self, sys.modules[__name__], self.dlc_frame)
+
+        self.trophy_frame = tk.Frame(parent, bg=PANEL)
+        self.trophy_frame.pack(fill='x')
+        kzsf_trophy.tk_section(self, sys.modules[__name__], self.trophy_frame)
 
         self.fov_section(parent)
         self.heading(parent, tr('tools'), pady=(22, 8))

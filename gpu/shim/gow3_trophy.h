@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // OWL trophies: reads the trophy icons out of the player's own trophy00.trp and keeps what the
 // pop-up and the Trophies page need. Names, grades and descriptions are encrypted in that file
-// (.ESFM entries): they are never read here. Nothing from the file is copied to disk.
+// (.ESFM entries): they are read only with a key the player supplies (gow3_trophy_names.h), in
+// memory. Nothing from the file is copied to disk.
 
 #pragma once
 
 #include <cstdint>
 #include <cstdio>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "gow3_png.h"
+#include "gow3_trophy_names.h"
 
 namespace Gow3Trophy {
 
@@ -43,17 +46,30 @@ bool LoadIndex(const char* path, Index& out);
 /// the id has no icon, the file changed, or the bytes do not start like a PNG.
 bool ReadIcon(const char* path, const Index& index, int id, std::vector<unsigned char>& png);
 
+/// The bytes of the entry called `name` (case-insensitive, e.g. "TROPCONF.ESFM"), at most
+/// kMaxEsfmBytes. False when the file is no TRP, the entry is missing, or its range is not in the file.
+bool ReadEntry(const char* path, const char* name, std::vector<unsigned char>& bytes);
+
 /// "2026-12-15" (local time) for a unix time; empty for 0 or an unrepresentable time.
 std::string FormatDate(int64_t unix_time);
 
 // ---- Runtime state, shared by the game thread (setup, unlocks), the decoder and the overlay. ----
 
 /// The game registered its trophies. `trp_path` may be null; `unlocked_time[id]` is the unix time
-/// of the unlock or 0. The array is copied.
-void Setup(const char* trp_path, const int64_t* unlocked_time, int count);
+/// of the unlock or 0. The array is copied. `key_path` (user/trophy/key.txt), `commid_path`
+/// (user/trophy/commid.txt, the cached Communication ID) and `ps4_language` (the game's language id)
+/// give the real names when the player supplied a key; without a key file they may be null.
+void Setup(const char* trp_path, const int64_t* unlocked_time, int count, const char* key_path = nullptr,
+           const char* commid_path = nullptr, int ps4_language = 1);
 
-/// A trophy earned now. `popup`: queue the pop-up (the "Trophy pop-ups" setting).
-void Unlocked(int id, int64_t unix_time, bool popup);
+/// A trophy earned now. `popup`: queue the pop-up (the "Trophy pop-ups" setting). Returns the id of
+/// the platinum when this unlock completes the set (with a key), else -1; the caller saves it and
+/// reports it with Unlocked() itself.
+int Unlocked(int id, int64_t unix_time, bool popup);
+
+/// The platinum that is earned already (every linked trophy saved) but was never recorded, or -1.
+/// For the runtime to record after Setup, for a key supplied after the trophies were earned.
+int PlatinumDue();
 
 /// What the Trophies page shows, copied under the lock.
 struct View {
@@ -61,6 +77,7 @@ struct View {
     std::vector<int> ids;                  ///< icon ids, ascending
     int64_t unlocked[kSlots] = {};         ///< unix time, 0 while locked
     unsigned generation = 0;               ///< changes when Setup runs again
+    std::shared_ptr<const Names> names;    ///< the real names, or null without a (matching) key
 };
 View Snapshot();
 

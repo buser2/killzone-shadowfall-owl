@@ -1161,8 +1161,155 @@ void OverlayTab() {
     }
 }
 
+// A small trophy cup drawn with ImGui shapes (no artwork): bronze, silver, gold or platinum
+// ('?': grade unknown, grey), `size` pixels square with its top left at `origin`.
+void DrawCup(ImDrawList* draw, ImVec2 origin, float size, char grade) {
+    ImU32 body = IM_COL32(150, 150, 156, 255), shade = IM_COL32(104, 104, 110, 255), shine = IM_COL32(210, 210, 214, 255);
+    switch (grade) {
+    case 'B': body = IM_COL32(205, 127, 50, 255); shade = IM_COL32(150, 86, 30, 255); shine = IM_COL32(240, 176, 110, 255); break;
+    case 'S': body = IM_COL32(196, 200, 210, 255); shade = IM_COL32(128, 132, 146, 255); shine = IM_COL32(244, 246, 250, 255); break;
+    case 'G': body = IM_COL32(242, 190, 48, 255); shade = IM_COL32(184, 134, 18, 255); shine = IM_COL32(255, 232, 140, 255); break;
+    case 'P': body = IM_COL32(150, 214, 240, 255); shade = IM_COL32(86, 150, 196, 255); shine = IM_COL32(236, 250, 255, 255); break;
+    default: break;
+    }
+    const auto at = [&](float x, float y) { return ImVec2(origin.x + x * size, origin.y + y * size); };
+    const float thick = std::max(1.0f, size * 0.07f);
+    // handles
+    draw->PathArcTo(at(0.2f, 0.27f), size * 0.13f, IM_PI * 0.5f, IM_PI * 1.5f, 10);
+    draw->PathStroke(shade, 0, thick);
+    draw->PathArcTo(at(0.8f, 0.27f), size * 0.13f, -IM_PI * 0.5f, IM_PI * 0.5f, 10);
+    draw->PathStroke(shade, 0, thick);
+    // bowl
+    draw->PathLineTo(at(0.2f, 0.08f));
+    draw->PathLineTo(at(0.8f, 0.08f));
+    draw->PathArcTo(at(0.5f, 0.38f), size * 0.3f, 0.0f, IM_PI, 14);
+    draw->PathFillConvex(body);
+    draw->AddRectFilled(at(0.3f, 0.12f), at(0.4f, 0.4f), shine, size * 0.04f);
+    // stem and base
+    draw->AddRectFilled(at(0.44f, 0.66f), at(0.56f, 0.82f), shade);
+    draw->AddRectFilled(at(0.28f, 0.82f), at(0.72f, 0.94f), body, size * 0.04f);
+    draw->AddRectFilled(at(0.28f, 0.89f), at(0.72f, 0.94f), shade, size * 0.04f);
+}
+
+// The cup of a grade as an inline item in a line of text.
+void CupItem(char grade, float size) {
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    DrawCup(ImGui::GetWindowDrawList(), origin, size, grade);
+    ImGui::Dummy(ImVec2(size, size));
+}
+
+const char* GradeName(char grade) {
+    switch (grade) {
+    case 'P': return "Platinum";
+    case 'G': return "Gold";
+    case 'S': return "Silver";
+    case 'B': return "Bronze";
+    default: return "";
+    }
+}
+
+// The Trophies page with the player's key: platinum first, then the others by number, each with its
+// icon, name, description and cup; hidden ones stay hidden until earned.
+void NamedTrophyList(const Gow3Trophy::View& view) {
+    const Gow3Trophy::Names& names = *view.names;
+    int earned = 0;
+    int have[4] = {}, total[4] = {};
+    constexpr char kGrades[4] = {'P', 'G', 'S', 'B'};
+    for (const Gow3Trophy::Trophy& trophy : names.trophies) {
+        const bool got = view.unlocked[trophy.id] != 0;
+        earned += got;
+        for (int g = 0; g < 4; ++g) {
+            if (trophy.grade == kGrades[g]) {
+                ++total[g];
+                have[g] += got;
+            }
+        }
+    }
+    ImGui::Text("%d of %d earned", earned, int(names.trophies.size()));
+    const float cup = ImGui::GetTextLineHeight();
+    for (int g = 0; g < 4; ++g) {
+        if (!total[g]) {
+            continue;
+        }
+        ImGui::SameLine(0.0f, 14.0f * base_scale);
+        CupItem(kGrades[g], cup);
+        ImGui::SameLine(0.0f, 3.0f * base_scale);
+        ImGui::Text("%d / %d", have[g], total[g]);
+    }
+    ImGui::Spacing();
+    ImGui::TextDisabled("Names in %s, read from your own trophy file with your key. Nothing is saved from it.",
+                        names.language.c_str());
+    ImGui::Spacing();
+
+    std::vector<const Gow3Trophy::Trophy*> order;
+    for (const Gow3Trophy::Trophy& trophy : names.trophies) {
+        if (std::find(view.ids.begin(), view.ids.end(), trophy.id) != view.ids.end()) {
+            order.push_back(&trophy);
+        }
+    }
+    std::stable_sort(order.begin(), order.end(), [](const Gow3Trophy::Trophy* a, const Gow3Trophy::Trophy* b) {
+        return (a->grade == 'P') > (b->grade == 'P');
+    });
+    static std::string cell_help;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImFont* font = ImGui::GetFont();
+    const float font_size = ImGui::GetFontSize(), line = ImGui::GetTextLineHeight();
+    const float icon = 56.0f * base_scale, pad = 6.0f * base_scale;
+    for (const Gow3Trophy::Trophy* trophy : order) {
+        const int id = trophy->id;
+        const bool got = view.unlocked[id] != 0;
+        const bool secret = trophy->hidden && !got;
+        const std::string date = Gow3Trophy::FormatDate(view.unlocked[id]);
+        const std::string name = secret ? "Hidden trophy" : trophy->name.empty() ? "Trophy #" + std::to_string(id) : trophy->name;
+        const std::string detail = secret ? "Keep playing to find out how to earn it." : trophy->detail;
+        const float width = ImGui::GetContentRegionAvail().x;
+        const float cup_size = icon * 0.6f;
+        const float text_width = std::max(60.0f, width - icon - cup_size - pad * 4.0f);
+        const ImVec2 detail_size = detail.empty() ? ImVec2(0, 0)
+                                                  : font->CalcTextSizeA(font_size, FLT_MAX, text_width, detail.c_str());
+        const float height = std::max(icon, line + detail_size.y + (date.empty() ? 0.0f : line)) + pad * 2.0f;
+        ImGui::PushID(id);
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        ImGui::Selectable("##row", false, 0, ImVec2(width, height));
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || ImGui::IsItemFocused()) {
+            cell_help = secret ? "A hidden trophy." : (got ? (date.empty() ? "Earned." : "Earned " + date + ".") : "Not earned yet.");
+            footer_help = cell_help.c_str();
+        }
+        const ImVec2 a(origin.x + pad, origin.y + pad), b(a.x + icon, a.y + icon);
+        const auto found = trophy_textures.find(id);
+        if (!secret && found != trophy_textures.end() && found->second) {
+            draw->AddImage(found->second->GetTexRef(), a, b, ImVec2(0, 0), ImVec2(1, 1),
+                           got ? IM_COL32_WHITE : IM_COL32(150, 150, 150, 255));
+            if (!got) {
+                draw->AddRectFilled(a, b, IM_COL32(30, 30, 30, 150));
+            }
+        } else {
+            draw->AddRectFilled(a, b, IM_COL32(60, 60, 64, 255), 4.0f * base_scale);
+            if (secret) {
+                draw->AddText(font, font_size * 1.6f, ImVec2(a.x + icon * 0.38f, a.y + icon * 0.22f), IM_COL32(150, 150, 156, 255), "?");
+            }
+        }
+        const float text_x = b.x + pad * 2.0f;
+        const ImU32 main_color = ImGui::GetColorU32(got || secret ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+        draw->AddText(font, font_size, ImVec2(text_x, origin.y + pad), main_color, name.c_str());
+        float y = origin.y + pad + line;
+        if (!detail.empty()) {
+            draw->AddText(font, font_size, ImVec2(text_x, y), ImGui::GetColorU32(ImGuiCol_TextDisabled), detail.c_str(),
+                          nullptr, text_width);
+            y += detail_size.y;
+        }
+        if (!date.empty()) {
+            draw->AddText(font, font_size, ImVec2(text_x, y), IM_COL32(217, 184, 115, 255), date.c_str());
+        }
+        DrawCup(draw, ImVec2(origin.x + width - cup_size - pad, origin.y + (height - cup_size) * 0.5f), cup_size,
+                trophy->grade);
+        ImGui::PopID();
+    }
+}
+
 // OWL 1.2: the trophies of the game, from the icons in the player's own trophy file. The names are
-// encrypted in that file, so a trophy is shown by its number.
+// encrypted in that file: without the player's key (user/trophy/key.txt) a trophy is shown by its
+// number; with it, by its real name, description and grade (NamedTrophyList).
 void TrophiesTab() {
     auto& s = Gow3Settings::Get();
     ImGui::SeparatorText("Pop-ups");
@@ -1179,11 +1326,16 @@ void TrophiesTab() {
         return;
     }
     Gow3Trophy::RequestAllIcons();
+    if (view.names) {
+        NamedTrophyList(view);
+        return;
+    }
     int earned = 0;
     for (const int id : view.ids) {
         earned += view.unlocked[id] != 0;
     }
     ImGui::Text("%d of %d earned", earned, int(view.ids.size()));
+    ImGui::TextDisabled("Names, descriptions, grades and the platinum need your own trophy key: add it in the launcher (Trophy key).");
     ImGui::Spacing();
 
     static const char* const widest_date = "0000-00-00";
@@ -1632,14 +1784,59 @@ void Notice() {
     ImGui::End();
 }
 
-// OWL 1.2: the pop-up for an earned trophy: its icon, "Trophy unlocked" and its number, in the top
-// right corner for about 5 seconds with a short fade. Several earned together wait their turn.
+// A short two-note chime made here (no sound file), played on its own SDL stream while a trophy pop-up
+// shows. Only when the game's audio is up already (SDL audio is initialised by the runtime, which may
+// restart it: the stream is opened per pop-up and closed with it) and the "Trophy pop-ups" setting is on.
+SDL_AudioStream* chime_stream = nullptr;
+
+void StopChime() {
+    if (chime_stream) {
+        SDL_DestroyAudioStream(chime_stream);
+        chime_stream = nullptr;
+    }
+}
+
+void StartChime() {
+    StopChime();
+    if (!(SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO)) {
+        return;
+    }
+    constexpr int kRate = 48000;
+    const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, kRate};
+    chime_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+    if (!chime_stream) {
+        return;
+    }
+    // E6 then B6 (a fifth up), each a soft sine with a quick attack and a long fade; 0.9 s.
+    std::vector<float> samples(size_t(kRate) * 9 / 10 * 2, 0.0f);
+    const float notes[2] = {1318.5f, 1975.5f};
+    for (int n = 0; n < 2; ++n) {
+        const size_t begin = size_t(n) * kRate * 12 / 100, length = size_t(kRate) * 7 / 10;
+        for (size_t i = 0; i < length && begin + i < samples.size() / 2; ++i) {
+            const float t = float(i) / float(kRate);
+            const float attack = std::min(1.0f, t / 0.004f);
+            const float tone = std::sin(2.0f * IM_PI * notes[n] * t) + 0.25f * std::sin(4.0f * IM_PI * notes[n] * t);
+            const float sample = 0.09f * attack * std::exp(-t * 5.5f) * tone;
+            samples[(begin + i) * 2] += sample;
+            samples[(begin + i) * 2 + 1] += sample;
+        }
+    }
+    SDL_PutAudioStreamData(chime_stream, samples.data(), int(samples.size() * sizeof(float)));
+    SDL_FlushAudioStream(chime_stream);
+    SDL_ResumeAudioStreamDevice(chime_stream);
+}
+
+// OWL 1.2: the pop-up for an earned trophy, in the style of the PS4's: top left (below the performance
+// overlay when that sits there), the trophy's icon, a small cup of its grade, "Trophy earned" and the
+// name (or "Trophy #n" without the player's key), for about 5 seconds, sliding in and fading out.
+// Several earned together wait their turn.
 void TrophyToast() {
     constexpr s64 kShowMs = 5000, kFadeInMs = 250, kFadeOutMs = 600, kIconWaitMs = 1500;
     const s64 now = NowMs();
     if (toast_id >= 0 && toast_start && now >= toast_start + kShowMs) {
         toast_id = -1;
         toast_active = false;
+        StopChime();
     }
     if (toast_id < 0) {
         int id = 0;
@@ -1655,12 +1852,15 @@ void TrophyToast() {
     }
     const auto found = trophy_textures.find(toast_id);
     ImTextureData* tex = found != trophy_textures.end() ? found->second : nullptr;
+    const Gow3Trophy::View toast_view = Gow3Trophy::Snapshot();
+    const Gow3Trophy::Trophy* trophy = toast_view.names ? toast_view.names->Find(toast_id) : nullptr;
     if (!toast_start) {
         // The icon is decoded in the background: shown as soon as it is ready (a moment at most).
         if (toast_expects_icon && found == trophy_textures.end() && now < toast_icon_wait) {
             return;
         }
         toast_start = now;
+        StartChime();
     }
     const s64 age = now - toast_start;
     const float alpha = std::clamp(std::min(float(age) / float(kFadeInMs), float(kShowMs - age) / float(kFadeOutMs)),
@@ -1668,35 +1868,50 @@ void TrophyToast() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     const float pad = 12.0f * base_scale;
     float top = viewport->WorkPos.y + pad;
-    // The performance overlay's usual corner is the same: the pop-up sits below it.
-    if (Gow3Settings::Get().show_fps && !menu_open && Gow3Settings::Get().overlay_corner == 1) {
+    // The performance overlay's corner 0 is the same one: the pop-up sits below it.
+    if (Gow3Settings::Get().show_fps && !menu_open && Gow3Settings::Get().overlay_corner == 0) {
         if (const ImGuiWindow* fps = ImGui::FindWindowByName("##fps"); fps && fps->WasActive) {
             top += fps->Size.y + pad * 0.5f;
         }
     }
-    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - pad, top), ImGuiCond_Always,
-                            ImVec2(1.0f, 0.0f));
-    ImGui::SetNextWindowBgAlpha(0.88f);
+    const float slide = std::clamp(1.0f - float(age) / float(kFadeInMs), 0.0f, 1.0f); // 1 -> 0 while it arrives
+    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + pad - slide * 40.0f * base_scale, top), ImGuiCond_Always,
+                            ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f * base_scale);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f * base_scale, 10.0f * base_scale));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(24, 26, 32, 235));
+    ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(90, 96, 112, 160));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::Begin("##trophy_toast", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
                      ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings);
-    const float icon = 64.0f * base_scale;
+    const float icon = 56.0f * base_scale;
     if (tex) {
         ImGui::Image(tex->GetTexRef(), ImVec2(icon, icon));
         ImGui::SameLine();
     }
     ImGui::BeginGroup();
+    const float line = ImGui::GetTextLineHeightWithSpacing();
     if (tex) {
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (icon - ImGui::GetTextLineHeightWithSpacing() * 2.0f) * 0.5f));
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (icon - line * 2.0f) * 0.5f));
     }
-    ImGui::TextColored(ImVec4(0.85f, 0.72f, 0.45f, 1.0f), "Trophy unlocked");
-    ImGui::Text("Trophy #%d", toast_id);
-    ImGui::Dummy(ImVec2(130.0f * base_scale, 0.0f));
+    CupItem(trophy ? trophy->grade : '?', ImGui::GetTextLineHeight());
+    ImGui::SameLine(0.0f, 5.0f * base_scale);
+    ImGui::TextColored(ImVec4(0.72f, 0.76f, 0.84f, 1.0f), "Trophy earned");
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 300.0f * base_scale);
+    if (trophy && !trophy->name.empty()) {
+        ImGui::TextWrapped("%s", trophy->name.c_str());
+    } else {
+        ImGui::Text("Trophy #%d", toast_id);
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::Dummy(ImVec2(170.0f * base_scale, 0.0f));
     ImGui::EndGroup();
     ImGui::End();
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(4);
+    ImGui::PopStyleColor(2);
 }
 
 } // namespace

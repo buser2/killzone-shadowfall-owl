@@ -850,7 +850,9 @@ static ABI int32_t trophy_context(int32_t *ctx,int32_t user,uint32_t label,uint6
 static ABI int32_t trophy_handle(int32_t *handle) { if (!handle) return TROPHY_INVALID; *handle=new_id(); return 0; }
 /* OWL: unlocks are kept in user/trophy/1/unlocked.txt, one "id unix_time" line each, and the
  * overlay shows them with the icon from the player's own sce_sys/trophy/trophy00.trp.
- * Names and grades stay unknown: they are encrypted in the game files. */
+ * Names, grades and the platinum are encrypted in that file: the overlay reads them only when the
+ * player supplied a key (user/trophy/key.txt, never shipped, never logged or saved elsewhere); the
+ * platinum is then awarded here when the set is complete. Without a key they stay unknown. */
 #define TROPHY_MAX 128
 static pthread_mutex_t trophy_lock=PTHREAD_MUTEX_INITIALIZER;
 static int trophy_loaded;
@@ -858,6 +860,7 @@ static int64_t trophy_time[TROPHY_MAX]; /* unix time of the unlock, 0 while lock
 static void trophy_file(char *out,size_t size,int dir_only) {
     snprintf(out,size,dir_only ? "%s/trophy/1" : "%s/trophy/1/unlocked.txt",runtime_file_user_dir());
 }
+static void trophy_save(int id,int64_t when);
 static void trophy_load(void) { /* trophy_lock held */
     if (trophy_loaded) return;
     trophy_loaded=1;
@@ -873,7 +876,18 @@ static void trophy_load(void) { /* trophy_lock held */
     char trp[1024];
     if (runtime_file_translate("/app0/sce_sys/trophy/trophy00.trp",trp,sizeof(trp))) trp[0]=0;
     printf("Trophies: %d unlocked so far, icons from %s\n",count,trp[0] ? trp : "(no trophy file)");
-    gow3gpu_trophy_setup(trp[0] ? trp : NULL,trophy_time,TROPHY_MAX);
+    char key[1024],commid[1024];
+    snprintf(key,sizeof(key),"%s/trophy/key.txt",runtime_file_user_dir());
+    snprintf(commid,sizeof(commid),"%s/trophy/commid.txt",runtime_file_user_dir());
+    const char *lang=getenv("GOW3_LANGUAGE");
+    gow3gpu_trophy_setup(trp[0] ? trp : NULL,trophy_time,TROPHY_MAX,key,commid,lang ? atoi(lang) : 1);
+    int due=gow3gpu_trophy_platinum_due(); /* every trophy earned before the key was supplied */
+    if (due>=0 && due<TROPHY_MAX && !trophy_time[due]) {
+        int64_t when=(int64_t)time(NULL);
+        trophy_time[due]=when; trophy_save(due,when);
+        printf("Runtime: platinum trophy %d earned\n",due);
+        gow3gpu_trophy_unlocked(due,when);
+    }
 }
 static void trophy_save(int id,int64_t when) {
     char dir[1024],path[1024];
@@ -901,7 +915,19 @@ static ABI int32_t trophy_unlock(int32_t ctx,int32_t handle,int32_t id,int32_t *
     if (fresh) { trophy_time[id]=when; trophy_save(id,when); }
     pthread_mutex_unlock(&trophy_lock);
     printf("Runtime: trophy %d unlocked%s\n",id,fresh ? "" : " (already had it)");
-    if (fresh) gow3gpu_trophy_unlocked(id,when);
+    if (!fresh) return 0;
+    int plat=gow3gpu_trophy_unlocked(id,when); /* the platinum, when this one completes the set */
+    if (plat>=0 && plat<TROPHY_MAX && plat!=id) {
+        pthread_mutex_lock(&trophy_lock);
+        int award=!trophy_time[plat];
+        if (award) { trophy_time[plat]=when; trophy_save(plat,when); }
+        pthread_mutex_unlock(&trophy_lock);
+        if (award) {
+            printf("Runtime: platinum trophy %d earned\n",plat);
+            gow3gpu_trophy_unlocked(plat,when);
+            if (platinum) *platinum=plat;
+        }
+    }
     return 0;
 }
 static ABI int32_t trophy_game_info(int32_t ctx,int32_t handle,void *details,void *data) {
