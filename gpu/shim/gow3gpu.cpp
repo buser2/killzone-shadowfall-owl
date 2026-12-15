@@ -443,6 +443,16 @@ extern "C" int gow3gpu_music_volume(void) {
     return Gow3Settings::Get().music_volume.load();
 }
 
+// OWL trophies: a plain notice for now; the icon pop-up and the Trophies page build on these.
+extern "C" void gow3gpu_trophy_setup(const char* trp_path, const int64_t* unlocked_time, int count) {
+    (void)trp_path; (void)unlocked_time; (void)count;
+}
+
+extern "C" void gow3gpu_trophy_unlocked(int id, int64_t unix_time) {
+    (void)unix_time;
+    Gow3Overlay::ShowNotice("Trophy unlocked (#" + std::to_string(id) + ")", 5000);
+}
+
 extern "C" void gow3gpu_music_volume_register(uintptr_t* slot, unsigned offset) {
     Gow3Overlay::SetMusicSlot(slot, offset);
 }

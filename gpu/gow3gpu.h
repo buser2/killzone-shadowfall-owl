@@ -83,6 +83,11 @@ void gow3gpu_lod_register(float *cell);
 unsigned gow3gpu_post_effects_off(void);
 /* The camera shake hook's int (nonzero: the game's shake, 0: none) that the menu rewrites. */
 void gow3gpu_camera_shake_register(int *cell);
+/* OWL trophies. Setup once when the game registers its trophies: trp_path is the player's own
+ * trophy00.trp (NULL if missing), unlocked_time[id] the unlock's unix time or 0 while locked.
+ * unlocked: a trophy earned now (pop-up). */
+void gow3gpu_trophy_setup(const char *trp_path, const int64_t *unlocked_time, int count);
+void gow3gpu_trophy_unlocked(int id, int64_t unix_time);
 /* Issue #4: the game settings object pointer slot and the music volume offset in that object. */
 void gow3gpu_music_volume_register(uintptr_t *slot, unsigned offset);
 /* The Music setting in percent (100: the game's own value). */

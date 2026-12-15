@@ -12,6 +12,7 @@
 #include <string.h>
 #include <pthread.h>
 #include <time.h>
+#include <sys/stat.h>
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -847,11 +848,60 @@ static ABI int32_t trophy_context(int32_t *ctx,int32_t user,uint32_t label,uint6
     *ctx=new_id(); return 0;
 }
 static ABI int32_t trophy_handle(int32_t *handle) { if (!handle) return TROPHY_INVALID; *handle=new_id(); return 0; }
-static ABI int32_t trophy_register(int32_t ctx,int32_t handle,uint64_t options) { (void)ctx; (void)handle; (void)options; return 0; }
+/* OWL: unlocks are kept in user/trophy/1/unlocked.txt, one "id unix_time" line each, and the
+ * overlay shows them with the icon from the player's own sce_sys/trophy/trophy00.trp.
+ * Names and grades stay unknown: they are encrypted in the game files. */
+#define TROPHY_MAX 128
+static pthread_mutex_t trophy_lock=PTHREAD_MUTEX_INITIALIZER;
+static int trophy_loaded;
+static int64_t trophy_time[TROPHY_MAX]; /* unix time of the unlock, 0 while locked */
+static void trophy_file(char *out,size_t size,int dir_only) {
+    snprintf(out,size,dir_only ? "%s/trophy/1" : "%s/trophy/1/unlocked.txt",runtime_file_user_dir());
+}
+static void trophy_load(void) { /* trophy_lock held */
+    if (trophy_loaded) return;
+    trophy_loaded=1;
+    char path[1024]; trophy_file(path,sizeof(path),0);
+    int count=0;
+    FILE *f=fopen(path,"r");
+    if (f) {
+        int id; long long when;
+        while (fscanf(f,"%d %lld",&id,&when)==2)
+            if (id>=0 && id<TROPHY_MAX && when>0) { if (!trophy_time[id]) count++; trophy_time[id]=when; }
+        fclose(f);
+    }
+    char trp[1024];
+    if (runtime_file_translate("/app0/sce_sys/trophy/trophy00.trp",trp,sizeof(trp))) trp[0]=0;
+    printf("Trophies: %d unlocked so far, icons from %s\n",count,trp[0] ? trp : "(no trophy file)");
+    gow3gpu_trophy_setup(trp[0] ? trp : NULL,trophy_time,TROPHY_MAX);
+}
+static void trophy_save(int id,int64_t when) {
+    char dir[1024],path[1024];
+    trophy_file(dir,sizeof(dir),1); trophy_file(path,sizeof(path),0);
+    for (char *p=dir+1;*p;++p) if (*p=='/' || *p=='\\') { char c=*p; *p=0; mkdir(dir,0755); *p=c; }
+    mkdir(dir,0755);
+    FILE *f=fopen(path,"a");
+    if (!f) { printf("Trophies: cannot write %s\n",path); return; }
+    fprintf(f,"%d %lld\n",id,(long long)when);
+    fclose(f);
+}
+static ABI int32_t trophy_register(int32_t ctx,int32_t handle,uint64_t options) {
+    (void)ctx; (void)handle; (void)options;
+    pthread_mutex_lock(&trophy_lock); trophy_load(); pthread_mutex_unlock(&trophy_lock);
+    return 0;
+}
 static ABI int32_t trophy_unlock(int32_t ctx,int32_t handle,int32_t id,int32_t *platinum) {
     (void)ctx; (void)handle;
-    printf("Runtime: trophy %d unlocked\n",id);
     if (platinum) *platinum=-1;
+    if (id<0 || id>=TROPHY_MAX) { printf("Runtime: trophy %d unlocked (id out of range, not kept)\n",id); return 0; }
+    pthread_mutex_lock(&trophy_lock);
+    trophy_load();
+    int fresh=!trophy_time[id];
+    int64_t when=fresh ? (int64_t)time(NULL) : trophy_time[id];
+    if (fresh) { trophy_time[id]=when; trophy_save(id,when); }
+    pthread_mutex_unlock(&trophy_lock);
+    printf("Runtime: trophy %d unlocked%s\n",id,fresh ? "" : " (already had it)");
+    if (fresh) gow3gpu_trophy_unlocked(id,when);
     return 0;
 }
 static ABI int32_t trophy_game_info(int32_t ctx,int32_t handle,void *details,void *data) {
@@ -863,11 +913,15 @@ static ABI int32_t trophy_game_info(int32_t ctx,int32_t handle,void *details,voi
 static ABI int32_t trophy_info(int32_t ctx,int32_t handle,int32_t id,void *details,void *data) {
     (void)id; return trophy_game_info(ctx,handle,details,data);
 }
-/* Nothing is unlocked on this console: an empty 128-trophy flag set. */
+/* The saved unlocks as the 128-trophy flag set (bit id of word id/32). */
 static ABI int32_t trophy_unlock_state(int32_t ctx,int32_t handle,uint32_t *flags,uint32_t *count) {
     if (!flags || !count) return TROPHY_INVALID;
     if (ctx<=0 || handle<=0) return TROPHY_INVALID;
     memset(flags,0,16); *count=0;
+    pthread_mutex_lock(&trophy_lock);
+    trophy_load();
+    for (int id=0;id<TROPHY_MAX;++id) if (trophy_time[id]) { flags[id>>5]|=1u<<(id&31); ++*count; }
+    pthread_mutex_unlock(&trophy_lock);
     return 0;
 }
 static ABI int32_t trophy_release(int32_t id) { return id>0 ? 0 : TROPHY_INVALID; }
