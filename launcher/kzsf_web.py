@@ -536,6 +536,7 @@ class Api:
                     {'type': 'help', 'help': t('pad_extra_help')},
                     toggle('quick_menu', 'quick_menu'),
                     toggle('quick_menu_hint', 'quick_menu_hint'),
+                    toggle('trophy_popups', 'trophy_popups'),
                     select('menu_combo', 'menu_combo', [0, 1, 2, 3], t('menu_combos')),
                     {'type': 'help', 'help': t('quick_menu_help')},
                 ]},
@@ -617,7 +618,7 @@ class Api:
         for key in ('window_size', 'mouse_look', 'mouse_sens', 'mouse_invert', 'mouse_turn_boost', 'smart_pending',
                     'precompile', 'draw_pipe', 'nowait_writes', 'fast_locks', 'res_method', 'discord_rpc', 'pad_dead_zone',
                     'pad_look', 'pad_look_sens', 'pad_look_curve', 'light_strip', 'light_strip_color',
-                    'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'prompt_style', 'upscale_quality',
+                    'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
                     'check_updates', 'game_language', 'menu_combo', 'graphics_preset'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
@@ -804,7 +805,7 @@ class Api:
                               ultrawide='off', discord_rpc=True, pad_dead_zone=0, pad_speaker=100, fov=100,
                               sound_output='auto', light_strip='game',
                               light_strip_color=c.LAUNCHER_DEFAULTS['light_strip_color'],
-                              quick_menu=True, quick_menu_hint=True)
+                              quick_menu=True, quick_menu_hint=True, trophy_popups=True)
         c.save_launcher(self._settings)
         return self.get_state()
 

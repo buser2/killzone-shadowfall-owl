@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Trophy icons: the TRP reader on a synthetic file (never the game's own), the bounds checks, and the
+// unlock / pop-up state. No assert(): failures are printed and the exit code is non-zero.
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "../gpu/shim/gow3_trophy.h"
+
+namespace {
+
+int failures = 0;
+
+#define CHECK(condition)                                                                 \
+    do {                                                                                 \
+        if (!(condition)) {                                                              \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition);             \
+            ++failures;                                                                  \
+        }                                                                                \
+    } while (0)
+
+// 2x2 RGB: red, green / blue, white (the same PNG as test_png_decode.cpp).
+const unsigned char kPng[] = {
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+    0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x02, 0x00, 0x00, 0x00, 0xfd,
+    0xd4, 0x9a, 0x73, 0x00, 0x00, 0x00, 0x12, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8,
+    0xcf, 0xc0, 0xc0, 0x00, 0xc2, 0x0c, 0xff, 0x81, 0x00, 0x00, 0x1f, 0xee, 0x05, 0xfb, 0x0b,
+    0xd9, 0x68, 0x8b, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82};
+
+void Put32(std::vector<unsigned char>& out, size_t at, uint32_t v) {
+    for (int i = 0; i < 4; ++i) out[at + i] = (unsigned char)(v >> (24 - 8 * i));
+}
+
+void Put64(std::vector<unsigned char>& out, size_t at, uint64_t v) {
+    Put32(out, at, uint32_t(v >> 32));
+    Put32(out, at + 4, uint32_t(v));
+}
+
+struct Item {
+    const char* name;
+    uint64_t offset, length; // offset ~0: right after the table, in order; else as given
+    std::vector<unsigned char> data; // appended after the table when offset is ~0
+};
+
+// A TRP: 0x60-byte header, 0x40-byte entries, then the entries' data.
+std::vector<unsigned char> Build(const std::vector<Item>& items, uint32_t entry_size = 0x40,
+                                 uint32_t magic = 0xDCA24D00u) {
+    const size_t table = 0x60 + items.size() * 0x40;
+    std::vector<unsigned char> file(table, 0);
+    Put32(file, 0, magic);
+    Put32(file, 4, 1);
+    Put32(file, 16, uint32_t(items.size()));
+    Put32(file, 20, entry_size);
+    for (size_t i = 0; i < items.size(); ++i) {
+        const size_t at = 0x60 + i * 0x40;
+        std::strncpy(reinterpret_cast<char*>(&file[at]), items[i].name, 31);
+        uint64_t offset = items[i].offset, length = items[i].length;
+        if (offset == ~uint64_t(0)) {
+            offset = file.size();
+            length = items[i].data.size();
+            file.insert(file.end(), items[i].data.begin(), items[i].data.end());
+        }
+        Put64(file, at + 32, offset);
+        Put64(file, at + 40, length);
+    }
+    Put64(file, 8, file.size());
+    return file;
+}
+
+bool Write(const char* path, const std::vector<unsigned char>& bytes) {
+    std::FILE* file = std::fopen(path, "wb");
+    if (!file) return false;
+    const bool ok = std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+    std::fclose(file);
+    return ok;
+}
+
+const std::vector<unsigned char> Png(kPng, kPng + sizeof(kPng));
+const uint64_t kAuto = ~uint64_t(0);
+
+void NameTests() {
+    int id = -1;
+    CHECK(Gow3Trophy::ParseIconName("TROP000.PNG", 32, id) && id == 0);
+    CHECK(Gow3Trophy::ParseIconName("TROP046.PNG", 32, id) && id == 46);
+    CHECK(Gow3Trophy::ParseIconName("trop127.png", 32, id) && id == 127);
+    CHECK(!Gow3Trophy::ParseIconName("TROP128.PNG", 32, id)); // past the runtime's ids
+    CHECK(!Gow3Trophy::ParseIconName("ICON0.PNG", 32, id));
+    CHECK(!Gow3Trophy::ParseIconName("TROP.ESFM", 32, id));
+    CHECK(!Gow3Trophy::ParseIconName("TROP_00.ESFM", 32, id));
+    CHECK(!Gow3Trophy::ParseIconName("TROP046.ESFM", 32, id));
+    CHECK(!Gow3Trophy::ParseIconName("TROP04.PNG", 32, id));
+    CHECK(!Gow3Trophy::ParseIconName("TROP0460.PNG", 32, id));
+    CHECK(!Gow3Trophy::ParseIconName("TROP0x6.PNG", 32, id));
+    CHECK(!Gow3Trophy::ParseIconName("TROP046.PNGX", 32, id));
+    CHECK(!Gow3Trophy::ParseIconName("", 32, id));
+    CHECK(!Gow3Trophy::ParseIconName(nullptr, 32, id));
+    // No terminator inside the field: not a name.
+    CHECK(!Gow3Trophy::ParseIconName("TROP046.PNGxxxxxxxxxxxxxxxxxxxxxx", 32, id));
+    // Whatever follows the terminator is ignored.
+    const char padded[32] = {'T', 'R', 'O', 'P', '0', '0', '7', '.', 'P', 'N', 'G', 0, 'x', 'y'};
+    CHECK(Gow3Trophy::ParseIconName(padded, 32, id) && id == 7);
+}
+
+void IndexTests() {
+    const char* path = "trophy-test.trp";
+    const std::vector<unsigned char> secret = {'S', 'E', 'C', 'R', 'E', 'T', 'S', 'E', 'C', 'R', 'E', 'T'};
+    std::vector<Item> items = {
+        {"ICON0.PNG", kAuto, 0, Png},
+        {"TROP002.PNG", kAuto, 0, Png},
+        {"TROPCONF.ESFM", kAuto, 0, secret},
+        {"TROP000.PNG", kAuto, 0, Png},
+        {"TROP001.ESFM", kAuto, 0, secret},
+        {"TROP_00.ESFM", kAuto, 0, secret},
+        {"trop046.png", kAuto, 0, Png},
+        {"TROP000.PNG", kAuto, 0, secret},        // duplicate id: the first one stays
+        {"TROP010.PNG", 0x7fffffffu, 100, {}},    // starts past the end
+        {"TROP011.PNG", 0x60, 0xffffffffffffffffull, {}}, // length overflows the file
+        {"TROP012.PNG", 0x60, 0, {}},             // empty
+        {"TROP013.PNG", kAuto, 0, secret},        // inside the file but not a PNG
+    };
+    CHECK(Write(path, Build(items)));
+
+    Gow3Trophy::Index index;
+    CHECK(Gow3Trophy::LoadIndex(path, index));
+    CHECK(index.icons.size() == 4); // 0, 2, 13, 46: ICON0, the ESFM files and the bad ranges are out
+    if (index.icons.size() == 4) {
+        CHECK(index.icons[0].id == 0 && index.icons[1].id == 2 && index.icons[2].id == 13 &&
+              index.icons[3].id == 46);
+        CHECK(index.icons[0].length == sizeof(kPng));
+    }
+
+    std::vector<unsigned char> bytes;
+    CHECK(Gow3Trophy::ReadIcon(path, index, 0, bytes) && bytes == Png);
+    CHECK(Gow3Trophy::ReadIcon(path, index, 46, bytes) && bytes == Png);
+    CHECK(!Gow3Trophy::ReadIcon(path, index, 13, bytes) && bytes.empty()); // no PNG signature
+    CHECK(!Gow3Trophy::ReadIcon(path, index, 1, bytes));  // the .ESFM id has no icon
+    CHECK(!Gow3Trophy::ReadIcon(path, index, 10, bytes)); // dropped entry
+    CHECK(!Gow3Trophy::ReadIcon(path, index, -1, bytes));
+    CHECK(!Gow3Trophy::ReadIcon(nullptr, index, 0, bytes));
+    CHECK(!Gow3Trophy::ReadIcon("trophy-missing.trp", index, 0, bytes));
+
+    // The file shrank after it was indexed: the check is made again, not trusted.
+    std::vector<unsigned char> whole = Build(items);
+    whole.resize(whole.size() - Png.size() - 12);
+    CHECK(Write("trophy-test-short.trp", whole));
+    CHECK(!Gow3Trophy::ReadIcon("trophy-test-short.trp", index, 46, bytes));
+
+    // Decoding what the reader gives.
+    Gow3Png::Image image;
+    CHECK(Gow3Trophy::ReadIcon(path, index, 2, bytes) &&
+          Gow3Png::DecodeRgba(bytes.data(), bytes.size(), image) && image.width == 2 && image.height == 2);
+
+    std::remove(path);
+    std::remove("trophy-test-short.trp");
+}
+
+void BadFileTests() {
+    const char* path = "trophy-test-bad.trp";
+    Gow3Trophy::Index index;
+    const std::vector<Item> one = {{"TROP000.PNG", kAuto, 0, Png}};
+
+    CHECK(!Gow3Trophy::LoadIndex(nullptr, index));
+    CHECK(!Gow3Trophy::LoadIndex("", index));
+    CHECK(!Gow3Trophy::LoadIndex("trophy-does-not-exist.trp", index));
+
+    CHECK(Write(path, Build(one, 0x40, 0x12345678u)));
+    CHECK(!Gow3Trophy::LoadIndex(path, index)); // wrong magic
+    CHECK(Write(path, Build(one, 0x20)));
+    CHECK(!Gow3Trophy::LoadIndex(path, index)); // wrong entry size
+    CHECK(Write(path, Build({})));
+    CHECK(!Gow3Trophy::LoadIndex(path, index)); // no icons at all
+
+    std::vector<unsigned char> file = Build(one);
+    Put32(file, 16, 100000); // the table cannot fit
+    CHECK(Write(path, file));
+    CHECK(!Gow3Trophy::LoadIndex(path, index));
+    file = Build(one);
+    Put32(file, 16, 3); // three entries claimed, the file holds one entry and a picture
+    file.resize(0x60 + 0x40 + 30);
+    CHECK(Write(path, file));
+    CHECK(!Gow3Trophy::LoadIndex(path, index));
+    file.resize(0x40); // shorter than the header
+    CHECK(Write(path, file));
+    CHECK(!Gow3Trophy::LoadIndex(path, index));
+    CHECK(Write(path, {}));
+    CHECK(!Gow3Trophy::LoadIndex(path, index));
+    std::remove(path);
+}
+
+void DateTests() {
+    CHECK(Gow3Trophy::FormatDate(0).empty());
+    CHECK(Gow3Trophy::FormatDate(-5).empty());
+    const std::string date = Gow3Trophy::FormatDate(1797292800); // 2026-12-15 00:00 UTC; local time varies
+    CHECK(date.size() == 10 && date[4] == '-' && date[7] == '-');
+    CHECK(date.compare(0, 7, "2026-12") == 0 || date.compare(0, 7, "2026-11") == 0);
+}
+
+void StateTests() {
+    const char* path = "trophy-test-state.trp";
+    CHECK(Write(path, Build({{"TROP000.PNG", kAuto, 0, Png}, {"TROP005.PNG", kAuto, 0, Png},
+                              {"TROP006.PNG", kAuto, 0, {1, 2, 3}}})));
+    int64_t earlier[Gow3Trophy::kSlots] = {};
+    earlier[5] = 1797292800;
+    Gow3Trophy::Setup(path, earlier, Gow3Trophy::kSlots);
+    Gow3Trophy::View view = Gow3Trophy::Snapshot();
+    CHECK(view.has_file && view.ids == std::vector<int>({0, 5, 6}));
+    CHECK(view.unlocked[5] == 1797292800 && view.unlocked[0] == 0);
+    CHECK(!Gow3Trophy::HasToast());
+
+    earlier[5] = 99; // Setup took a copy
+    CHECK(Gow3Trophy::Snapshot().unlocked[5] == 1797292800);
+
+    Gow3Trophy::Unlocked(0, 1797300000, true);
+    Gow3Trophy::Unlocked(0, 1797300001, true);  // again: no second pop-up, time kept
+    Gow3Trophy::Unlocked(7, 1797300002, false); // pop-ups off: recorded, nothing queued
+    Gow3Trophy::Unlocked(500, 1, true);         // not a slot: ignored
+    Gow3Trophy::Unlocked(-1, 1, true);
+    view = Gow3Trophy::Snapshot();
+    CHECK(view.unlocked[0] == 1797300000 && view.unlocked[7] == 1797300002);
+    int id = -1;
+    CHECK(Gow3Trophy::HasToast() && Gow3Trophy::PopToast(id) && id == 0);
+    CHECK(!Gow3Trophy::HasToast() && !Gow3Trophy::PopToast(id));
+
+    // The decoder thread delivers each icon once (and nothing for ids without one); an icon that is
+    // not a PNG comes back empty.
+    Gow3Trophy::RequestAllIcons();
+    Gow3Trophy::RequestIcons({0, 7, 6});
+    std::vector<Gow3Trophy::Decoded> got;
+    for (int wait = 0; wait < 100 && got.size() < 3; ++wait) {
+        Gow3Trophy::TakeDecoded(got);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    CHECK(got.size() == 3);
+    for (const auto& item : got) {
+        if (item.id == 6) {
+            CHECK(item.image.rgba.empty());
+        } else {
+            CHECK((item.id == 0 || item.id == 5) && item.image.width == 2 && item.image.rgba.size() == 16);
+        }
+    }
+
+    // No trophy file: no icons, unlocks still counted.
+    Gow3Trophy::Setup(nullptr, nullptr, 0);
+    view = Gow3Trophy::Snapshot();
+    CHECK(!view.has_file && view.ids.empty() && view.unlocked[5] == 0);
+    Gow3Trophy::Unlocked(3, 0, true); // time 0: now
+    CHECK(Gow3Trophy::Snapshot().unlocked[3] > 1700000000);
+    CHECK(Gow3Trophy::PopToast(id) && id == 3);
+    std::remove(path);
+}
+
+} // namespace
+
+int main() {
+    NameTests();
+    IndexTests();
+    BadFileTests();
+    DateTests();
+    StateTests();
+    if (failures) {
+        std::printf("trophy-test: %d failure(s)\n", failures);
+        return 1;
+    }
+    std::puts("trophy-test: ok");
+    return 0;
+}
