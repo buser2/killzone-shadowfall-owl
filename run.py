@@ -233,14 +233,8 @@ def main():
         import patches
         from patches import game_profile_for, patch_requirements, patch_status, selected_patches
         profile = game_profile_for(game)
-        # The window shows the game's icon (BMP: the format SDL loads without extra libraries); on
-        # Linux the launcher's own icon (the AppImage ships the one chosen when it was built) and
-        # an application id the desktop entry matches, so the shell shows the same icon.
+        # The window shows the game's icon (BMP: the format SDL loads without extra libraries).
         icon_file = game / 'sce_sys' / 'icon0.png'
-        if not WINDOWS:
-            env.setdefault('SDL_APP_ID', 'gow3')
-            if (PORT / 'launcher' / 'gow3.png').is_file():
-                icon_file = PORT / 'launcher' / 'gow3.png'
         try:
             from PIL import Image
             with Image.open(icon_file) as icon:
@@ -282,7 +276,7 @@ def main():
             env['GOW3_VBLANK_HZ'] = '60'
             derived.append('GOW3_VBLANK_HZ')
         env['GOW3_DERIVED'] = ','.join(derived)
-        # The guest memory pool is committed in full at start: a resolution patch above 1080p
+        # The guest memory pool is committed in full at start: a large GOW3_DMEM_MB
         # can need more than 16 GB of RAM, and the game then closes when the page file cannot grow.
         import guest_memory
         if warning := guest_memory.memory_warning(env.get('GOW3_DMEM_MB'), guest_memory.physical_memory_mb(),

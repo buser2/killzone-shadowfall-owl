@@ -13,8 +13,8 @@ import sys
 
 DMEM_RETAIL_MB = 5056  # runtime_memory.c pool_size_bytes default
 FLEX_SPAN_MB = 1024    # runtime_memory.c FLEX_SPAN
-# The texture fix (on by default) and the 480p/720p patches ask for DMEM + 2048 MB: games that
-# run at those sizes are not warned, only the resolution patches above 1080p.
+# Pools up to the retail size plus 2048 MB are not warned (the largest Scene memory patch asks
+# for 1312 MB); a larger GOW3_DMEM_MB is.
 DMEM_DEFAULT_MB = DMEM_RETAIL_MB + 2048
 # The probe's own memory besides the pool. Measured on one PC (RTX 5070, 16 GB, 4K): about
 # 2 GiB with stream buffers in GPU memory, more with them in system RAM (cached/host).
