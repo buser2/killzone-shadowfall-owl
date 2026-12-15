@@ -16,6 +16,13 @@ to build.
   from the patch file with the code that chose between them; the "Scene memory" patches that
   ultrawide scenes use stay (regenerated from the game file: identical).
 
+- Removed eight developer-only trace switches nobody uses: `GOW3_TRACE_MAP`, `GOW3_TRACE_SEMA`,
+  `GOW3_FONT_TRACE`, `GOW3_MOD_TRACE`, `GOW3_AUDIO_STATS`, `GOW3_AUDIO_DUMP`, `GOW3_UI_DEBUG` and
+  `GOW3_WARN_META_TEXTURE`. The first few memory and semaphore log lines stay; the rest are no
+  longer printable. The ones the flicker and decal investigations use (`GOW3_TRACE_ADDR`,
+  `GOW3_TRACE_DEPTH`, `GOW3_DIAG_ADDRS`, `GOW3_STREAMOUT_LOG`, `GOW3_PRESENT_DUMP_*`) and
+  `GOW3_LIGHTBAR_LOG` stay.
+
 - The classic (Tk) launcher window and its `Classic launcher.bat` are gone: the launcher is the web
   window only. On a PC where Edge WebView2 is missing or the window cannot open, the launcher now
   says so in a message with the download page instead of opening the old window; the game itself

@@ -427,15 +427,10 @@ static int direct_range_allocated(uint64_t phys, uint64_t size) {
     return 1;
 }
 
-/* GOW3_TRACE_MAP=1: every direct allocation and mapping, and each map request. Otherwise only
- * the first few: one 53-minute session printed 31,600 of them, each a write to the launcher's
- * pipe (stdout is unbuffered) from a game thread, mostly while streaming. Read once. */
+/* Only the first few direct allocations and mappings are logged: one 53-minute session printed
+ * 31,600 of them, each a write to the launcher's pipe (stdout is unbuffered) from a game thread,
+ * mostly while streaming. */
 enum { LOGGED_DIRECT = 16 };
-static int trace_map(void) {
-    static int value=-1;
-    if (value<0) value=getenv("GOW3_TRACE_MAP")!=NULL;
-    return value;
-}
 /* The lowest aligned start at or above `start` where `size` bytes overlap no used block, or
  * UINT64_MAX when none ends by `end`. One pass over the used blocks sorted by address: the old
  * search restarted the whole table after every overlap, about 2 ms per allocation with 2,000 or
@@ -485,9 +480,9 @@ static ABI int32_t direct_allocate(int64_t low, int64_t high, uint64_t size,
     blocks[slot] = (Block){start, size, type, 1}; *out = (int64_t)start;
     const size_t number = ++allocations; live_bytes += size;
     write_unlock();
-    if (number <= LOGGED_DIRECT || trace_map())
+    if (number <= LOGGED_DIRECT)
         printf("Runtime: direct allocation offset=0x%" PRIx64 ", size=%" PRIu64 " bytes, type=%d%s\n", start, size, type,
-               number == LOGGED_DIRECT && !trace_map() ? " (later ones: GOW3_TRACE_MAP=1)" : "");
+               number == LOGGED_DIRECT ? " (later ones are not logged)" : "");
     return 0;
 }
 static int32_t map_direct_locked(void **out, uint64_t size, int prot, int flags, int64_t physical, uint64_t alignment) {
@@ -500,17 +495,14 @@ static int32_t map_direct_locked(void **out, uint64_t size, int prot, int flags,
     return result;
 }
 static ABI int32_t direct_map(void **out, uint64_t size, int prot, int flags, int64_t physical, uint64_t alignment) {
-    if (trace_map())
-        printf("Runtime: map direct request addr=%p size=0x%" PRIx64 " prot=0x%x flags=0x%x phys=0x%" PRIx64 " caller=%p\n",
-               out ? *out : NULL,size,prot,flags,(uint64_t)physical,__builtin_return_address(0));
     write_lock();
     int32_t result=map_direct_locked(out,size,prot,flags,physical,alignment);
     const size_t number=maps;
     write_unlock();
     flush_hooks();
-    if (!result && (number<=LOGGED_DIRECT || trace_map()))
+    if (!result && number<=LOGGED_DIRECT)
         printf("Runtime: mapped direct memory %p, size=%" PRIu64 ", prot=0x%x%s\n", *out, size, prot,
-               number==LOGGED_DIRECT && !trace_map() ? " (later ones: GOW3_TRACE_MAP=1)" : "");
+               number==LOGGED_DIRECT ? " (later ones are not logged)" : "");
     return result;
 }
 static ABI int32_t direct_map_named(void **out, uint64_t size, int prot, int flags, int64_t physical,

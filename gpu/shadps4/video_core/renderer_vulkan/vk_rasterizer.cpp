@@ -2753,12 +2753,6 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
         const auto& image_desc = stage.images[image_index];
         const auto tsharp =
             prepared ? prepared->image_sharps[image_index] : image_desc.GetSharp(stage);
-        // gow3: a hash lookup per texture per draw for a diagnostic only.
-        static const bool warn_meta = std::getenv("GOW3_WARN_META_TEXTURE") != nullptr;
-        if (warn_meta && texture_cache.IsMeta(tsharp.Address())) {
-            LOG_WARNING(Render_Vulkan, "Unexpected metadata read by a shader (texture)");
-        }
-
         const auto data_fmt = tsharp.GetDataFmt();
         const auto num_fmt = tsharp.GetNumberFmt();
         if (tsharp.Address() == 0 || data_fmt == AmdGpu::DataFormat::FormatInvalid) {
@@ -3664,21 +3658,6 @@ RenderState Rasterizer::BeginRenderingFull(const GraphicsPipeline* pipeline) {
                                                 redirect.width, redirect.height, native_coordinates);
             target_scale = {fit[0], fit[1]};
             target_offset = {fit[2], fit[3]};
-            // GOW3_UI_DEBUG=N: the first N redirected passes (UI composition diagnosis).
-            static int ui_debug = [] {
-                const char* v = std::getenv("GOW3_UI_DEBUG");
-                return v ? std::atoi(v) : 0;
-            }();
-            if (ui_debug > 0) {
-                --ui_debug;
-                std::printf("UI pass: guest %ux%u -> %ux%u, viewport scale %.1f,%.1f offset %.1f,%.1f, "
-                            "clip disabled %d, vte x/y %d/%d, native_ui %d, native coords %d, scale %.3f,%.3f\n",
-                            guest_extent.first, guest_extent.second, redirect.width, redirect.height,
-                            viewport.xscale, viewport.yscale, viewport.xoffset, viewport.yoffset,
-                            int(regs.IsClipDisabled()), int(regs.viewport_control.xscale_enable),
-                            int(regs.viewport_control.yscale_enable), int(redirect.native_ui),
-                            int(native_coordinates), target_scale[0], target_scale[1]);
-            }
         }
     }
 

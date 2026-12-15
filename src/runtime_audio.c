@@ -44,10 +44,6 @@ typedef struct {
     int64_t adjust_ns; int window_min, window_count; /* queue level control */
     uint64_t last_output_us;
     pthread_mutex_t lock;
-    FILE *dump;                     /* GOW3_AUDIO_DUMP: raw converted PCM per port */
-    int stats;
-    uint64_t stat_start_ns, stat_last_ns, stat_max_gap_ns; /* GOW3_AUDIO_STATS */
-    unsigned stat_starved, stat_buffers; int stat_min_queued;
 } Port;
 typedef struct { uint16_t output; uint8_t channel, reserved; int16_t volume; uint16_t reroute; uint64_t flag, reserved64[2]; } PortState;
 _Static_assert(sizeof(PortState)==32,"AudioOut port state layout");
@@ -221,14 +217,12 @@ static void close_output(Port *p) {
 /* The setting changed in the menu, or the spatial stream died (another default device, spatial sound
  * turned off). With p->lock held. */
 static void reopen_output(Port *p, int id, int mode) {
-    const int was_downmix=p->downmix;
     /* Same setting: the spatial stream died. Only quick deaths count towards giving up. */
     p->spatial_losses=mode==p->sound_mode && now_ns()-p->spatial_since_ns<30000000000u ? p->spatial_losses+1 : 0;
     close_output(p);
     p->sound_mode=mode;
     open_output(p,id);
     p->window_count=0; p->adjust_ns=0;
-    if (p->dump && p->downmix!=was_downmix) { fclose(p->dump); p->dump=NULL; } /* one layout per dump file */
 }
 static ABI int32_t audio_open(int32_t user, int32_t type, int32_t index, uint32_t length, uint32_t freq, uint32_t param) {
     (void)user; (void)index;
@@ -253,13 +247,6 @@ static ABI int32_t audio_open(int32_t user, int32_t type, int32_t index, uint32_
     p->extra_gain=type==4 ? pad_speaker_gain() : 1.0f;
     p->sound_mode=sound_mode();
     open_output(p,id);
-    p->stats=getenv("GOW3_AUDIO_STATS")!=NULL;
-    const char *dump=getenv("GOW3_AUDIO_DUMP");
-    if (dump) {
-        char path[4096];
-        snprintf(path,sizeof(path),"%s.port%d.%dch.%s",dump,id,p->downmix ? 2 : p->channels,p->is_float ? "f32" : "s16");
-        p->dump=fopen(path,"wb");
-    }
     ++ports_opened;
     pthread_mutex_unlock(&table_lock);
     printf("Runtime: audio port %d opened (type %d, %d ch, %s, %u frames%s)\n",id,type,p->channels,p->is_float ? "float" : "s16",length,
@@ -273,8 +260,6 @@ static ABI int32_t audio_close(int32_t handle) {
     if (p) {
         pthread_mutex_lock(&p->lock);
         close_output(p);
-        if (p->dump) fclose(p->dump);
-        p->dump=NULL;
         p->used=0;
         pthread_mutex_unlock(&p->lock);
     }
@@ -308,24 +293,6 @@ static int32_t output_port(int32_t handle, const void *data, int pace) {
             else { int16_t v; memcpy(&v,(const char *)data+from*2,2); v=(int16_t)((float)v*gain); memcpy(converted+to*2,&v,2); }
         }
         if (p->downmix) bytes=downmix_stereo(converted,(size_t)p->frames,p->is_float);
-        if (p->dump) fwrite(converted,1,bytes,p->dump);
-        if (p->stats) {
-            uint64_t now=now_ns();
-            if (!p->stat_start_ns) { p->stat_start_ns=now; p->stat_min_queued=1<<30; }
-            else if (now-p->stat_last_ns>p->stat_max_gap_ns) p->stat_max_gap_ns=now-p->stat_last_ns;
-            p->stat_last_ns=now; ++p->stat_buffers;
-            if (p->stream) {
-                int queued=SDL_GetAudioStreamQueued(p->stream);
-                if (queued<p->stat_min_queued) p->stat_min_queued=queued;
-                if (queued==0) ++p->stat_starved;
-            }
-            if (now-p->stat_start_ns>=5000000000u) {
-                printf("Audio stats port %d: %u buffers/5s (expected %u), max gap %.2f ms, min queued %d bytes, starved %u\n",
-                       (int)(p-ports),p->stat_buffers,(unsigned)(5u*48000u/(unsigned)p->frames),p->stat_max_gap_ns/1e6,
-                       p->stat_min_queued,p->stat_starved);
-                p->stat_start_ns=now; p->stat_max_gap_ns=0; p->stat_starved=0; p->stat_buffers=0; p->stat_min_queued=1<<30;
-            }
-        }
         if (pace) {
             uint64_t now=now_ns();
             if (!p->next_deadline_ns || now>p->next_deadline_ns+8*period) p->next_deadline_ns=now; /* start or stall: restart cadence */

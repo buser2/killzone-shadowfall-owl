@@ -327,17 +327,6 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     ++opens;
     pthread_mutex_unlock(&lock);
     if (audio_trace() && strstr(guest,"sound/")) printf("Audio trace: open(%s) -> fd %d, %lld bytes\n",guest,fd,(long long)s.st_size);
-    const char *mod_trace=getenv("GOW3_MOD_TRACE"), *mod_root=getenv("GOW3_MODS_DIR");
-    if (mod_trace && mod_trace[0]=='1' && mod_root) {
-        char actual[PATH_MAX],root[PATH_MAX];
-        static unsigned traced;
-        if (realpath(path,actual) && realpath(mod_root,root)) {
-            size_t n=strlen(root);
-            if (!strncmp(actual,root,n) && (actual[n]=='/' || actual[n]=='\\') &&
-                __atomic_fetch_add(&traced,1,__ATOMIC_RELAXED)<32)
-                printf("Mods: open %s -> %s\n",guest,actual);
-        }
-    }
     return fd;
 }
 static int64_t do_close(int fd) {
