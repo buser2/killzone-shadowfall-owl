@@ -6,6 +6,13 @@ to build.
 
 ## After OWL 1.1.0 (unreleased)
 
+- Radeon RX 5000/6000: the Auto graphics preset now plays at native rendering (no FSR 3.1 upscaling,
+  frame generation off), because Lesca's v0.8.1 still loses the graphics card ("device lost", error 23) with
+  FSR 3.1 and FSR frame generation on those cards (his issues #102, #107, #41, #68, #73, #80). Check my
+  setup warns when one of them has FSR 3.1 upscaling or frame generation chosen, with a button to switch
+  to native rendering. RX 7000 keeps FSR 3.1, RX 9000 keeps FSR 4, GeForce RTX keeps DLSS. A workaround,
+  not the fix. Multiplayer rooms still use FSR as anti-aliasing. Not tested in game.
+
 - Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
   the in-game menu, Mouse & keyboard and Controller tabs; live):
   - **Turn smoothing**: the game eases every turn in, like a thumbstick, so quick mouse flicks

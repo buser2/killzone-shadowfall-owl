@@ -115,6 +115,7 @@ WEB_TEXTS = {
         'res_method_upscale': 'AMD FSR 3.1 (cualquier placa)',
         'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
         'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
+        'res_method_native': 'ninguno, resolución nativa (FSR 3.1 puede perder la placa en las Radeon RX 5000/6000)',
         'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, o FSR 4 en una '
                            'Radeon anterior, pasa a FSR 3.1.',
         'upscale_quality': 'Calidad del escalado',
@@ -243,6 +244,7 @@ WEB_TEXTS = {
         'res_method_upscale': 'AMD FSR 3.1 (any graphics card)',
         'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
         'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
+        'res_method_native': 'none, native resolution (FSR 3.1 can lose the card on Radeon RX 5000/6000)',
         'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, or FSR 4 on '
                            'an older Radeon, falls back to FSR 3.1.',
         'upscale_quality': 'Upscaling quality',
@@ -775,7 +777,8 @@ class Api:
     def _suggested_method(self):
         """The upscaler Auto picks for this graphics card, as its menu label."""
         method = self._core.auto_preset(self._card())[1]
-        return self._t({'dlss': 'res_method_dlss', 'fsr4': 'res_method_fsr4'}.get(method, 'res_method_upscale'))
+        return self._t({'dlss': 'res_method_dlss', 'fsr4': 'res_method_fsr4',
+                        'native': 'res_method_native'}.get(method, 'res_method_upscale'))
 
     def _card_text(self):
         name, mb = self._card()

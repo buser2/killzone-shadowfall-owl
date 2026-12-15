@@ -202,6 +202,58 @@ class HealthTests(unittest.TestCase):
         self.assertEqual((settings['graphics_preset'], settings['upscale_quality']), ('auto', 'balanced'))
         self.assertEqual(graphics['anisotropy'], '8')
 
+    # -- Radeon RX 5000/6000 and FSR 3.1 (Lesca #102, #107, #41, #68, #73, #80) ----------------
+
+    def test_card_names_decide_the_automatic_upscaler(self):
+        for name, method in (('AMD Radeon RX 6600', 'native'), ('AMD Radeon RX 6700 XT', 'native'),
+                             ('AMD Radeon(TM) RX 5700 XT', 'native'), ('Radeon RX 6800M', 'native'),
+                             ('AMD Radeon RX 7900 XT', 'upscale'), ('AMD Radeon RX 580', 'upscale'),
+                             ('AMD Radeon RX 9070 XT', 'fsr4'), ('NVIDIA GeForce RTX 3070', 'dlss'),
+                             ('NVIDIA GeForce RTX 5070', 'dlss'), ('NVIDIA GeForce GTX 1060', 'upscale'),
+                             ('Intel(R) Arc(TM) A770', 'upscale'), ('', 'upscale')):
+            self.assertEqual(core.auto_preset((name, 8192))[1], method, name)
+            self.assertEqual(core.is_radeon_rdna12(name), method == 'native', name)
+
+    def test_native_auto_keeps_the_memory_preset_and_turns_fsr_off(self):
+        settings = {'upscale_quality': 'ultra', 'frame_gen': 'fsr3', 'res_method': 'upscale'}
+        values, method = core.apply_preset('auto', settings, ('AMD Radeon RX 6600', 8192))
+        self.assertEqual(method, 'native')
+        self.assertEqual((settings['upscale_quality'], settings['frame_gen']), ('native', 'off'))
+        self.assertEqual((values['render_resolution'], values['anisotropy']), ('native', '8'))  # 8 GB: medium
+        self.assertEqual(core.fsr3_in_use(settings, values), (False, False))
+        # The other cards keep their upscaler and the preset's quality.
+        settings = {'frame_gen': 'fsr3'}
+        values, method = core.apply_preset('auto', settings, ('AMD Radeon RX 7900 XT', 20480))
+        self.assertEqual((method, settings['res_method'], settings['upscale_quality']), ('upscale', 'upscale', 'full'))
+        self.assertNotIn('render_resolution', values)
+        self.assertEqual(settings['frame_gen'], 'fsr3')
+
+    def test_fsr_check_warns_on_rx_6000_only(self):
+        rx = gpu(name='AMD Radeon RX 6600', vendor=0x1002)
+        result = self.run_one(health.check_fsr, probe=rx, upscale_quality='quality')
+        self.assertEqual((result.status, result.action), ('warn', 'native_render'))
+        self.assertIn('upscaling', result.detail)
+        self.assertNotIn('frame generation', result.detail)
+        self.assertIn('frame generation', self.run_one(health.check_fsr, probe=rx, frame_gen='fsr3').detail)
+        self.assertIn('frame generation', self.run_one(health.check_fsr, probe=rx, frame_gen='dlss').detail)
+        result = self.run_one(health.check_fsr, probe=rx, graphics={'render_resolution': '4K'}, frame_gen='fsr3')
+        self.assertIn('upscaling and frame generation', result.detail)
+        self.assertEqual(self.run_one(health.check_fsr, probe=rx).status, 'ok')
+        self.assertEqual(self.run_one(health.check_fsr, probe=rx, res_method='fsr4',
+                                      graphics={'render_resolution': '4K'}).status, 'ok')
+        # Other cards: nothing to say.
+        for name in ('AMD Radeon RX 7900 XT', 'AMD Radeon RX 9070 XT', 'NVIDIA GeForce RTX 3070'):
+            self.assertIsNone(self.run_one(health.check_fsr, probe=gpu(name=name), upscale_quality='quality',
+                                           frame_gen='fsr3'), name)
+        self.assertIn(health.check_fsr, health.CHECKS)
+
+    def test_native_render_button(self):
+        settings, graphics = {'upscale_quality': 'quality', 'frame_gen': 'fsr3'}, {'render_resolution': '4K'}
+        health.perform(core, 'native_render', settings, graphics)
+        self.assertEqual((settings['upscale_quality'], settings['frame_gen'], graphics['render_resolution']),
+                         ('native', 'off', 'native'))
+        self.assertEqual(core.fsr3_in_use(settings, graphics), (False, False))
+
     # -- the rest -----------------------------------------------------------------------------
 
     @unittest.skipUnless(sys.platform == 'win32', 'Windows only')

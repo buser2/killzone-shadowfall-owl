@@ -1059,13 +1059,32 @@ def graphics_card():
     return best
 
 
+def is_radeon_rdna12(name):
+    """Radeon RX 5000/6000 (RDNA 1 and 2). Lesca's v0.8.1 still loses the graphics card there
+    ("device lost", code 23) with FSR 3.1 upscaling or FSR frame generation (his issues #102, #107, #41,
+    #68, #73, #80), so Auto and Check my setup keep those cards on native rendering."""
+    import re
+    return bool(re.search(r'\bRX\s*[56]\d{3}', str(name).upper()))
+
+
+def fsr3_in_use(settings, graphics):
+    """(upscaling, frame generation): whether the chosen options run FSR 3.1 in the game. DLSS and FSR 4
+    fall back to FSR 3.1 on a card that cannot run them, so only FSR 4 is not counted."""
+    frame_gen = settings.get('frame_gen') in ('fsr3', 'dlss')
+    upscaling = settings.get('res_method', 'upscale') in ('upscale', 'dlss') and (
+        graphics.get('render_resolution', 'native') != 'native'
+        or settings.get('upscale_quality', 'native') != 'native')
+    return upscaling, frame_gen
+
+
 def auto_preset(card=None):
     """(preset, upscaling method) for a graphics card: DLSS on GeForce RTX, FSR 4 on Radeon RX 9000,
-    FSR 3.1 elsewhere; the preset from the video memory."""
+    'native' (no upscaler, no frame generation) on Radeon RX 5000/6000, FSR 3.1 elsewhere; the preset
+    from the video memory."""
     import re
     name, mb = card if card is not None else graphics_card()
     upper = name.upper()
-    method = ('dlss' if 'RTX' in upper else
+    method = ('native' if is_radeon_rdna12(name) else 'dlss' if 'RTX' in upper else
               'fsr4' if re.search(r'RX\s*9\d{3}', upper) else 'upscale')
     preset = ('ultra' if mb >= 16000 else 'high' if mb >= 10000 else 'medium' if mb >= 6000 else
               'low' if mb else 'medium')
@@ -1079,10 +1098,16 @@ def apply_preset(preset, settings, card=None):
         preset, method = auto_preset(card)
     values = dict(PRESET_VALUES.get(preset, {}))
     quality = values.pop('upscale_quality', None)
+    if method == 'native':
+        # No FSR 3.1 at all: the game's own 1080p (render resolution and quality Native, frame
+        # generation off); the saved upscaler stays as it was, it is not used.
+        quality = 'native'
+        settings['frame_gen'] = 'off'
+        values['render_resolution'] = 'native'
+    elif method:
+        settings['res_method'] = method
     if quality:
         settings['upscale_quality'] = quality
-    if method:
-        settings['res_method'] = method
     return values, method
 # FSR / DLSS quality modes: the game's render size per output (GOW3_RENDER_RES, drawn by
 # src/scene_res_hook.h). The usual 67 / 58 / 50 / 33 %
