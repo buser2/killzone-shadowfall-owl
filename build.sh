@@ -50,7 +50,7 @@ MINGW*|MSYS*)
         echo "Profile changed: recompiling everything"
         ninja -C "$build" -t clean >/dev/null
     fi
-    if ! ninja -C "$build" gow3-probe gow3-gpu-capabilities gow3-play > out/gpu-build.log 2>&1; then
+    if ! ninja -C "$build" gow3-probe gow3-gpu-capabilities > out/gpu-build.log 2>&1; then
         grep -v '^\[' out/gpu-build.log | tail -40 >&2
         echo 'Build failed (full log: out/gpu-build.log)' >&2; exit 1
     fi
@@ -59,7 +59,7 @@ MINGW*|MSYS*)
         echo "Built $PWD/$build/gow3-probe.exe (instrumented: play it, then GOW3_PGO=use bash build.sh)"
         exit 0
     fi
-    cp out/gpu/gow3-probe.exe out/gpu/gow3-gpu-capabilities.exe out/gpu/gow3-play.exe out/
+    cp out/gpu/gow3-probe.exe out/gpu/gow3-gpu-capabilities.exe out/
     # Texture pack source reader for the launcher's "Build texture pack" (static: runs on its own).
     clang++ -std=c++20 -O2 -Wall -static tools/texpack/kz_texextract.cpp -o out/kz_texextract.exe
     echo "Built $PWD/out/gow3-probe.exe"

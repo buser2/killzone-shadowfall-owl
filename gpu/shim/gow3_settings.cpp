@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gow3_settings.h"
-#include "gow3_orbs.h"
 #include "gow3_graphics.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -255,20 +255,6 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.upscaling_from_menu = i != 0;
     } else if (key == "restart_unconfirmed") {
         v.restart_unconfirmed = i != 0;
-    } else if (key == "enemy_health_bar") {
-        v.enemy_health_bar = i != 0;
-    } else if (key == "red_orb_multiplier") {
-        v.red_orb_multiplier = Gow3Orbs::ClampMultiplier(f);
-    } else if (key == "damage_dealt") {
-        v.damage_dealt = Gow3Orbs::ClampMultiplier(f);
-    } else if (key == "damage_taken") {
-        v.damage_taken = Gow3Orbs::ClampMultiplier(f);
-    } else if (key == "green_orb_multiplier") {
-        v.green_orb_multiplier = Gow3Orbs::ClampMultiplier(f);
-    } else if (key == "blue_orb_multiplier") {
-        v.blue_orb_multiplier = Gow3Orbs::ClampMultiplier(f);
-    } else if (key == "gold_orb_multiplier") {
-        v.gold_orb_multiplier = Gow3Orbs::ClampMultiplier(f);
     } else if (key == "fsr4_auto_exposure") {
         v.fsr4_auto_exposure = i != 0;
     } else if (key == "fsr4_invert_jitter") {
@@ -468,18 +454,11 @@ void Save() {
                  v.debug_view.load(), int(v.show_fps.load()),
                  int(v.fsr4_auto_exposure.load()), int(v.fsr4_invert_jitter.load()));
     std::fprintf(file, "output_res=%dx%d\n", OutputWidths[v.output_res], OutputHeights[v.output_res]);
-    std::fprintf(file, "red_orb_multiplier=%.3f\n", v.red_orb_multiplier.load());
-    std::fprintf(file, "damage_dealt=%.3f\n", v.damage_dealt.load());
-    std::fprintf(file, "damage_taken=%.3f\n", v.damage_taken.load());
-    std::fprintf(file, "green_orb_multiplier=%.3f\n", v.green_orb_multiplier.load());
-    std::fprintf(file, "blue_orb_multiplier=%.3f\n", v.blue_orb_multiplier.load());
-    std::fprintf(file, "gold_orb_multiplier=%.3f\n", v.gold_orb_multiplier.load());
     std::fprintf(file, "cheat_god=%d\ncheat_ammo=%d\ncheat_no_reload=%d\ncheat_sprint=%d\ncheat_echo=%d\n"
                        "cheat_chapters=%d\n",
                  int(v.cheats[GOW3_CHEAT_GOD].load()), int(v.cheats[GOW3_CHEAT_AMMO].load()),
                  int(v.cheats[GOW3_CHEAT_NO_RELOAD].load()), int(v.cheats[GOW3_CHEAT_SPRINT].load()),
                  int(v.cheats[GOW3_CHEAT_ECHO].load()), int(v.cheats[GOW3_CHEAT_CHAPTERS].load()));
-    std::fprintf(file, "enemy_health_bar=%d\n", int(v.enemy_health_bar.load()));
     std::fprintf(file,
                  "overlay_fps=%d\noverlay_frametime=%d\noverlay_upscaler=%d\noverlay_gpu=%d\n"
                  "overlay_cpu=%d\noverlay_ram=%d\noverlay_vram=%d\noverlay_scale=%d\noverlay_corner=%d\n"
@@ -572,3 +551,15 @@ const char* PresentModeName(int mode) {
 }
 
 } // namespace Gow3Settings
+
+// Cheats (src/probe.c): the loader reads the menu's switch and reports which cheats it found.
+extern "C" uintptr_t gow3_cheat_flag(unsigned id) {
+    static_assert(sizeof(std::atomic<bool>) == 1 && std::atomic<bool>::is_always_lock_free);
+    return id < GOW3_CHEAT_COUNT ? reinterpret_cast<uintptr_t>(&Gow3Settings::Get().cheats[id]) : 0;
+}
+
+extern "C" void gow3_cheat_status(unsigned id) {
+    if (id < GOW3_CHEAT_COUNT) {
+        Gow3Settings::Get().cheats_supported.fetch_or(1u << id);
+    }
+}

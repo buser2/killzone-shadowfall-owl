@@ -6,6 +6,11 @@ to build.
 
 ## OWL 1.1.0 (unreleased)
 
+- Cleanup of what was left from the God of War III port and never ran on Killzone: the orb and
+  damage multipliers and the enemy health bar (their code was never found in Killzone), the
+  God of War III patch file, its Windows readme and "Play" launcher, the AppImage scripts and the
+  Steam shortcut script. Their settings.ini keys are dropped at the next save.
+
 - First-run shader warm-up from your own game files, on by default: an empty shader cache is filled
   before the game from a shipped list (hashes, offsets and pipeline state, no game code) and then
   precompiled. Tested as a new player (empty OWL and NVIDIA driver caches, RTX card): 3296
