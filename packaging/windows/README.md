@@ -31,8 +31,8 @@ bash packaging/windows/package_kzsf.sh  # out/kzsf-stage/: Killzone Shadow Fall 
 DLSS (optional): `DLSS_SDK_ROOT=<NVIDIA/DLSS checkout> bash packaging/windows/build_dlss_kzsf.sh`
 (Visual Studio 2022) builds `gow3_dlss.dll` and copies NVIDIA's DLLs and licence for the package.
 
-The launcher is `launcher/kzsf_launcher.py` (web window `launcher/kzsf_web.py` + `launcher/web/`,
-classic Tk window with `KZSF_LAUNCHER_UI=tk`). The package freezes it with PyInstaller into
+The launcher is `launcher/kzsf_launcher.py` (web window `launcher/kzsf_web.py` + `launcher/web/`).
+The package freezes it with PyInstaller into
 `Killzone Shadow Fall OWL.exe`, which also runs `run.py` (`--run`) and the preparation scripts
 (`--script`): players need no Python. `run.py` is the Windows `run.sh`; from a source tree it
 adds `C:\msys64\clang64\bin` (or `$MSYS2_ROOT`) to `PATH` for DLLs.

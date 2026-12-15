@@ -16,6 +16,12 @@ to build.
   from the patch file with the code that chose between them; the "Scene memory" patches that
   ultrawide scenes use stay (regenerated from the game file: identical).
 
+- The classic (Tk) launcher window and its `Classic launcher.bat` are gone: the launcher is the web
+  window only. On a PC where Edge WebView2 is missing or the window cannot open, the launcher now
+  says so in a message with the download page instead of opening the old window; the game itself
+  does not need WebView2. Also removed: the leftover God of War III readmes and plans in `docs/`,
+  the Omega icons, and a few unused functions and texts.
+
 - The developer-only resolution census (`GOW3_RES_CENSUS`) is removed: it needed a resolution patch
   to start, so it could no longer run.
 

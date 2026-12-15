@@ -89,8 +89,6 @@ cp warmup/variants.list.gz warmup/ship-locations.tsv "$dest/warmup/"
 # The game patches (the memory ones come from tools/make_kzsf_res_patches.py): our own file, no game data.
 cp patches/Killzone_Shadow_Fall.xml "$dest/patches/"
 cp packaging/windows/LEEME-README.txt "$dest/LEEME - README.txt"
-# The classic (Tk) launcher window, for PCs where the new one does not work.
-cp "packaging/windows/Classic launcher.bat" "$dest/"
 # FSR 4: the fixed and faster passes (tools/fsr4_optimize.sh: no data race in pass 11 at 1080p,
 # post passes ~3.5x faster), built here from AMD's MIT-licensed model (FireBurn/Q2RTX build) with
 # spirv-cross and glslang; players cannot build them. The launcher downloads the original files
