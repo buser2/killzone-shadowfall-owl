@@ -15,7 +15,7 @@ import sys
 from prepare import read_sfo
 
 # The release tested (CUSA00190) and the others, for a scan before a game folder is chosen.
-TITLE_IDS = {'CUSA00190', 'CUSA00191', 'CUSA00002', 'CUSA00085', 'CUSA00008'}
+TITLE_IDS = {'CUSA00190', 'CUSA00191', 'CUSA00002', 'CUSA00085', 'CUSA00008', 'CUSA00065'}
 DEPTH = 3  # a chosen folder, a CUSAxxxxx folder, the add-on's own folder
 # SCE_APP_CONTENT_ADDCONT_DOWNLOAD_STATUS: a licence without data, or installed.
 NO_EXTRA_DATA, INSTALLED = 0, 4

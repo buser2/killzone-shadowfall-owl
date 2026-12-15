@@ -57,7 +57,8 @@ TITLE_ID = 'CUSA00190'
 # Other releases of the game players run (their languages), accepted untested: the port was built and
 # tested on CUSA00190. Every one must be at version 01.81.
 OTHER_TITLE_IDS = {'CUSA00191': 'LATAM', 'CUSA00002': 'Europe', 'CUSA00085': 'Japan',
-                   'CUSA00008': 'North America'}  # shadPS4 compatibility list #2219
+                   'CUSA00008': 'North America',
+                   'CUSA00065': 'Hong Kong / Asia'}  # shadPS4 compatibility list #2219; Lesca #22, #58, #71, #121
 TITLE_IDS = {TITLE_ID, *OTHER_TITLE_IDS}
 GAME_VERSION = '01.81'
 USER_DIR = Path(os.environ.get('KZSF_USER_DIR', PORT_DIR / 'user'))

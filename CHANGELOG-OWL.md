@@ -6,6 +6,11 @@ to build.
 
 ## After OWL 1.1.0 (unreleased)
 
+- The Hong Kong / Asia release (CUSA00065, Traditional Chinese) is accepted as an untested region, like
+  Europe, Latin America and Japan: the launcher, Check my setup, the save copy and the patch file's title
+  list know it (Lesca's issues #22, #58, #71, #121). The built-in patches were written against the US
+  release (CUSA00190), so on other regions they may not be found. Not tested in game.
+
 - Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
   the in-game menu, Mouse & keyboard and Controller tabs; live):
   - **Turn smoothing**: the game eases every turn in, like a thumbstick, so quick mouse flicks
