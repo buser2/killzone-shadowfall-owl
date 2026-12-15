@@ -4,35 +4,7 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
-## After OWL 1.1.0 (unreleased)
-
-- Radeon RX 5000/6000: the Auto graphics preset now plays at native rendering (no FSR 3.1 upscaling,
-  frame generation off), because Lesca's v0.8.1 still loses the graphics card ("device lost", error 23) with
-  FSR 3.1 and FSR frame generation on those cards (his issues #102, #107, #41, #68, #73, #80). Check my
-  setup warns when one of them has FSR 3.1 upscaling or frame generation chosen, with a button to switch
-  to native rendering. RX 7000 keeps FSR 3.1, RX 9000 keeps FSR 4, GeForce RTX keeps DLSS. A workaround,
-  not the fix. Multiplayer rooms still use FSR as anti-aliasing. Not tested in game.
-- A game language counts only when its `localcachepink/lumps/<language>` folder holds
-  `assets_description.defaultsp_defaultsp_speech.core` (or its `.core.patch`, in the game or the update
-  folder). The European release (CUSA00002) stops at the start of the campaign without that file; Auto and
-  the Game language list now skip such languages, a saved incomplete one falls back like Auto, and Check my
-  setup names the incomplete languages (Lesca's issues #47, #53, #108). Not tested in game.
-- The launcher and Check my setup read "already 01.81" from the files when `param.sfo` says otherwise: a
-  merged dump that kept the 1.00 `param.sfo` no longer asks for the update (Lesca's issue #114). The
-  partial-update warning appears only when the update's content is really absent (no `.core.patch` lumps and
-  `eboot.bin` is not the 01.81 one), no longer merely when `sce_discmap_patch.plt` is missing, which some
-  merge tools never write. Not tested in game.
-- The Hong Kong / Asia release (CUSA00065, Traditional Chinese) is accepted as an untested region, like
-  Europe, Latin America and Japan: the launcher, Check my setup, the save copy and the patch file's title
-  list know it (Lesca's issues #22, #58, #71, #121). The built-in patches were written against the US
-  release (CUSA00190), so on other regions they may not be found. Not tested in game.
-- Keypad keys in the on-screen button prompts (Lesca issue #112): a prompt bound to a keypad key
-  ("Keypad 8", "Keypad +", ...) kept the PlayStation icon, because SDL names those keys with more
-  than the 8 characters a label may have. They now show a short label: `KP0` to `KP9`, `KP+`,
-  `KP-`, `KP*`, `KP/` and `KP.`. The label font gains `+`, `*` and `/` for that. Keypad Enter still
-  shows ENTER; other keypad keys (`=`, `,`, `00`...) keep the PlayStation icon. Unit test in
-  `tests/test_pad.c` (which keys give which label, and that the font draws every character).
-  Not tested in game.
+## OWL 1.2.0 (unreleased)
 
 - Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
   the in-game menu, Mouse & keyboard and Controller tabs; live):
@@ -48,6 +20,46 @@ to build.
   port ([pearlxcore/KillzoneShadowFall-PC](https://github.com/pearlxcore/KillzoneShadowFall-PC),
   GPL-2.0-or-later: `src/kzsf_aim_controls_win.h`, `src/kzsf_sprint_turn_win.h`); the
   aim-down-sights setting follows the same idea in their port. Thanks, pearlxcore.
+
+- Launcher: a Trophies page. The trophy key card moves from Home to a new Trophies page, with a format
+  example, a link to where to get the key (shadPS4's wiki) and the key state. Below it, your own trophies are
+  read from your `trophy00.trp` (the update's first): with a working key, sections Platinum, Gold, Silver and
+  Bronze with names, descriptions, earned dates, and hidden and DLC trophies; without one, a grid of icons
+  numbered #N. Earned ones in colour, the rest greyed. Names and icons are kept in memory only; just the
+  public Communication ID is cached on disk, as the game does. Also fixes the Communication ID file to
+  sit in `user/ps4/trophy`, like the game's. Not tested in game.
+
+- Radeon RX 5000/6000: the Auto graphics preset now plays at native rendering (no FSR 3.1 upscaling,
+  frame generation off), because Lesca's v0.8.1 still loses the graphics card ("device lost", error 23) with
+  FSR 3.1 and FSR frame generation on those cards (his issues #102, #107, #41, #68, #73, #80). Check my
+  setup warns when one of them has FSR 3.1 upscaling or frame generation chosen, with a button to switch
+  to native rendering. RX 7000 keeps FSR 3.1, RX 9000 keeps FSR 4, GeForce RTX keeps DLSS. A workaround,
+  not the fix. Multiplayer rooms still use FSR as anti-aliasing. Not tested in game.
+
+- A game language counts only when its `localcachepink/lumps/<language>` folder holds
+  `assets_description.defaultsp_defaultsp_speech.core` (or its `.core.patch`, in the game or the update
+  folder). The European release (CUSA00002) stops at the start of the campaign without that file; Auto and
+  the Game language list now skip such languages, a saved incomplete one falls back like Auto, and Check my
+  setup names the incomplete languages (Lesca's issues #47, #53, #108). Not tested in game.
+
+- The launcher and Check my setup read "already 01.81" from the files when `param.sfo` says otherwise: a
+  merged dump that kept the 1.00 `param.sfo` no longer asks for the update (Lesca's issue #114). The
+  partial-update warning appears only when the update's content is really absent (no `.core.patch` lumps and
+  `eboot.bin` is not the 01.81 one), no longer merely when `sce_discmap_patch.plt` is missing, which some
+  merge tools never write. Not tested in game.
+
+- Keypad keys in the on-screen button prompts (Lesca issue #112): a prompt bound to a keypad key
+  ("Keypad 8", "Keypad +", ...) kept the PlayStation icon, because SDL names those keys with more
+  than the 8 characters a label may have. They now show a short label: `KP0` to `KP9`, `KP+`,
+  `KP-`, `KP*`, `KP/` and `KP.`. The label font gains `+`, `*` and `/` for that. Keypad Enter still
+  shows ENTER; other keypad keys (`=`, `,`, `00`...) keep the PlayStation icon. Unit test in
+  `tests/test_pad.c` (which keys give which label, and that the font draws every character).
+  Not tested in game.
+
+- The Hong Kong / Asia release (CUSA00065, Traditional Chinese) is accepted as an untested region, like
+  Europe, Latin America and Japan: the launcher, Check my setup, the save copy and the patch file's title
+  list know it (Lesca's issues #22, #58, #71, #121). The built-in patches were written against the US
+  release (CUSA00190), so on other regions they may not be found. Not tested in game.
 
 - Tidying, nothing changes in the game: startup no longer asks for the texture fix and frame rate
   patches Killzone does not have (two "skipped" lines gone from every game log), and code, imports
