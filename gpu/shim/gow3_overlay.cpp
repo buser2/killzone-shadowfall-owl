@@ -1308,7 +1308,7 @@ void NamedTrophyList(const Gow3Trophy::View& view) {
 }
 
 // OWL 1.2: the trophies of the game, from the icons in the player's own trophy file. The names are
-// encrypted in that file: without the player's key (user/trophy/key.txt) a trophy is shown by its
+// encrypted in that file: without the player's key (user/ps4/trophy/key.txt) a trophy is shown by its
 // number; with it, by its real name, description and grade (NamedTrophyList).
 void TrophiesTab() {
     auto& s = Gow3Settings::Get();

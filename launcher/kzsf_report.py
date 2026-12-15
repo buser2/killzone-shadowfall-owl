@@ -133,7 +133,7 @@ def system_text(core):
 
 # -- bug report -----------------------------------------------------------------------------------
 
-# The player's trophy key (user/trophy/key.txt, kzsf_trophy.py) and anything like it never goes into a
+# The player's trophy key (user/ps4/trophy/key.txt, kzsf_trophy.py) and anything like it never goes into a
 # report: the zip only takes the files named in make_bug_report, and this is the second lock on that door.
 PRIVATE_FILE = re.compile(r'(?i)(^|[\\/])(trophy[\\/]|key\.txt$|commid\.txt$|[^\\/]*\.key$)')
 

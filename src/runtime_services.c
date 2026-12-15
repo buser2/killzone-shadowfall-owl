@@ -848,10 +848,10 @@ static ABI int32_t trophy_context(int32_t *ctx,int32_t user,uint32_t label,uint6
     *ctx=new_id(); return 0;
 }
 static ABI int32_t trophy_handle(int32_t *handle) { if (!handle) return TROPHY_INVALID; *handle=new_id(); return 0; }
-/* OWL: unlocks are kept in user/trophy/1/unlocked.txt, one "id unix_time" line each, and the
+/* OWL: unlocks are kept in user/ps4/trophy/1/unlocked.txt, one "id unix_time" line each, and the
  * overlay shows them with the icon from the player's own sce_sys/trophy/trophy00.trp.
  * Names, grades and the platinum are encrypted in that file: the overlay reads them only when the
- * player supplied a key (user/trophy/key.txt, never shipped, never logged or saved elsewhere); the
+ * player supplied a key (user/ps4/trophy/key.txt, never shipped, never logged or saved elsewhere); the
  * platinum is then awarded here when the set is complete. Without a key they stay unknown. */
 #define TROPHY_MAX 128
 static pthread_mutex_t trophy_lock=PTHREAD_MUTEX_INITIALIZER;

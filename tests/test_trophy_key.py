@@ -154,9 +154,9 @@ class BugReportTests(unittest.TestCase):
     def test_the_key_is_not_in_the_zip(self):
         with tempfile.TemporaryDirectory() as folder:
             core = FakeCore(folder)
-            (core.USER_DIR / 'trophy').mkdir(parents=True)
-            (core.USER_DIR / 'trophy' / 'key.txt').write_text(KEY_TEXT)
-            (core.USER_DIR / 'trophy' / 'commid.txt').write_text('NPWR05000_00')
+            (core.USER_DIR / 'ps4' / 'trophy').mkdir(parents=True)
+            (core.USER_DIR / 'ps4' / 'trophy' / 'key.txt').write_text(KEY_TEXT)
+            (core.USER_DIR / 'ps4' / 'trophy' / 'commid.txt').write_text('NPWR05000_00')
             (core.USER_DIR / 'launcher.log').write_text('hello')
             run = core.LOGS_DIR / '2026-12-15_10-00-00'
             run.mkdir(parents=True)

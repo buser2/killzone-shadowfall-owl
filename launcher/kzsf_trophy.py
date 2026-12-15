@@ -1,7 +1,7 @@
 """The "Trophy key" setting of both launcher windows (and the key check itself).
 
 OWL shows the real PS4 trophy names when the player supplies the trophy key of their own PS4 (the one
-shadPS4 asks for). The key is saved in user/trophy/key.txt, read by the game only (gpu/shim/
+shadPS4 asks for). The key is saved in user/ps4/trophy/key.txt, read by the game only (gpu/shim/
 gow3_trophy_names.cpp) and never leaves the PC: it is not in the bug report, the logs or any release.
 OWL ships no key and no trophy text.
 
@@ -21,7 +21,7 @@ TEXTS = {
                            'descripción y tipo reales (y el platino). La clave no viene con los archivos del juego: '
                            'se saca de tu PS4 (es la misma que usa shadPS4 para los trofeos). OWL no incluye ninguna '
                            'clave ni textos de Sony: lee tu propio archivo de trofeos y la guarda solo en esta PC '
-                           '(user/trophy/key.txt), sin copiarla a ningún otro lado ni al reporte de errores.',
+                           '(user/ps4/trophy/key.txt), sin copiarla a ningún otro lado ni al reporte de errores.',
         'trophy_key_hint': '32 dígitos hexadecimales',
         'trophy_key_save': 'Guardar',
         'trophy_key_file': 'Elegir archivo…',
@@ -43,7 +43,7 @@ TEXTS = {
                            "description and grade (and the platinum). The key is not in the game files: it comes "
                            "from your own PS4 (the same key shadPS4 asks for trophies). OWL ships no key and no "
                            "Sony text: it reads your own trophy file and keeps the key on this PC only "
-                           "(user/trophy/key.txt), never copied elsewhere or into the bug report.",
+                           "(user/ps4/trophy/key.txt), never copied elsewhere or into the bug report.",
         'trophy_key_hint': '32 hexadecimal digits',
         'trophy_key_save': 'Save',
         'trophy_key_file': 'Choose a file…',
@@ -75,7 +75,7 @@ _last_result = {}  # the classic window's last check message, kept over the sect
 
 
 def key_file(core):
-    return core.USER_DIR / 'trophy' / 'key.txt'
+    return core.USER_DIR / 'ps4' / 'trophy' / 'key.txt'  # the game's user root is user/ps4
 
 
 def commid_file(core):
@@ -97,7 +97,7 @@ def has_key(core):
 
 
 def save_key(core, key):
-    """Writes user/trophy/key.txt (key: the 16 bytes); OSError."""
+    """Writes user/ps4/trophy/key.txt (key: the 16 bytes); OSError."""
     path = key_file(core)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(key.hex().upper() + '\n', encoding='ascii')

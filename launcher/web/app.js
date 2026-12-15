@@ -509,7 +509,7 @@ function dlcCard() {
 }
 
 // The optional trophy key (kzsf_trophy.py): real PS4 trophy names. The key is checked against the
-// player's own trophy file and kept in user/trophy/key.txt on this PC only; the page never stores it.
+// player's own trophy file and kept in user/ps4/trophy/key.txt on this PC only; the page never stores it.
 function trophyKeyCard() {
   const k = S.trophy || { saved: false };
   const st = ui.trophyStatus;

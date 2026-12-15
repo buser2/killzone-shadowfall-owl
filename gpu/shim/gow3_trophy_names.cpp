@@ -407,7 +407,7 @@ KeyResult LoadNames(const char* key_path, const char* trp_path, const char* comm
     const bool key_ok = ParseKey(key_text.data(), key_text.size(), key);
     Wipe(key_text.data(), key_text.size());
     if (!key_ok) {
-        std::printf("Trophies: user/trophy/key.txt is not 32 hex digits\n");
+        std::printf("Trophies: user/ps4/trophy/key.txt is not 32 hex digits\n");
         return KeyResult::kBadKey;
     }
     std::vector<unsigned char> conf;

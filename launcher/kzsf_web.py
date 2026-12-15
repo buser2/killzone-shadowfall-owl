@@ -873,7 +873,7 @@ class Api:
         return self._core.kzsf_trophy.view(self._core)
 
     # The trophy key (kzsf_trophy.py): checked against the player's own trophy file, saved in
-    # user/trophy/key.txt only when it is not wrong. Called from the page's thread: the check takes a
+    # user/ps4/trophy/key.txt only when it is not wrong. Called from the page's thread: the check takes a
     # few seconds at most. The key text is never kept or logged here.
     def save_trophy_key(self, text):
         result = self._core.kzsf_trophy.apply_key(self._core, self._settings, text)

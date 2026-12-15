@@ -117,7 +117,7 @@ with zipfile.ZipFile(zip_path) as z:
         if ({'user', 'savedata', 'cache'} & set(folders) or base == 'launcher.json'
                 or re.search(r'\.(log|ini|sav|dmp)$', base)):
             personal.append(name)
-        # The player's own trophy key (user/trophy/key.txt) and the cached Communication ID next to it.
+        # The player's own trophy key (user/ps4/trophy/key.txt) and the cached Communication ID next to it.
         if base in ('key.txt', 'commid.txt', 'trophykey.txt') or 'trophy' in folders:
             trophy_keys.append(name)
         if (base == '.env' or base.startswith('.env.') or base.startswith('id_rsa') or base.startswith('id_ed25519')
