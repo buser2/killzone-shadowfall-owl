@@ -1237,8 +1237,10 @@ void NamedTrophyList(const Gow3Trophy::View& view) {
         ImGui::Text("%d / %d", have[g], total[g]);
     }
     ImGui::Spacing();
-    ImGui::TextDisabled("Names in %s, read from your own trophy file with your key. Nothing is saved from it.",
-                        names.language.c_str());
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("Names in %s, read from your own trophy file with your key. Nothing is saved from it.",
+                       names.language.c_str());
+    ImGui::PopStyleColor();
     ImGui::Spacing();
 
     std::vector<const Gow3Trophy::Trophy*> order;
