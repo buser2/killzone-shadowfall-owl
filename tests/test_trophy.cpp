@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "../gpu/shadps4/common/aes.h"
 #include "../gpu/shim/gow3_trophy.h"
 
 namespace {
@@ -253,6 +254,343 @@ void StateTests() {
     std::remove(path);
 }
 
+// ---- The player's key: only dummy keys, a dummy Communication ID and made-up texts below. ----
+
+const uint8_t kDummyKey[16] = {0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6, 0x07, 0x18,
+                               0x29, 0x3A, 0x4B, 0x5C, 0x6D, 0x7E, 0x8F, 0x90};
+const char kDummyKeyText[] = "A1B2C3D4E5F60718293A4B5C6D7E8F90";
+const char kDummyId[] = "NPWR12345_00";
+
+// IV + AES-128-CBC of `xml` (zero padded to 16), the way the trophy file stores an .ESFM entry.
+std::vector<unsigned char> EncryptEsfm(const uint8_t key[16], const char* comm_id, const std::string& xml,
+                                       uint8_t iv_seed = 7) {
+    uint8_t block[16] = {}, zero[16] = {}, game[16];
+    std::memcpy(block, comm_id, std::strlen(comm_id));
+    aes::encrypt_cbc(block, 16, key, 16, zero, game, 16, false);
+    std::vector<unsigned char> plain(xml.begin(), xml.end());
+    plain.resize((plain.size() + 15) / 16 * 16, 0);
+    uint8_t iv[16];
+    for (int i = 0; i < 16; ++i) iv[i] = uint8_t(iv_seed * 31 + i * 17);
+    std::vector<unsigned char> out(iv, iv + 16);
+    out.resize(16 + plain.size());
+    aes::encrypt_cbc(plain.data(), plain.size(), game, 16, iv, out.data() + 16, plain.size(), false);
+    return out;
+}
+
+const char kConf[] =
+    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<trophyconf version=\"1.1\">\n<title-name>Dummy</title-name>\n"
+    "<trophy id=\"000\" hidden=\"no\" ttype=\"P\" pid=\"-1\"><name>x</name></trophy>\n"
+    "<trophy id=\"001\" hidden=\"no\" ttype=\"B\" pid=\"000\"/>\n"
+    "<trophy id=\"002\" hidden=\"yes\" ttype=\"S\" pid=\"000\"></trophy>\n"
+    "<trophy id=\"003\" hidden=\"no\" ttype=\"G\" pid=\"000\"/>\n"
+    "<trophy id=\"004\" hidden=\"no\" ttype=\"B\" pid=\"-1\"/>\n" // an add-on trophy: not part of the platinum
+    "<trophy id=\"001\" hidden=\"no\" ttype=\"G\" pid=\"000\"/>\n" // repeated id: ignored
+    "<trophy id=\"200\" hidden=\"no\" ttype=\"B\" pid=\"000\"/>\n" // past the runtime's slots: ignored
+    "<trophy hidden=\"no\" ttype=\"B\"/>\n"                             // no id: ignored
+    "</trophyconf>\n";
+
+const char kTextsEn[] =
+    "<?xml version=\"1.0\"?>\n<trophyconf>\n<title-name>Dummy</title-name>\n"
+    "<trophy id=\"000\"><name>Platinum &amp; more</name><detail>All of them.</detail></trophy>\n"
+    "<trophy id=\"001\"><name>First &lt;one&gt;</name><detail>Line one.\r\nLine &#x41;&#66;&quot;</detail></trophy>\n"
+    "<trophy id=\"002\"><name><![CDATA[Secret <b>]]></name><detail>Hidden detail</detail></trophy>\n"
+    "<trophy id=\"003\"><name>Third</name></trophy>\n"
+    "<trophy id=\"004\"><name>Extra</name><detail>Add-on.</detail></trophy>\n"
+    "<trophy id=\"009\"><name>Unknown id</name></trophy>\n"
+    "</trophyconf>\n";
+
+const char kTextsEs[] =
+    "<?xml version=\"1.0\"?>\n<trophyconf>\n"
+    "<trophy id=\"000\"><name>Platino</name><detail>Todos.</detail></trophy>\n"
+    "<trophy id=\"001\"><name>Primero</name><detail>Uno.</detail></trophy>\n"
+    "</trophyconf>\n";
+
+std::vector<unsigned char> DummyTrp(const uint8_t key[16], const char* comm_id) {
+    return Build({{"ICON0.PNG", kAuto, 0, Png},
+                  {"TROP000.PNG", kAuto, 0, Png},
+                  {"TROP001.PNG", kAuto, 0, Png},
+                  {"TROP002.PNG", kAuto, 0, Png},
+                  {"TROP003.PNG", kAuto, 0, Png},
+                  {"TROP004.PNG", kAuto, 0, Png},
+                  {"TROPCONF.ESFM", kAuto, 0, EncryptEsfm(key, comm_id, kConf, 1)},
+                  {"TROP.ESFM", kAuto, 0, EncryptEsfm(key, comm_id, kTextsEn, 2)},
+                  {"TROP_01.ESFM", kAuto, 0, EncryptEsfm(key, comm_id, kTextsEn, 3)},
+                  {"TROP_03.ESFM", kAuto, 0, EncryptEsfm(key, comm_id, kTextsEs, 4)}});
+}
+
+bool Exists(const char* path) {
+    std::FILE* file = std::fopen(path, "rb");
+    if (file) std::fclose(file);
+    return file != nullptr;
+}
+
+void KeyParseTests() {
+    uint8_t key[16];
+    CHECK(Gow3Trophy::ParseKey(kDummyKeyText, 32, key) && std::memcmp(key, kDummyKey, 16) == 0);
+    const std::string lower = "  0xa1b2c3d4 e5f60718\r\n293a4b5c6d7e8f90\n";
+    CHECK(Gow3Trophy::ParseKey(lower.data(), lower.size(), key) && std::memcmp(key, kDummyKey, 16) == 0);
+    CHECK(!Gow3Trophy::ParseKey(kDummyKeyText, 31, key));
+    uint8_t zero[16] = {};
+    CHECK(std::memcmp(key, zero, 16) == 0); // a failed parse leaves nothing behind
+    const std::string longer = std::string(kDummyKeyText) + "0";
+    CHECK(!Gow3Trophy::ParseKey(longer.data(), longer.size(), key));
+    const std::string bad = "G1B2C3D4E5F60718293A4B5C6D7E8F90";
+    CHECK(!Gow3Trophy::ParseKey(bad.data(), bad.size(), key));
+    CHECK(!Gow3Trophy::ParseKey("", 0, key));
+    CHECK(!Gow3Trophy::ParseKey(nullptr, 5, key));
+    CHECK(!Gow3Trophy::ParseKey("A1B2C3D4E5F60718-293A4B5C6D7E8F90", 33, key));
+    CHECK(Gow3Trophy::FormatCommId(0) == "NPWR00000_00" && Gow3Trophy::FormatCommId(12345) == kDummyId &&
+          Gow3Trophy::FormatCommId(99999) == "NPWR99999_00");
+    CHECK(Gow3Trophy::IsCommId(kDummyId) && !Gow3Trophy::IsCommId("NPWR1234_00") &&
+          !Gow3Trophy::IsCommId("NPWR12345_01") && !Gow3Trophy::IsCommId("NPWRABCDE_00") &&
+          !Gow3Trophy::IsCommId("") && !Gow3Trophy::IsCommId("npwr12345_00"));
+}
+
+void CryptoTests() {
+    // The vendored AES against FIPS-197 appendix C.1: key 000102..0f, block 00112233..ff.
+    uint8_t fips_key[16], fips_plain[16], fips_out[16];
+    for (int i = 0; i < 16; ++i) {
+        fips_key[i] = uint8_t(i);
+        fips_plain[i] = uint8_t(i * 0x11);
+    }
+    const uint8_t zero_iv[16] = {};
+    CHECK(aes::encrypt_cbc(fips_plain, 16, fips_key, 16, zero_iv, fips_out, 16, false) == aes::kErrorOk);
+    const uint8_t expected[16] = {0x69, 0xc4, 0xe0, 0xd8, 0x6a, 0x7b, 0x04, 0x30,
+                                  0xd8, 0xcd, 0xb7, 0x80, 0x70, 0xb4, 0xc5, 0x5a};
+    CHECK(std::memcmp(fips_out, expected, 16) == 0);
+
+    // The per-game key is the AES of the ID, zero padded, under the player's key.
+    uint8_t game[16], back[16];
+    Gow3Trophy::DeriveGameKey(kDummyKey, kDummyId, game);
+    CHECK(aes::decrypt_cbc(game, 16, kDummyKey, 16, zero_iv, back, 16, nullptr) == aes::kErrorOk);
+    CHECK(std::memcmp(back, "NPWR12345_00\0\0\0\0", 16) == 0);
+    uint8_t other[16];
+    Gow3Trophy::DeriveGameKey(kDummyKey, "NPWR12346_00", other);
+    CHECK(std::memcmp(game, other, 16) != 0);
+
+    // An entry round trip; trailing partial blocks and zero padding do not matter.
+    const std::vector<unsigned char> entry = EncryptEsfm(kDummyKey, kDummyId, "<?xml version=\"1.0\"?><a/>");
+    std::string text;
+    CHECK(Gow3Trophy::DecryptEsfm(game, entry.data(), entry.size(), text) && text == "<?xml version=\"1.0\"?><a/>");
+    std::vector<unsigned char> longer = entry;
+    longer.push_back(0x55);
+    longer.push_back(0x66);
+    CHECK(Gow3Trophy::DecryptEsfm(game, longer.data(), longer.size(), text) && text == "<?xml version=\"1.0\"?><a/>");
+    CHECK(!Gow3Trophy::DecryptEsfm(game, entry.data(), 31, text) && text.empty());
+    CHECK(!Gow3Trophy::DecryptEsfm(game, nullptr, 64, text));
+    CHECK(Gow3Trophy::DecryptEsfm(other, entry.data(), entry.size(), text) && text != "<?xml version=\"1.0\"?><a/>");
+
+    // The first block tells right from wrong.
+    uint8_t block[16];
+    std::memcpy(block, "<?xml version=\"1", 16);
+    CHECK(Gow3Trophy::LooksDecrypted(block));
+    std::memcpy(block, "<!--Sce-Np-Troph", 16);
+    CHECK(Gow3Trophy::LooksDecrypted(block));
+    std::memcpy(block, "<!-- nothing.. .", 16);
+    CHECK(!Gow3Trophy::LooksDecrypted(block));
+
+    // The ID search: found from scratch, found first from the cache, not found with another key.
+    const std::vector<unsigned char> conf = EncryptEsfm(kDummyKey, kDummyId, kConf);
+    std::string id;
+    int searched = 0;
+    CHECK(Gow3Trophy::FindCommId(kDummyKey, conf.data(), conf.size(), "", id, &searched) && id == kDummyId);
+    CHECK(searched == 12346); // NPWR00000_00 .. NPWR12345_00
+    CHECK(Gow3Trophy::FindCommId(kDummyKey, conf.data(), conf.size(), kDummyId, id, &searched) && id == kDummyId &&
+          searched == 1);
+    CHECK(Gow3Trophy::FindCommId(kDummyKey, conf.data(), conf.size(), "NPWR00001_00", id, &searched) &&
+          id == kDummyId);
+    CHECK(Gow3Trophy::FindCommId(kDummyKey, conf.data(), conf.size(), "garbage", id, &searched) && id == kDummyId);
+    uint8_t wrong[16];
+    std::memcpy(wrong, kDummyKey, 16);
+    wrong[15] ^= 1;
+    CHECK(!Gow3Trophy::FindCommId(wrong, conf.data(), conf.size(), "", id, &searched) && id.empty() &&
+          searched == 100000);
+    CHECK(!Gow3Trophy::FindCommId(kDummyKey, conf.data(), 16, "", id));
+    CHECK(!Gow3Trophy::FindCommId(kDummyKey, nullptr, 0, "", id));
+    // An ID past 5 digits cannot be found: the number must fit NPWRnnnnn.
+    const std::vector<unsigned char> other_game = EncryptEsfm(kDummyKey, "NPWR99999_00", kConf);
+    CHECK(Gow3Trophy::FindCommId(kDummyKey, other_game.data(), other_game.size(), "", id) && id == "NPWR99999_00");
+}
+
+void XmlTests() {
+    Gow3Trophy::Names names;
+    CHECK(Gow3Trophy::ParseConf(kConf, names));
+    CHECK(names.trophies.size() == 5 && names.platinum == 0);
+    CHECK(names.Count('P') == 1 && names.Count('G') == 1 && names.Count('S') == 1 && names.Count('B') == 2);
+    const Gow3Trophy::Trophy* hidden = names.Find(2);
+    CHECK(hidden && hidden->hidden && hidden->grade == 'S' && hidden->parent == 0);
+    CHECK(names.Find(1) && names.Find(1)->grade == 'B'); // the repeated id did not replace it
+    CHECK(names.Find(4) && names.Find(4)->parent == -1);
+    CHECK(!names.Find(5) && !names.Find(200) && !names.Find(-1));
+    CHECK(!Gow3Trophy::ParseConf("<?xml?><trophyconf><trophy-set/></trophyconf>", names) && names.trophies.empty());
+    CHECK(!Gow3Trophy::ParseConf("", names));
+
+    CHECK(Gow3Trophy::ParseConf(kConf, names));
+    CHECK(Gow3Trophy::ParseTexts(kTextsEn, names) == 5); // id 9 is not in the conf; id 3 has no detail
+    CHECK(names.Find(0)->name == "Platinum & more" && names.Find(0)->detail == "All of them.");
+    CHECK(names.Find(1)->name == "First <one>" && names.Find(1)->detail == "Line one.\nLine AB\"");
+    CHECK(names.Find(2)->name == "Secret <b>");
+    CHECK(names.Find(3)->name == "Third" && names.Find(3)->detail.empty());
+    CHECK(Gow3Trophy::ParseTexts("<trophy id=\"001\"><name>Cut off", names) == 0);
+    CHECK(Gow3Trophy::ParseTexts("garbage", names) == 0);
+
+    CHECK(Gow3Trophy::LanguageEntry(3) == "TROP_03.ESFM" && Gow3Trophy::LanguageEntry(20) == "TROP_20.ESFM" &&
+          Gow3Trophy::LanguageEntry(-1) == "TROP.ESFM" && Gow3Trophy::LanguageEntry(100) == "TROP.ESFM");
+    CHECK(std::string(Gow3Trophy::LanguageName(3)) == "Spanish" && std::string(Gow3Trophy::LanguageName(1)) == "English" &&
+          *Gow3Trophy::LanguageName(77) == '\0');
+}
+
+void PlatinumTests() {
+    Gow3Trophy::Names names;
+    CHECK(Gow3Trophy::ParseConf(kConf, names));
+    int64_t t[Gow3Trophy::kSlots] = {};
+    CHECK(names.PlatinumDue(t, Gow3Trophy::kSlots) == -1);
+    t[1] = t[2] = 5;
+    CHECK(names.PlatinumDue(t, Gow3Trophy::kSlots) == -1); // the gold one is missing
+    t[3] = 5;
+    CHECK(names.PlatinumDue(t, Gow3Trophy::kSlots) == 0);  // 1, 2, 3 linked; 4 is an add-on's
+    t[0] = 6;
+    CHECK(names.PlatinumDue(t, Gow3Trophy::kSlots) == -1); // already earned
+    CHECK(names.PlatinumDue(nullptr, 0) == -1);
+
+    // No trophy names a platinum parent: every other trophy counts.
+    Gow3Trophy::Names loose;
+    CHECK(Gow3Trophy::ParseConf("<trophy id=\"0\" ttype=\"P\"/><trophy id=\"1\" ttype=\"B\"/><trophy id=\"2\" ttype=\"B\"/>", loose));
+    int64_t u[Gow3Trophy::kSlots] = {};
+    u[1] = 1;
+    CHECK(loose.PlatinumDue(u, Gow3Trophy::kSlots) == -1);
+    u[2] = 1;
+    CHECK(loose.PlatinumDue(u, Gow3Trophy::kSlots) == 0);
+    // No platinum in the game: never due.
+    Gow3Trophy::Names none;
+    CHECK(Gow3Trophy::ParseConf("<trophy id=\"1\" ttype=\"B\"/>", none));
+    u[1] = 1;
+    CHECK(none.PlatinumDue(u, Gow3Trophy::kSlots) == -1);
+}
+
+void LoadNamesTests() {
+    const char* trp = "trophy-test-key.trp";
+    const char* key = "trophy-test-key.txt";
+    const char* commid = "trophy-test-commid.txt";
+    std::remove(commid);
+    CHECK(Write(trp, DummyTrp(kDummyKey, kDummyId)));
+    std::shared_ptr<const Gow3Trophy::Names> names;
+
+    // No key file: nothing read, names stay unknown.
+    std::remove(key);
+    CHECK(Gow3Trophy::LoadNames(key, trp, commid, 1, names) == Gow3Trophy::KeyResult::kNoKeyFile && !names);
+    CHECK(!Exists(commid));
+
+    // A key that is not 32 hex digits.
+    CHECK(Write(key, {'n', 'o', 'p', 'e'}));
+    CHECK(Gow3Trophy::LoadNames(key, trp, commid, 1, names) == Gow3Trophy::KeyResult::kBadKey && !names);
+
+    // A wrong key: no ID matches; nothing is cached.
+    CHECK(Write(key, std::vector<unsigned char>(32, '1')));
+    CHECK(Gow3Trophy::LoadNames(key, trp, commid, 1, names) == Gow3Trophy::KeyResult::kMismatch && !names);
+    CHECK(!Exists(commid));
+
+    // The right key: English (TROP_01), the ID cached, only that file written.
+    CHECK(Write(key, std::vector<unsigned char>(kDummyKeyText, kDummyKeyText + 32)));
+    CHECK(Gow3Trophy::LoadNames(key, trp, commid, 1, names) == Gow3Trophy::KeyResult::kOk && names);
+    if (names) {
+        CHECK(names->language == "English" && names->platinum == 0 && names->trophies.size() == 5);
+        CHECK(names->Find(1)->name == "First <one>" && names->Find(0)->grade == 'P');
+    }
+    std::string cached;
+    {
+        std::FILE* file = std::fopen(commid, "rb");
+        char buffer[64] = {};
+        const size_t got = file ? std::fread(buffer, 1, sizeof(buffer) - 1, file) : 0;
+        if (file) std::fclose(file);
+        cached.assign(buffer, got);
+    }
+    CHECK(cached == kDummyId);
+
+    // Spanish where the file has it (and the cached ID is used first), the default text otherwise.
+    CHECK(Gow3Trophy::LoadNames(key, trp, commid, 3, names) == Gow3Trophy::KeyResult::kOk && names);
+    if (names) {
+        CHECK(names->language == "Spanish" && names->Find(0)->name == "Platino" && names->Find(2)->name.empty());
+    }
+    CHECK(Gow3Trophy::LoadNames(key, trp, commid, 18, names) == Gow3Trophy::KeyResult::kOk && names); // UK English: the file has US English
+    if (names) {
+        CHECK(names->language == "English" && names->Find(0)->name == "Platinum & more");
+    }
+    CHECK(Gow3Trophy::LoadNames(key, trp, commid, 5, names) == Gow3Trophy::KeyResult::kOk && names);
+    if (names) {
+        CHECK(names->language == "the game's default language" && names->Find(0)->name == "Platinum & more");
+    }
+    // A stale cached ID does not stop the search; the cache is corrected.
+    CHECK(Write(commid, std::vector<unsigned char>({'N', 'P', 'W', 'R', '0', '0', '0', '0', '1', '_', '0', '0'})));
+    CHECK(Gow3Trophy::LoadNames(key, trp, commid, 1, names) == Gow3Trophy::KeyResult::kOk && names);
+
+    // A trophy file without TROPCONF, and one that is not a trophy file.
+    CHECK(Write(trp, Build({{"TROP000.PNG", kAuto, 0, Png}})));
+    CHECK(Gow3Trophy::LoadNames(key, trp, commid, 1, names) == Gow3Trophy::KeyResult::kNoTrophyFile && !names);
+    CHECK(Gow3Trophy::LoadNames(key, "trophy-test-missing.trp", commid, 1, names) ==
+          Gow3Trophy::KeyResult::kNoTrophyFile);
+
+    // ReadEntry: by name (any case), with the range checked.
+    CHECK(Write(trp, DummyTrp(kDummyKey, kDummyId)));
+    std::vector<unsigned char> bytes;
+    CHECK(Gow3Trophy::ReadEntry(trp, "tropconf.esfm", bytes) && bytes.size() >= 32);
+    CHECK(!Gow3Trophy::ReadEntry(trp, "TROPCONF", bytes) && bytes.empty());
+    CHECK(!Gow3Trophy::ReadEntry(trp, "TROP_09.ESFM", bytes));
+    CHECK(!Gow3Trophy::ReadEntry(trp, "", bytes) && !Gow3Trophy::ReadEntry(nullptr, "TROP.ESFM", bytes));
+    std::vector<unsigned char> cut = DummyTrp(kDummyKey, kDummyId);
+    cut.resize(cut.size() - 40);
+    CHECK(Write(trp, cut));
+    CHECK(!Gow3Trophy::ReadEntry(trp, "TROP_03.ESFM", bytes)); // runs past the end of the file
+
+    std::remove(trp);
+    std::remove(key);
+    std::remove(commid);
+}
+
+void NamedStateTests() {
+    const char* trp = "trophy-test-named.trp";
+    const char* key = "trophy-test-named-key.txt";
+    const char* commid = "trophy-test-named-commid.txt";
+    std::remove(commid);
+    CHECK(Write(trp, DummyTrp(kDummyKey, kDummyId)));
+    CHECK(Write(key, std::vector<unsigned char>(kDummyKeyText, kDummyKeyText + 32)));
+
+    // 1 and 2 earned before; 3 completes the set: the platinum comes back with that unlock only.
+    int64_t earlier[Gow3Trophy::kSlots] = {};
+    earlier[1] = earlier[2] = 1797292800;
+    Gow3Trophy::Setup(trp, earlier, Gow3Trophy::kSlots, key, commid, 1);
+    Gow3Trophy::View view = Gow3Trophy::Snapshot();
+    CHECK(view.names && view.names->platinum == 0 && view.has_file);
+    CHECK(Gow3Trophy::PlatinumDue() == -1);
+    CHECK(Gow3Trophy::Unlocked(4, 1797300000, true) == -1); // an add-on trophy: not part of the platinum
+    CHECK(Gow3Trophy::Unlocked(3, 1797300001, true) == 0);
+    CHECK(Gow3Trophy::Unlocked(3, 1797300002, true) == -1); // again: nothing
+    CHECK(Gow3Trophy::PlatinumDue() == 0);                  // not recorded yet by the caller
+    CHECK(Gow3Trophy::Unlocked(0, 1797300003, true) == -1); // the caller records it
+    CHECK(Gow3Trophy::PlatinumDue() == -1);
+    int id = -1;
+    CHECK(Gow3Trophy::PopToast(id) && id == 4 && Gow3Trophy::PopToast(id) && id == 3 &&
+          Gow3Trophy::PopToast(id) && id == 0 && !Gow3Trophy::PopToast(id));
+
+    // Setup with everything earned but the platinum (a key supplied late): it is due at once.
+    int64_t all[Gow3Trophy::kSlots] = {};
+    all[1] = all[2] = all[3] = 1;
+    Gow3Trophy::Setup(trp, all, Gow3Trophy::kSlots, key, commid, 1);
+    CHECK(Gow3Trophy::PlatinumDue() == 0);
+
+    // Without a key file: no names, no platinum, whatever is earned.
+    std::remove(key);
+    Gow3Trophy::Setup(trp, all, Gow3Trophy::kSlots, key, commid, 1);
+    view = Gow3Trophy::Snapshot();
+    CHECK(!view.names && view.has_file && Gow3Trophy::PlatinumDue() == -1);
+    CHECK(Gow3Trophy::Unlocked(0, 5, false) == -1);
+    Gow3Trophy::Setup(trp, all, Gow3Trophy::kSlots); // the old call form
+    CHECK(!Gow3Trophy::Snapshot().names);
+
+    std::remove(trp);
+    std::remove(commid);
+}
+
 } // namespace
 
 int main() {
@@ -261,6 +599,12 @@ int main() {
     BadFileTests();
     DateTests();
     StateTests();
+    KeyParseTests();
+    CryptoTests();
+    XmlTests();
+    PlatinumTests();
+    LoadNamesTests();
+    NamedStateTests();
     if (failures) {
         std::printf("trophy-test: %d failure(s)\n", failures);
         return 1;

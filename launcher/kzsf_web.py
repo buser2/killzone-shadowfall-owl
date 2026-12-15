@@ -608,6 +608,7 @@ class Api:
         texts = {k: t(k) for k in keys}
         texts.update(kzsf_health.texts(self._core))
         texts.update({k: t(k) for k in self._core.kzsf_dlc.TEXTS['en']})
+        texts.update({k: t(k) for k in self._core.kzsf_trophy.TEXTS['en']})
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
 
@@ -685,7 +686,7 @@ class Api:
                 'fsr4_ready': not self._core.kzsf_fsr4.missing(c.FSR4_DIR),
                 'texpack': self._texpack_view,
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
-                'dlc': self._dlc(),
+                'dlc': self._dlc(), 'trophy': self._trophy(),
                 'online': self.online_info(), 'health': self._health}
 
     # -- check my setup (kzsf_health.py) -------------------------------------------------------
@@ -868,6 +869,34 @@ class Api:
     def _dlc(self):
         return self._core.kzsf_dlc.view(self._core, self._settings)
 
+    def _trophy(self):
+        return self._core.kzsf_trophy.view(self._core)
+
+    # The trophy key (kzsf_trophy.py): checked against the player's own trophy file, saved in
+    # user/trophy/key.txt only when it is not wrong. Called from the page's thread: the check takes a
+    # few seconds at most. The key text is never kept or logged here.
+    def save_trophy_key(self, text):
+        result = self._core.kzsf_trophy.apply_key(self._core, self._settings, text)
+        result['trophy'] = self._trophy()
+        return result
+
+    def choose_trophy_key_file(self):
+        import webview
+        c = self._core
+        picked = self._file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
+                                   file_types=('Text files (*.txt)', 'All files (*.*)'))
+        path = picked[0] if isinstance(picked, (list, tuple)) and picked else picked
+        if not path:
+            return None
+        text = c.kzsf_trophy.read_key_file(path)
+        if text is None:
+            return {'state': 'bad', 'message': c.tr('trophy_key_unreadable'), 'saved': False, 'trophy': self._trophy()}
+        return self.save_trophy_key(text)
+
+    def remove_trophy_key(self):
+        self._core.kzsf_trophy.remove_key(self._core)
+        return {'trophy': self._trophy()}
+
     def add_dlc_folder(self):
         c = self._core
         folder = self._ask_folder('')
@@ -924,7 +953,7 @@ class Api:
     def open_url(self, name):
         c = self._core
         url = {'donate': c.DONATE_URL, 'radmin': 'https://www.radmin-vpn.com/', 'issues': c.kzsf_report.ISSUES_URL,
-               'notes': (self._update or {}).get('page')}.get(name)
+               'notes': (self._update or {}).get('page'), 'trophy_key': c.kzsf_trophy.KEY_HELP_URL}.get(name)
         if url:
             webbrowser.open(url)
 

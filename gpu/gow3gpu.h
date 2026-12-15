@@ -85,9 +85,15 @@ unsigned gow3gpu_post_effects_off(void);
 void gow3gpu_camera_shake_register(int *cell);
 /* OWL trophies. Setup once when the game registers its trophies: trp_path is the player's own
  * trophy00.trp (NULL if missing), unlocked_time[id] the unlock's unix time or 0 while locked.
- * unlocked: a trophy earned now (pop-up). */
-void gow3gpu_trophy_setup(const char *trp_path, const int64_t *unlocked_time, int count);
-void gow3gpu_trophy_unlocked(int id, int64_t unix_time);
+ * key_path / commid_path: user/trophy/key.txt (the player's own trophy key, read only if it exists,
+ * decrypted names stay in memory) and the cached Communication ID; language the PS4 language id.
+ * unlocked: a trophy earned now (pop-up); returns the platinum's id when that completes the set (the
+ * caller saves it and reports it with unlocked as well), else -1. platinum_due: a completed set whose
+ * platinum was never recorded, or -1. */
+void gow3gpu_trophy_setup(const char *trp_path, const int64_t *unlocked_time, int count,
+                          const char *key_path, const char *commid_path, int language);
+int gow3gpu_trophy_unlocked(int id, int64_t unix_time);
+int gow3gpu_trophy_platinum_due(void);
 /* Issue #4: the game settings object pointer slot and the music volume offset in that object. */
 void gow3gpu_music_volume_register(uintptr_t *slot, unsigned offset);
 /* The Music setting in percent (100: the game's own value). */

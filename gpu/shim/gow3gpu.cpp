@@ -446,12 +446,17 @@ extern "C" int gow3gpu_music_volume(void) {
 
 // OWL trophies (gow3_trophy.h): the icons come from the player's own trophy file; the overlay
 // draws the pop-up and the Trophies page.
-extern "C" void gow3gpu_trophy_setup(const char* trp_path, const int64_t* unlocked_time, int count) {
-    Gow3Trophy::Setup(trp_path, unlocked_time, count);
+extern "C" void gow3gpu_trophy_setup(const char* trp_path, const int64_t* unlocked_time, int count,
+                                     const char* key_path, const char* commid_path, int language) {
+    Gow3Trophy::Setup(trp_path, unlocked_time, count, key_path, commid_path, language);
 }
 
-extern "C" void gow3gpu_trophy_unlocked(int id, int64_t unix_time) {
-    Gow3Trophy::Unlocked(id, unix_time, Gow3Settings::Get().trophy_popups.load());
+extern "C" int gow3gpu_trophy_unlocked(int id, int64_t unix_time) {
+    return Gow3Trophy::Unlocked(id, unix_time, Gow3Settings::Get().trophy_popups.load());
+}
+
+extern "C" int gow3gpu_trophy_platinum_due(void) {
+    return Gow3Trophy::PlatinumDue();
 }
 
 extern "C" void gow3gpu_music_volume_register(uintptr_t* slot, unsigned offset) {

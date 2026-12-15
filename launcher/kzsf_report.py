@@ -133,6 +133,16 @@ def system_text(core):
 
 # -- bug report -----------------------------------------------------------------------------------
 
+# The player's trophy key (user/trophy/key.txt, kzsf_trophy.py) and anything like it never goes into a
+# report: the zip only takes the files named in make_bug_report, and this is the second lock on that door.
+PRIVATE_FILE = re.compile(r'(?i)(^|[\\/])(trophy[\\/]|key\.txt$|commid\.txt$|[^\\/]*\.key$)')
+
+
+def never_in_report(name):
+    """True for a file name or path that must not be put in the zip (the trophy key and its folder)."""
+    return bool(PRIVATE_FILE.search(str(name)))
+
+
 def sessions(core):
     """The log folders of the runs, newest first (their names are the start time)."""
     try:
@@ -172,7 +182,7 @@ def make_bug_report(core):
     files += [(name, core.USER_DIR / name) for name in ('launcher.log', 'settings.ini', 'launcher.json')]
     entries = [('system.txt', scrub(system_text(core)))]
     for name, path in files:
-        if path.is_file():
+        if path.is_file() and not never_in_report(name) and not never_in_report(path):
             entries.append((name, _scrubbed_file(path)))
     if kzsf_health is not None:
         try:

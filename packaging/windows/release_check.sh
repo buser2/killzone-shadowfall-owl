@@ -101,7 +101,7 @@ else:
     say(level, f'against {previous} ({len(before)} files): {difference:+d} files, '
                f'{len(added)} added, {len(removed)} removed', changes)
 
-game, personal, secrets = [], [], []
+game, personal, secrets, trophy_keys = [], [], [], []
 key_block = re.compile(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----\r?\n[A-Za-z0-9+/=]{20}')
 token = re.compile(rb'\b(ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|sk-[A-Za-z0-9_-]{40,})')
 with zipfile.ZipFile(zip_path) as z:
@@ -117,6 +117,9 @@ with zipfile.ZipFile(zip_path) as z:
         if ({'user', 'savedata', 'cache'} & set(folders) or base == 'launcher.json'
                 or re.search(r'\.(log|ini|sav|dmp)$', base)):
             personal.append(name)
+        # The player's own trophy key (user/trophy/key.txt) and the cached Communication ID next to it.
+        if base in ('key.txt', 'commid.txt', 'trophykey.txt') or 'trophy' in folders:
+            trophy_keys.append(name)
         if (base == '.env' or base.startswith('.env.') or base.startswith('id_rsa') or base.startswith('id_ed25519')
                 or re.search(r'\.(env|pem|key|pfx|p12|ppk)$', base)):
             secrets.append(name)
@@ -128,7 +131,8 @@ with zipfile.ZipFile(zip_path) as z:
 for found, good, bad in (
         (game, 'no game files (eboot.bin, sce_sys, sce_module, .core, .prx, .pkg)', 'game files'),
         (personal, 'no user data (user/, saves, settings, logs)', 'user data'),
-        (secrets, 'no .env or keys', '.env, keys or tokens')):
+        (secrets, 'no .env or keys', '.env, keys or tokens'),
+        (trophy_keys, 'no trophy key file (key.txt, commid.txt, a trophy folder)', 'a trophy key file')):
     if found:
         say('FAIL', f'the zip holds {bad}:', found)
     else:

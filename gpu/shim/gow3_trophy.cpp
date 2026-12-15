@@ -6,6 +6,7 @@
 #include <ctime>
 #include <deque>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -110,6 +111,57 @@ bool LoadIndex(const char* path, Index& out) {
     return ok && !out.icons.empty();
 }
 
+bool ReadEntry(const char* path, const char* name, std::vector<unsigned char>& bytes) {
+    bytes.clear();
+    if (!path || !*path || !name) {
+        return false;
+    }
+    const uint64_t file_size = FileSize(path);
+    if (file_size < kHeaderSize || file_size > kMaxFileBytes) {
+        return false;
+    }
+    std::FILE* file = std::fopen(path, "rb");
+    if (!file) {
+        return false;
+    }
+    bool ok = false;
+    unsigned char header[kHeaderSize];
+    if (std::fread(header, 1, sizeof(header), file) == sizeof(header) && Be32(header) == kMagic) {
+        const uint32_t count = Be32(header + 16), entry_size = Be32(header + 20);
+        const uint64_t table_end = uint64_t(kHeaderSize) + uint64_t(count) * kEntrySize;
+        if (count <= kMaxEntries && entry_size == kEntrySize && table_end <= file_size) {
+            std::vector<unsigned char> table(size_t(count) * kEntrySize);
+            if (table.empty() || std::fread(table.data(), 1, table.size(), file) == table.size()) {
+                const size_t want = std::strlen(name);
+                for (uint32_t i = 0; i < count && !ok && want > 0 && want < 32; ++i) {
+                    const unsigned char* entry = table.data() + size_t(i) * kEntrySize;
+                    if (std::memchr(entry, 0, 32) != entry + want) {
+                        continue;
+                    }
+                    bool same = true;
+                    for (size_t k = 0; k < want && same; ++k) {
+                        const auto upper = [](unsigned char ch) { return ch >= 'a' && ch <= 'z' ? ch - 32 : ch; };
+                        same = upper(entry[k]) == upper(static_cast<unsigned char>(name[k]));
+                    }
+                    const uint64_t offset = Be64(entry + 32), length = Be64(entry + 40);
+                    if (same && offset <= file_size && length != 0 && length <= file_size - offset &&
+                        length <= kMaxEsfmBytes) {
+                        bytes.resize(size_t(length));
+                        ok = std::fseek(file, long(offset), SEEK_SET) == 0 &&
+                             std::fread(bytes.data(), 1, bytes.size(), file) == bytes.size();
+                        if (!ok) {
+                            bytes.clear();
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    std::fclose(file);
+    return ok;
+}
+
 bool ReadIcon(const char* path, const Index& index, int id, std::vector<unsigned char>& png) {
     png.clear();
     const auto found = std::find_if(index.icons.begin(), index.icons.end(),
@@ -173,6 +225,7 @@ struct State {
     bool worker_running = false;
     std::vector<Decoded> ready;
     std::deque<int> toasts;
+    std::shared_ptr<const Names> names; ///< with the player's key; null without
 };
 
 // Never destroyed: the decoder thread may still run while the process ends.
@@ -232,10 +285,15 @@ void RequestLocked(State& state, int id) {
 
 } // namespace
 
-void Setup(const char* trp_path, const int64_t* unlocked_time, int count) {
+void Setup(const char* trp_path, const int64_t* unlocked_time, int count, const char* key_path,
+           const char* commid_path, int ps4_language) {
     State& state = S();
     Index index;
     const bool has_file = LoadIndex(trp_path, index);
+    std::shared_ptr<const Names> names;
+    if (has_file && key_path) {
+        LoadNames(key_path, trp_path, commid_path, ps4_language, names); // logs its own line
+    }
     int earned = 0;
     std::scoped_lock lock{state.mutex};
     state.path = has_file ? trp_path : "";
@@ -248,6 +306,7 @@ void Setup(const char* trp_path, const int64_t* unlocked_time, int count) {
     state.requested.clear();
     state.pending.clear();
     state.toasts.clear();
+    state.names = std::move(names);
     ++state.generation;
     if (has_file) {
         std::printf("Trophies: %d icons in the game's trophy file, %d earned\n",
@@ -258,14 +317,14 @@ void Setup(const char* trp_path, const int64_t* unlocked_time, int count) {
     }
 }
 
-void Unlocked(int id, int64_t unix_time, bool popup) {
+int Unlocked(int id, int64_t unix_time, bool popup) {
     if (id < 0 || id >= kSlots) {
-        return;
+        return -1;
     }
     State& state = S();
     std::scoped_lock lock{state.mutex};
     if (state.unlocked[id] != 0) {
-        return; // already earned: no second pop-up
+        return -1; // already earned: no second pop-up
     }
     state.unlocked[id] = unix_time > 0 ? unix_time : int64_t(std::time(nullptr));
     RequestLocked(state, id);
@@ -273,6 +332,13 @@ void Unlocked(int id, int64_t unix_time, bool popup) {
         state.toasts.push_back(id);
     }
     std::printf("Trophies: #%d unlocked%s\n", id, popup ? "" : " (pop-up off)");
+    return state.names ? state.names->PlatinumDue(state.unlocked, kSlots) : -1;
+}
+
+int PlatinumDue() {
+    State& state = S();
+    std::scoped_lock lock{state.mutex};
+    return state.names ? state.names->PlatinumDue(state.unlocked, kSlots) : -1;
 }
 
 View Snapshot() {
@@ -285,6 +351,7 @@ View Snapshot() {
     }
     std::copy(std::begin(state.unlocked), std::end(state.unlocked), std::begin(view.unlocked));
     view.generation = state.generation;
+    view.names = state.names;
     return view;
 }
 

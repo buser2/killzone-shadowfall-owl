@@ -71,6 +71,9 @@ function previewApi() {
     cache_confirm_text: () => s.texts.clear_confirm,
     clear_cache: () => ({ ok: true }),
     choose_game: () => ({ game: s.game, art: s.art, icon: s.icon }),
+    save_trophy_key: () => ({ state: 'unchecked', message: s.texts.trophy_key_unchecked, saved: true, trophy: { saved: true } }),
+    choose_trophy_key_file: () => null,
+    remove_trophy_key: () => ({ trophy: { saved: false } }),
     reset_controls: () => s, reset_all: () => s, set_language: () => s,
   };
   return new Proxy({}, { get: (_, name) => (...args) => Promise.resolve(answers[name] ? answers[name](...args) : null) });
@@ -480,7 +483,7 @@ function homePage() {
       h('button', { onclick: () => api().open('logs') }, icon('file'), T('open_logs')),
       h('button', { onclick: () => action('bug_report') }, icon('alert'), T('bug_report')),
       h('button', { onclick: () => action('benchmark') }, icon('bolt'), T('benchmark'))));
-  return [hero, folder, dlcCard(), setupCard(), quick, h('div.page-note', T('home_hint'))];
+  return [hero, folder, dlcCard(), trophyKeyCard(), setupCard(), quick, h('div.page-note', T('home_hint'))];
 }
 
 // The add-on folders (kzsf_dlc.py) and what was found in them.
@@ -503,6 +506,45 @@ function dlcCard() {
       h('div', d.summary, kinds.map(kind => h('div.dlc-list', `${kind}: ${
         d.addons.filter(a => a[0] === kind).map(a => a[1]).join(', ')}`)),
         d.problems.map(line => h('div.dlc-list', line)))) : null);
+}
+
+// The optional trophy key (kzsf_trophy.py): real PS4 trophy names. The key is checked against the
+// player's own trophy file and kept in user/trophy/key.txt on this PC only; the page never stores it.
+function trophyKeyCard() {
+  const k = S.trophy || { saved: false };
+  const st = ui.trophyStatus;
+  const input = textInput(ui.trophyDraft || '', { type: 'password', placeholder: T('trophy_key_hint'), maxlength: 100 });
+  input.addEventListener('input', () => { ui.trophyDraft = input.value; });
+  const run = async (call, ...args) => {
+    ui.trophyStatus = { level: 'checking', text: T('trophy_key_checking') };
+    renderPage();
+    const r = await api()[call](...args);
+    if (!r) { ui.trophyStatus = null; renderPage(); return; }
+    if (r.trophy) S.trophy = r.trophy;
+    if (r.message) {
+      ui.trophyStatus = { level: r.state === 'ok' ? 'ok' : r.state === 'unchecked' ? 'warn' : 'error', text: r.message };
+    } else {
+      ui.trophyStatus = null;
+    }
+    if (r.saved) ui.trophyDraft = '';
+    renderPage();
+  };
+  const busy = st && st.level === 'checking';
+  const shown = st || (k.saved ? { level: 'ok', text: T('trophy_key_saved') } : null);
+  return h('section.card', h('div.card-head', h('div.card-title', T('trophy_key'))),
+    h('div.folder', input,
+      h('button.btn', { disabled: busy, onclick: () => run('save_trophy_key', input.value) }, T('trophy_key_save')),
+      h('button.btn', { disabled: busy, onclick: () => run('choose_trophy_key_file') }, icon('file'), T('trophy_key_file')),
+      k.saved ? h('button.btn.ghost', { disabled: busy, onclick: async () => {
+        const r = await api().remove_trophy_key();
+        if (r && r.trophy) S.trophy = r.trophy;
+        ui.trophyStatus = null;
+        renderPage();
+      } }, T('trophy_key_remove')) : null),
+    h('div.card-help', { style: 'padding-top:8px' }, helpText(T('trophy_key_help'))),
+    h('div.folder', h('button.btn.ghost', { onclick: () => api().open_url('trophy_key') }, T('trophy_key_where'))),
+    shown ? h(`div.game-state.${shown.level === 'checking' ? 'warn' : shown.level}`,
+      icon(shown.level === 'ok' ? 'check' : shown.level === 'error' ? 'x' : 'alert'), h('div', shown.text)) : null);
 }
 
 // What the game will start with: a few key options and their current choice; a row opens its page.

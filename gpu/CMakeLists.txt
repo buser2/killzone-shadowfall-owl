@@ -344,7 +344,8 @@ target_link_libraries(copy-shader-streamout-test PRIVATE gow3gpu)
 add_executable(png-decode-test EXCLUDE_FROM_ALL ../tests/test_png_decode.cpp shim/gow3_png.cpp)
 target_compile_options(png-decode-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_link_libraries(png-decode-test PRIVATE PkgConfig::FFMPEG)
-add_executable(trophy-test EXCLUDE_FROM_ALL ../tests/test_trophy.cpp shim/gow3_trophy.cpp shim/gow3_png.cpp)
+add_executable(trophy-test EXCLUDE_FROM_ALL ../tests/test_trophy.cpp shim/gow3_trophy.cpp shim/gow3_trophy_names.cpp
+    shim/gow3_png.cpp)
 target_compile_options(trophy-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_link_libraries(trophy-test PRIVATE PkgConfig::FFMPEG)
 add_executable(aliasing-test EXCLUDE_FROM_ALL ../tests/test_aliasing.cpp
