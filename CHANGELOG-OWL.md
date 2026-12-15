@@ -4,43 +4,55 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
-## OWL 1.1 (unreleased, in progress)
+## OWL 1.1.0 (unreleased)
 
+- First-run shader warm-up from your own game files, on by default: an empty shader cache is filled
+  before the game from a shipped list (hashes, offsets and pipeline state, no game code) and then
+  precompiled. Tested as a new player (empty OWL and NVIDIA driver caches, RTX card): 3296
+  pipelines built before the first frame, about 45 s once. A cache that already holds something is
+  left alone. `GOW3_WARMUP_SEED=0` turns it off; `GOW3_WARMUP_VERIFY=1` checks the rebuild against
+  your cache. Adapted from Mevlock's first-run warm-up in
+  [uncharted_pc](https://github.com/Mevlock/uncharted_pc-dev) (GPL-2.0-or-later).
+- Fixed: the startup precompile deleted the cache records of every object-motion pipeline. The
+  newest copy of each is now kept.
+- DLC: "DLC folders" in the launcher; add-ons found by their param.sfo, reported as installed,
+  their folders mounted (map packs, co-op packs, skins and unlocks from the player's own dumps).
 - In-game menu (Insert) reorganised: new Image, Sound, Mouse & keyboard and Controller tabs.
 - Key and controller-button bindings can be changed in the game menu; they apply at once and are
   the same settings the launcher uses (on-screen key icons can show the old key until a restart).
+  The launcher reloads the settings after a game run, so in-game changes are not overwritten.
 - DualSense / DualShock 4 light strip: the game's colours, your own colour, or off (menu and
-  launcher). GOW3_LIGHTBAR_LOG=1 logs every colour the game sends.
+  launcher). `GOW3_LIGHTBAR_LOG=1` logs every colour the game sends.
 - Fixed: controller remaps to South/East/West/North or the back paddles were ignored.
 - Controller: OWL stick aiming (on by default). The game's own right-stick curve turns 6 deg/s at
   half deflection and 55 at 95%, then jumps to 123 deg/s at the edge (measured with a scripted
-  stick, GOW3_MOUSE_TEST_STICK=1). The right stick now goes through the same linear look path as
+  stick, `GOW3_MOUSE_TEST_STICK=1`). The right stick now goes through the same linear look path as
   the mouse: stick sensitivity 20-400% (100% = about 200 deg/s at full tilt) and a response curve
   (1.0 linear to 3.0, 1.6 default). Off restores the game's own curve. In-game menu and launcher.
-- RecompLauncher support (`recomplauncher.json`): it installs and updates OWL (OWL's own updates
-  are off then), passes your game and update folders, offers the main graphics settings, backs up
-  saves, and in Big Picture starts straight into the game.
-- Launcher "Check my setup": game files and version/region, paths, driver, Vulkan, VRAM, disk
-  space, WebView2, overlays, each with a fix in plain words.
-- Launcher "Make bug report" (a zip of logs and settings, user folder paths removed) and a
-  benchmark view.
+- Photo mode (F8): free camera on, the world frozen, the HUD hidden; F8 again puts everything
+  back.
 - Sound output: Auto / Stereo / 7.1 surround. 7.1 sends the game's full 7.1 mix through Windows
   spatial sound (Dolby Atmos for Headphones, Windows Sonic, DTS Headphone:X).
 - Frame pacing: frames shown on an even rhythm (flip pacer, adapted from tabnul's pacer in the
   Shadow of the Colossus PC port, GPL-2.0), and no frame cap on loading screens.
-- DLC: "DLC folders" in the launcher; add-ons found by their param.sfo, reported as installed,
-  their folders mounted (map packs, co-op packs, skins and unlocks from the player's own dumps).
+- Present mode setting: Auto / VSync (FIFO) / Mailbox / Immediate, live from the Insert menu and
+  in the launcher.
 - Thread placement on Intel hybrid CPUs: the GPU threads get performance cores of their own
   (before, pinning turned itself off on CPUs like the 14900K). Windows efficiency mode (EcoQoS)
-  off and 1 ms timer resolution for the game process (GOW3_POWER_TWEAKS=0 turns both off).
+  off and 1 ms timer resolution for the game process (`GOW3_POWER_TWEAKS=0` turns both off).
+- Launcher "Check my setup": game files and version/region, paths, driver, Vulkan, VRAM, disk
+  space, WebView2, overlays, each with a fix in plain words.
+- Launcher "Make bug report" (a zip of logs and settings, user folder paths removed) and a
+  benchmark view.
+- Launcher auto-undo: when the game ends with an error and the options changed since the last run
+  that lasted 60 s, the launcher offers to restore them.
+- Launcher: the AI texture pack in use is shown in Current setup.
+- RecompLauncher support (`recomplauncher.json`): it installs and updates OWL (OWL's own updates
+  are off then), passes your game and update folders, offers the main graphics settings, backs up
+  saves, and in Big Picture starts straight into the game. `launcher.log` is still written, and
+  game folders with non-Western letters no longer stop the launcher.
 - Hardware-report issue form; bug-report forms ask for the right log files.
-- Shader warm-up from your own game files (experimental, off unless asked for with
-  GOW3_WARMUP_SEED=1): an empty shader cache is filled before the game from a shipped list
-  (hashes, offsets and pipeline state, no game code) and then precompiled. GOW3_WARMUP_VERIFY=1
-  checks the rebuild against your cache. Adapted from Mevlock's first-run warm-up in
-  [uncharted_pc](https://github.com/Mevlock/uncharted_pc-dev) (GPL-2.0-or-later).
-- Fixed: the startup precompile deleted the cache records of every object-motion pipeline. The
-  newest copy of each is now kept.
+- Release check script (`packaging/windows/release_check.sh`).
 - Tests: the C/C++ tests build and pass on Windows again (new `runtime-test` and `sema-test`
   targets; out-of-date expectations brought up to the current behaviour).
 
