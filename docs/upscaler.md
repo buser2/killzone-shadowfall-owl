@@ -6,7 +6,7 @@
 > available. Descriptions below of live selectors, experimental switches, assets and validation
 > runs are historical, not instructions for enabling these features in the current release.
 > The God of War III frame map remains useful for research. For current player instructions,
-> see the [README](../README.md) and [release notes](https://github.com/FelipePrado0/gow3_pc/releases/latest).
+> see the [README](../README.md) and [release notes](release-notes/).
 
 ## Native TAA and missing FSR 4 assets (2026-10-01)
 
