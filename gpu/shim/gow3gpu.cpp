@@ -2,6 +2,7 @@
 // gow3: glue between the C loader and the vendored shadPS4 video core.
 #include "gow3_overlay.h"
 #include "gow3_png.h"
+#include "gow3_trophy.h"
 #include "gow3_settings.h"
 #include "gow3_copy.h"
 #ifndef _WIN32
@@ -443,14 +444,14 @@ extern "C" int gow3gpu_music_volume(void) {
     return Gow3Settings::Get().music_volume.load();
 }
 
-// OWL trophies: a plain notice for now; the icon pop-up and the Trophies page build on these.
+// OWL trophies (gow3_trophy.h): the icons come from the player's own trophy file; the overlay
+// draws the pop-up and the Trophies page.
 extern "C" void gow3gpu_trophy_setup(const char* trp_path, const int64_t* unlocked_time, int count) {
-    (void)trp_path; (void)unlocked_time; (void)count;
+    Gow3Trophy::Setup(trp_path, unlocked_time, count);
 }
 
 extern "C" void gow3gpu_trophy_unlocked(int id, int64_t unix_time) {
-    (void)unix_time;
-    Gow3Overlay::ShowNotice("Trophy unlocked (#" + std::to_string(id) + ")", 5000);
+    Gow3Trophy::Unlocked(id, unix_time, Gow3Settings::Get().trophy_popups.load());
 }
 
 extern "C" void gow3gpu_music_volume_register(uintptr_t* slot, unsigned offset) {

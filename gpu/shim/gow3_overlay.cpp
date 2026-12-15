@@ -21,6 +21,7 @@
 #include "gow3_bindings.h"
 #include "gow3_graphics.h"
 #include "gow3_perf_stats.h"
+#include "gow3_trophy.h"
 
 extern "C" void runtime_restart(void); // src/probe.c: starts run.py again, ends this process
 #include "common/elf_info.h"
@@ -120,6 +121,13 @@ std::vector<Gow3Png::Image> choice_pictures;
 std::vector<ImTextureData*> choice_textures, choice_retired;
 std::atomic<bool> choice_retiring{false};
 float base_scale = 1.0f;
+// OWL trophies: icon textures by trophy id (null: no usable icon), made on the present thread from what
+// gow3_trophy.h decoded, and the pop-up being shown (toast_id -1: none; toast_start 0: waiting for its icon).
+std::unordered_map<int, ImTextureData*> trophy_textures;
+int toast_id = -1;
+s64 toast_start = 0, toast_icon_wait = 0; // steady_clock milliseconds
+bool toast_expects_icon = false;
+std::atomic<bool> toast_active{false};
 
 // Present rate for the FPS counter.
 std::chrono::steady_clock::time_point last_present{};
@@ -1152,6 +1160,81 @@ void OverlayTab() {
     }
 }
 
+// OWL 1.2: the trophies of the game, from the icons in the player's own trophy file. The names are
+// encrypted in that file, so a trophy is shown by its number.
+void TrophiesTab() {
+    auto& s = Gow3Settings::Get();
+    ImGui::SeparatorText("Pop-ups");
+    if (BeginRows("##trophy_popups")) {
+        CheckRow("Trophy pop-ups", s.trophy_popups,
+                 "A small notice in the top right corner when you earn a trophy. They are listed here either way.");
+        ImGui::EndTable();
+    }
+    ImGui::SeparatorText("Trophies");
+    const Gow3Trophy::View view = Gow3Trophy::Snapshot();
+    if (!view.has_file) {
+        ImGui::TextWrapped("Trophies need the game's own trophy file (sce_sys/trophy/trophy00.trp), which was not "
+                           "found in the game folder.");
+        return;
+    }
+    Gow3Trophy::RequestAllIcons();
+    int earned = 0;
+    for (const int id : view.ids) {
+        earned += view.unlocked[id] != 0;
+    }
+    ImGui::Text("%d of %d earned", earned, int(view.ids.size()));
+    ImGui::Spacing();
+
+    static const char* const widest_date = "0000-00-00";
+    const float icon = 72.0f * base_scale, pad = 6.0f * base_scale;
+    const float line = ImGui::GetTextLineHeight();
+    const ImVec2 cell(std::max(icon, ImGui::CalcTextSize(widest_date).x) + pad * 2.0f,
+                      pad + icon + pad * 0.5f + line * 2.0f + pad);
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const int columns = std::max(1, int((ImGui::GetContentRegionAvail().x + spacing) / (cell.x + spacing)));
+    static std::string cell_help;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    int index = 0;
+    for (const int id : view.ids) {
+        if (index++ % columns) {
+            ImGui::SameLine();
+        }
+        ImGui::PushID(id);
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        // A Selectable makes the cell reachable with the arrows / D-pad and shows the focus.
+        ImGui::Selectable("##cell", false, 0, cell);
+        const bool earned_one = view.unlocked[id] != 0;
+        const std::string date = Gow3Trophy::FormatDate(view.unlocked[id]);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || ImGui::IsItemFocused()) {
+            cell_help = "Trophy #" + std::to_string(id) + (earned_one ? (date.empty() ? ": earned." : ": earned " + date + ".")
+                                                                      : ": not earned yet.");
+            footer_help = cell_help.c_str();
+        }
+        const ImVec2 a(origin.x + (cell.x - icon) * 0.5f, origin.y + pad), b(a.x + icon, a.y + icon);
+        const auto found = trophy_textures.find(id);
+        if (found != trophy_textures.end() && found->second) {
+            draw->AddImage(found->second->GetTexRef(), a, b, ImVec2(0, 0), ImVec2(1, 1),
+                           earned_one ? IM_COL32_WHITE : IM_COL32(150, 150, 150, 255));
+        } else {
+            draw->AddRectFilled(a, b, IM_COL32(60, 60, 60, 255), 4.0f * base_scale);
+        }
+        if (!earned_one) {
+            draw->AddRectFilled(a, b, IM_COL32(30, 30, 30, 150)); // locked: greyed
+        }
+        const auto centered = [&](float y, ImU32 color, const char* text) {
+            draw->AddText(ImVec2(origin.x + (cell.x - ImGui::CalcTextSize(text).x) * 0.5f, y), color, text);
+        };
+        char number[16];
+        std::snprintf(number, sizeof(number), "#%d", id);
+        const float text_y = origin.y + pad + icon + pad * 0.5f;
+        centered(text_y, ImGui::GetColorU32(earned_one ? ImGuiCol_Text : ImGuiCol_TextDisabled), number);
+        if (!date.empty()) {
+            centered(text_y + line, IM_COL32(217, 184, 115, 255), date.c_str());
+        }
+        ImGui::PopID();
+    }
+}
+
 // Startup options changed since this launch (applied by "Apply and restart").
 int RestartChanges() {
     const auto& s = Gow3Settings::Get();
@@ -1288,7 +1371,7 @@ void Menu() {
         return;
     }
     footer_help = nullptr;
-    enum Tab { Image, Sound, MouseKeyboard, Controller, Performance, Overlay, Cheats, TabCount };
+    enum Tab { Image, Sound, MouseKeyboard, Controller, Performance, Overlay, Cheats, Trophies, TabCount };
     const ImGuiIO& io = ImGui::GetIO();
     if (!io.WantTextInput) {
         const int step = ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ? 1
@@ -1302,7 +1385,8 @@ void Menu() {
     const float footer = ImGui::GetFrameHeightWithSpacing() * 2.0f + ImGui::GetTextLineHeightWithSpacing() * 2.0f;
     if (ImGui::BeginTabBar("##tabs")) {
         static const char* const tab_names[TabCount] = {"Image",       "Sound",   "Mouse & keyboard", "Controller",
-                                                        "Performance", "Overlay", "Cheats"};
+                                                        "Performance", "Overlay", "Cheats",
+                                                        "Trophies"};
         for (int tab = 0; tab < TabCount; ++tab) {
             const ImGuiTabItemFlags flags = requested_tab == tab ? ImGuiTabItemFlags_SetSelected : 0;
             if (!ImGui::BeginTabItem(tab_names[tab], nullptr, flags)) {
@@ -1324,6 +1408,7 @@ void Menu() {
                 case Performance: PerformanceTab(); break;
                 case Overlay: OverlayTab(); break;
                 case Cheats: CheatsTab(); break;
+                case Trophies: TrophiesTab(); break;
                 }
             }
             ImGui::EndChild();
@@ -1546,6 +1631,73 @@ void Notice() {
     ImGui::End();
 }
 
+// OWL 1.2: the pop-up for an earned trophy: its icon, "Trophy unlocked" and its number, in the top
+// right corner for about 5 seconds with a short fade. Several earned together wait their turn.
+void TrophyToast() {
+    constexpr s64 kShowMs = 5000, kFadeInMs = 250, kFadeOutMs = 600, kIconWaitMs = 1500;
+    const s64 now = NowMs();
+    if (toast_id >= 0 && toast_start && now >= toast_start + kShowMs) {
+        toast_id = -1;
+        toast_active = false;
+    }
+    if (toast_id < 0) {
+        int id = 0;
+        if (!Gow3Trophy::PopToast(id)) {
+            return;
+        }
+        const Gow3Trophy::View view = Gow3Trophy::Snapshot();
+        toast_id = id;
+        toast_start = 0;
+        toast_icon_wait = now + kIconWaitMs;
+        toast_expects_icon = std::find(view.ids.begin(), view.ids.end(), id) != view.ids.end();
+        toast_active = true;
+    }
+    const auto found = trophy_textures.find(toast_id);
+    ImTextureData* tex = found != trophy_textures.end() ? found->second : nullptr;
+    if (!toast_start) {
+        // The icon is decoded in the background: shown as soon as it is ready (a moment at most).
+        if (toast_expects_icon && found == trophy_textures.end() && now < toast_icon_wait) {
+            return;
+        }
+        toast_start = now;
+    }
+    const s64 age = now - toast_start;
+    const float alpha = std::clamp(std::min(float(age) / float(kFadeInMs), float(kShowMs - age) / float(kFadeOutMs)),
+                                   0.0f, 1.0f);
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const float pad = 12.0f * base_scale;
+    float top = viewport->WorkPos.y + pad;
+    // The performance overlay's usual corner is the same: the pop-up sits below it.
+    if (Gow3Settings::Get().show_fps && !menu_open && Gow3Settings::Get().overlay_corner == 1) {
+        if (const ImGuiWindow* fps = ImGui::FindWindowByName("##fps"); fps && fps->WasActive) {
+            top += fps->Size.y + pad * 0.5f;
+        }
+    }
+    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - pad, top), ImGuiCond_Always,
+                            ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.88f);
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
+    ImGui::Begin("##trophy_toast", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
+                     ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings);
+    const float icon = 64.0f * base_scale;
+    if (tex) {
+        ImGui::Image(tex->GetTexRef(), ImVec2(icon, icon));
+        ImGui::SameLine();
+    }
+    ImGui::BeginGroup();
+    if (tex) {
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (icon - ImGui::GetTextLineHeightWithSpacing() * 2.0f) * 0.5f));
+    }
+    ImGui::TextColored(ImVec4(0.85f, 0.72f, 0.45f, 1.0f), "Trophy unlocked");
+    ImGui::Text("Trophy #%d", toast_id);
+    ImGui::Dummy(ImVec2(130.0f * base_scale, 0.0f));
+    ImGui::EndGroup();
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
 } // namespace
 
 void ShowNotice(const std::string& text, int milliseconds) {
@@ -1703,6 +1855,23 @@ void UpdateChoiceTextures() {
         return true;
     });
     choice_retiring = !choice_retired.empty();
+}
+
+// imgui_mutex held, before NewFrame: icons the decoder finished become textures (kept for the run;
+// an icon that could not be decoded gets a null entry so nothing waits for it).
+void UpdateTrophyTextures() {
+    std::vector<Gow3Trophy::Decoded> done;
+    Gow3Trophy::TakeDecoded(done);
+    for (const Gow3Trophy::Decoded& item : done) {
+        ImTextureData* tex = nullptr;
+        if (!item.image.rgba.empty()) {
+            tex = IM_NEW(ImTextureData)();
+            tex->Create(ImTextureFormat_RGBA32, item.image.width, item.image.height);
+            std::memcpy(tex->GetPixels(), item.image.rgba.data(), item.image.rgba.size());
+            ImGui::RegisterUserTexture(tex);
+        }
+        trophy_textures[item.id] = tex;
+    }
 }
 
 // The save list takes the keys and buttons that move and confirm; the rest stays with the game
@@ -1978,7 +2147,8 @@ void SetLoadingStage(const char* stage) {
 bool Visible() {
     const auto& s = Gow3Settings::Get();
     return initialized && (loading || background_total || menu_open || quick_open || text_entry_active ||
-                           choice_active || choice_retiring || s.show_fps || NoticeActive() || HintActive());
+                           choice_active || choice_retiring || s.show_fps || NoticeActive() || HintActive() ||
+                           toast_active || Gow3Trophy::HasToast());
 }
 
 bool CapturesInput() {
@@ -2197,6 +2367,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     }
 
     UpdateChoiceTextures();
+    UpdateTrophyTextures();
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
     if (loading) {
@@ -2217,6 +2388,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     if (NoticeActive()) {
         Notice();
     }
+    TrophyToast();
     if (!loading && !menu_open) {
     }
     if (background_total && !loading && !menu_open) {

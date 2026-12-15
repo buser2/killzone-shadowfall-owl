@@ -216,6 +216,7 @@ TEXTS = {
         'pad_look_curve_help': '10: lineal. Más alto: puntería más fina cerca del centro y más rápida en el borde. '
                                '16 por defecto.',
         'quick_menu': 'Mantener Select/Share: menú rápido', 'quick_menu_hint': 'Consejos al iniciar',
+        'trophy_popups': 'Aviso al ganar un trofeo',
         'menu_combo': 'Botones que abren el menú del port',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'Ninguno (solo Insert)'],
         'quick_menu_help': 'Mantenerlo apretado ~1 segundo abre Continuar / Ajustes / Salir del juego desde el '
@@ -489,6 +490,7 @@ TEXTS = {
         'pad_look_sens': 'Stick sensitivity', 'pad_look_curve': 'Stick response curve',
         'pad_look_curve_help': '10: linear. Higher: finer aim near the centre, faster at the edge. 16 by default.',
         'quick_menu': 'Hold Select/Share: quick menu', 'quick_menu_hint': 'Tips at startup',
+        'trophy_popups': 'Trophy pop-ups',
         'menu_combo': 'Buttons that open the port menu',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'None (Insert only)'],
         'quick_menu_help': 'Holding it about a second opens Resume / Settings / Exit game from the controller; '
@@ -979,7 +981,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_look': True, 'pad_look_sens': 100, 'pad_look_curve': 16,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
-                     'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom'}
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
@@ -1210,6 +1212,7 @@ SHARED_SETTINGS = {
     'light_strip_color': (str, light_color),
     'quick_menu': (bool, lambda v: '1' if v else '0'),
     'quick_menu_hint': (bool, lambda v: '1' if v else '0'),
+    'trophy_popups': (bool, lambda v: '1' if v else '0'),
     'menu_combo': (int, lambda v: str(max(0, min(3, int(v))))),
     'prompt_style': (int, lambda v: str(int(v))),
     # Quality mode: the in-game menu switches it live between reduced modes, or for the next start.
@@ -2331,15 +2334,19 @@ class Launcher:
         row.pack(fill='x', pady=(self.px(8), 0))
         quick = tk.BooleanVar(value=bool(self.settings.get('quick_menu', True)))
         hint = tk.BooleanVar(value=bool(self.settings.get('quick_menu_hint', True)))
+        trophies = tk.BooleanVar(value=bool(self.settings.get('trophy_popups', True)))
 
         def changed():
             self.settings['quick_menu'] = quick.get()
             self.settings['quick_menu_hint'] = hint.get()
+            self.settings['trophy_popups'] = trophies.get()
             save_launcher(self.settings)
         self.ttk.Checkbutton(row, text=tr('quick_menu'), variable=quick, command=changed).pack(side='left')
         self.ttk.Checkbutton(row, text=tr('quick_menu_hint'), variable=hint, command=changed).pack(
             side='left', padx=(self.px(24), 0))
-        self.images['quick_menu_vars'] = (quick, hint)
+        self.ttk.Checkbutton(row, text=tr('trophy_popups'), variable=trophies, command=changed).pack(
+            side='left', padx=(self.px(24), 0))
+        self.images['quick_menu_vars'] = (quick, hint, trophies)
         self.note(parent, tr('quick_menu_help'))
 
     def mouse_section(self, parent):
@@ -2809,7 +2816,7 @@ class Launcher:
                              nowait_writes=True, fast_locks=True,
                              res_method='upscale', frame_gen='off', ultrawide='off',
                              discord_rpc=True, pad_dead_zone=0, pad_speaker=100, fov=100, sound_output='auto',
-                             quick_menu=True, quick_menu_hint=True)
+                             quick_menu=True, quick_menu_hint=True, trophy_popups=True)
         save_launcher(self.settings)
         self.show_tab('advanced')
 
