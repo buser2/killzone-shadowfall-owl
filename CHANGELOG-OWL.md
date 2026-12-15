@@ -12,6 +12,11 @@ to build.
   setup warns when one of them has FSR 3.1 upscaling or frame generation chosen, with a button to switch
   to native rendering. RX 7000 keeps FSR 3.1, RX 9000 keeps FSR 4, GeForce RTX keeps DLSS. A workaround,
   not the fix. Multiplayer rooms still use FSR as anti-aliasing. Not tested in game.
+- A game language counts only when its `localcachepink/lumps/<language>` folder holds
+  `assets_description.defaultsp_defaultsp_speech.core` (or its `.core.patch`, in the game or the update
+  folder). The European release (CUSA00002) stops at the start of the campaign without that file; Auto and
+  the Game language list now skip such languages, a saved incomplete one falls back like Auto, and Check my
+  setup names the incomplete languages (Lesca's issues #47, #53, #108). Not tested in game.
 
 - Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
   the in-game menu, Mouse & keyboard and Controller tabs; live):
