@@ -213,7 +213,7 @@ WEB_TEXTS = {
                     'move_forward': 'Forward', 'move_back': 'Back', 'move_left': 'Left', 'move_right': 'Right',
                     'swipe_up': 'Swipe up', 'swipe_down': 'Swipe down', 'swipe_left': 'Swipe left',
                     'swipe_right': 'Swipe right'},
-        # OWL 1.0 launcher tidy-up (these win over the entries above and the Tk window's texts).
+        # OWL 1.0 launcher tidy-up (these win over the entries above and the shared texts).
         'tab_display': 'Display', 'tab_graphics': 'Graphics',
         'sec_screen': 'Screen', 'sec_frames': 'Frame rate', 'sec_hdr': 'HDR',
         'render_res': 'Output resolution',
@@ -282,13 +282,6 @@ WEB_TEXTS = {
                              'renders at full resolution (Quality, Balanced and Performance are campaign-only '
                              'for now).',
     },
-}
-# Places the Tk window's texts name that are elsewhere here.
-WEB_REPLACE = {
-    'es': (('(Avanzado → Método de resolución)', '(Escalado → Método)'), ('(Avanzado → Método)', '(Escalado → Método)'),
-           (' Método en Avanzado.', ''), ('(pestaña Juego)', '(Inicio)')),
-    'en': (('(Advanced → Resolution method)', '(Upscaling → Method)'), ('(Advanced → Method)', '(Upscaling → Method)'),
-           (' Method under Advanced.', ''), ('(Game tab)', '(Home)')),
 }
 # The window's colours (style.css [data-theme]) and its background while the page loads.
 THEMES = {'vektan': '#0b0f13', 'helghast': '#070606'}
@@ -412,8 +405,6 @@ class Api:
             text = text.format(**values)
         if text is None:
             text = core.tr(key, **values)
-            for old, new in WEB_REPLACE.get(core.LANG, ()) if isinstance(text, str) else ():
-                text = text.replace(old, new)
         return text
 
     def _pages(self):
@@ -1352,7 +1343,7 @@ def dark_title_bar(window):
 
 
 def run(core):
-    """Shows the launcher; False when this window cannot be used (the Tk one opens instead)."""
+    """Shows the launcher; False when this window cannot be used."""
     if not available():
         return False
     import webview
@@ -1378,7 +1369,7 @@ def run(core):
     window.events.closed += closed.set
 
     def watchdog():
-        # A page that never drew itself: next time without the GPU, this time the classic window.
+        # A page that never drew itself: next time without the GPU.
         if (not api._shown.wait(25) and not closed.is_set() and
                 launcher.get('launcher_gpu') is not False):
             blank.set()

@@ -327,17 +327,6 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     ++opens;
     pthread_mutex_unlock(&lock);
     if (audio_trace() && strstr(guest,"sound/")) printf("Audio trace: open(%s) -> fd %d, %lld bytes\n",guest,fd,(long long)s.st_size);
-    const char *mod_trace=getenv("GOW3_MOD_TRACE"), *mod_root=getenv("GOW3_MODS_DIR");
-    if (mod_trace && mod_trace[0]=='1' && mod_root) {
-        char actual[PATH_MAX],root[PATH_MAX];
-        static unsigned traced;
-        if (realpath(path,actual) && realpath(mod_root,root)) {
-            size_t n=strlen(root);
-            if (!strncmp(actual,root,n) && (actual[n]=='/' || actual[n]=='\\') &&
-                __atomic_fetch_add(&traced,1,__ATOMIC_RELAXED)<32)
-                printf("Mods: open %s -> %s\n",guest,actual);
-        }
-    }
     return fd;
 }
 static int64_t do_close(int fd) {
@@ -628,12 +617,6 @@ uintptr_t runtime_file_resolve(const char *name) { return RUNTIME_LOOKUP(exports
 int64_t runtime_file_open(const char *p,int f,int m) { return do_open(p,f,m); }
 int64_t runtime_file_close(int fd) { return do_close(fd); }
 int64_t runtime_file_read(int fd,void *b,uint64_t n) { return do_read(fd,b,n); }
-int64_t runtime_file_pread(int fd,void *b,uint64_t n,int64_t o) { return do_pread(fd,b,n,o); }
-int64_t runtime_file_write(int fd,const void *b,uint64_t n) { return do_write(fd,b,n); }
-int64_t runtime_file_lseek(int fd,int64_t o,int w) { return do_lseek(fd,o,w); }
-int64_t runtime_file_stat(const char *p,void *s) { return do_stat(p,s); }
-int64_t runtime_file_fstat(int fd,void *s) { return do_fstat(fd,s); }
-int64_t runtime_file_getdents(int fd,char *b,uint64_t n,int64_t *base) { return do_getdents(fd,b,n,base); }
 int runtime_file_translate(const char *guest,char *out,size_t size) { return translate(guest,out,size); }
 /* The GPU side's loading screen detector (gpu/shim/gow3_pacing.h). */
 uint64_t runtime_file_bytes_read(void) { return __atomic_load_n(&bytes_read,__ATOMIC_RELAXED); }

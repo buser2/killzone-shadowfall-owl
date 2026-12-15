@@ -205,12 +205,11 @@ class HealthTests(unittest.TestCase):
     # -- the rest -----------------------------------------------------------------------------
 
     @unittest.skipUnless(sys.platform == 'win32', 'Windows only')
-    def test_webview_note_only_for_the_classic_window(self):
-        with mock.patch('kzsf_web.webview2_version', return_value=''), \
-                mock.patch.dict(health.os.environ, {'KZSF_LAUNCHER_UI': ''}):
-            self.assertEqual(self.run_one(health.check_webview, ui='tk').status, 'warn')
+    def test_webview_check(self):
+        with mock.patch('kzsf_web.webview2_version', return_value=''):
+            self.assertEqual(self.run_one(health.check_webview).status, 'warn')
         with mock.patch('kzsf_web.webview2_version', return_value='141.0'):
-            self.assertEqual(self.run_one(health.check_webview, ui='web').status, 'ok')
+            self.assertEqual(self.run_one(health.check_webview).status, 'ok')
 
     def test_overlays(self):
         paths = [r'C:\Program Files (x86)\Steam\SteamOverlayVulkanLayer64.json', r'C:\x\RTSSVkLayer64.json',

@@ -22,7 +22,6 @@ perf.data
 /docs/route_run.log
 mods.json
 patches.json
-!launcher/gow3.png
 # Killzone Shadow Fall port: local build logs, the frozen play copy, and the icon made from the
 # player's own dump (packaging/windows/make_kzsf_icon.py)
 out_build.log

@@ -165,12 +165,8 @@ TEXTS = {
 
         'webview_title': 'Ventana del launcher',
         'webview_ok': 'Edge WebView2 {ver}.',
-        'webview_missing': 'Falta Edge WebView2, por eso se abre la ventana clásica. El juego funciona igual.',
+        'webview_missing': 'Falta Edge WebView2, por eso el launcher no puede abrir su ventana. El juego funciona igual.',
         'webview_missing_fix': 'Instala «Edge WebView2 Runtime» de Microsoft y vuelve a abrir OWL.',
-        'webview_classic': 'Ventana clásica, elegida por ti. Edge WebView2 {ver} está instalado.',
-        'webview_failed': 'Edge WebView2 {ver} está instalado, pero la ventana nueva no se abrió. El juego funciona '
-                          'igual.',
-        'webview_failed_fix': 'El motivo está en user/launcher.log: adjúntalo si lo cuentas en GitHub.',
 
         'layers_title': 'Overlays y grabadores',
         'layers_none': 'Ningún programa conocido por dar problemas añade capas a Vulkan.',
@@ -283,12 +279,8 @@ TEXTS = {
 
         'webview_title': 'Launcher window',
         'webview_ok': 'Edge WebView2 {ver}.',
-        'webview_missing': 'Edge WebView2 is missing, so the classic window opens. The game works the same.',
+        'webview_missing': 'Edge WebView2 is missing, so the launcher cannot open its window. The game works the same.',
         'webview_missing_fix': 'Install Microsoft\'s "Edge WebView2 Runtime" and open OWL again.',
-        'webview_classic': 'Classic window, chosen by you. Edge WebView2 {ver} is installed.',
-        'webview_failed': 'Edge WebView2 {ver} is installed, but the new window did not open. The game works the '
-                          'same.',
-        'webview_failed_fix': 'user/launcher.log says why: attach it if you report this on GitHub.',
 
         'layers_title': 'Overlays and recorders',
         'layers_none': 'No program known to cause trouble adds Vulkan layers.',
@@ -754,13 +746,9 @@ def check_webview(ctx):
         return None
     import kzsf_web
     version = kzsf_web.webview2_version()
-    if ctx.ui == 'web':
-        return ctx.check('webview', OK, ctx.t('webview_ok', ver=version))
     if not version:
         return ctx.check('webview', WARN, ctx.t('webview_missing'), ctx.t('webview_missing_fix'), 'webview2')
-    if os.environ.get('KZSF_LAUNCHER_UI', '').lower() == 'tk':
-        return ctx.check('webview', OK, ctx.t('webview_classic', ver=version))
-    return ctx.check('webview', WARN, ctx.t('webview_failed', ver=version), ctx.t('webview_failed_fix'))
+    return ctx.check('webview', OK, ctx.t('webview_ok', ver=version))
 
 
 def implicit_layers():
@@ -881,8 +869,7 @@ def report_text(core, settings=None, graphics=None):
     try:
         settings = core.load_launcher() if settings is None else settings
         graphics = core.load_graphics() if graphics is None else graphics
-        ui = 'tk' if os.environ.get('KZSF_LAUNCHER_UI', '').lower() == 'tk' else 'web'
-        shown = view(core, run_checks(Context(core, settings, graphics, ui)))
+        shown = view(core, run_checks(Context(core, settings, graphics, 'web')))
         lines = [f"OWL {core.OWL_VERSION} · {tr(core, 'nav')}: {shown['summary']}"]
         for item in shown['items']:
             lines.append(f"[{item['status'].upper()}] {item['title']}: {item['detail']}")

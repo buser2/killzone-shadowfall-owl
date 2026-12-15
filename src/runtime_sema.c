@@ -57,12 +57,6 @@ static Sema *find(uint32_t id) {
 static void host_check(int e) {
     if (e) { fprintf(stderr,"STOP: semaphore host error %d\n",e); exit(21); }
 }
-/* GOW3_TRACE_SEMA: every creation and blocking wait (deadlock diagnosis). Read once. */
-static int trace_sema(void) {
-    static int value=-1;
-    if (value<0) value=getenv("GOW3_TRACE_SEMA")!=NULL;
-    return value;
-}
 /* Deadlines of kernel semaphore waits (also the Linux condition variables' clock). */
 #define WAIT_CLOCK CLOCK_MONOTONIC
 static uint64_t now_ns(void) {
@@ -148,9 +142,9 @@ static ABI int32_t sem_create(uint32_t *out,const char *name,uint32_t attr,
     const uint32_t id=s->id;
     const size_t number=++created;
     pthread_mutex_unlock(&lock);
-    if (number<=LOGGED_CREATIONS || trace_sema())
+    if (number<=LOGGED_CREATIONS)
         printf("Runtime: semaphore id=%u '%s', attr=%u, initial=%d, max=%d%s\n",id,name,attr,initial,maximum,
-               number==LOGGED_CREATIONS && !trace_sema() ? " (later ones: GOW3_TRACE_SEMA=1)" : "");
+               number==LOGGED_CREATIONS ? " (later ones are not logged)" : "");
     return 0;
 }
 static int32_t wait_count(uint32_t id,int32_t need,uint32_t *timeout,int block) {
@@ -166,7 +160,6 @@ static int32_t wait_count(uint32_t id,int32_t need,uint32_t *timeout,int block) 
     else {
         /* Priority-ordered semaphores (attr 2) are served FIFO: there is no
            PS4 priority scheduler, host threads run at equal priority. */
-        if (trace_sema()) fprintf(stderr,"Runtime: blocking wait on semaphore %u (need %d, count %d)\n",id,need,s->count); /* deadlock diagnosis */
         Waiter w={.need=need,.parker=parker};
         Waiter **tail=&s->first;
         while (*tail) tail=&(*tail)->next;

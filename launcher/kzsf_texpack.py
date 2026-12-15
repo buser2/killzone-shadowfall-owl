@@ -11,7 +11,6 @@ Every step resumes where it stopped.
 """
 import functools
 import hashlib
-import os
 import re
 import shutil
 import subprocess
@@ -44,10 +43,6 @@ def texconv_path(port_dir):
 
 def upscaler_path(port_dir):
     return tools_dir(port_dir) / 'realesrgan' / 'realesrgan-ncnn-vulkan.exe'
-
-
-def tools_ready(port_dir):
-    return texconv_path(port_dir).exists() and upscaler_path(port_dir).exists()
 
 
 def _download(url, sha256, dest, progress, stop):

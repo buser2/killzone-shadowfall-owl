@@ -2,21 +2,17 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Startup graphics options of gow3.ini (gpu/shim/gow3_graphics.h) for run.py.
 
-The in-game menu and the launcher write them; run.py turns them into game patches and
-environment variables at every start, so "Apply and restart" uses the new values. After a
-restart the game confirms them (restart_unconfirmed=0) once it shows frames; when a launch
-never did, the next start goes back to the last confirmed values.
+The in-game menu and the launcher write them; run.py turns them into environment variables at
+every start, so "Apply and restart" uses the new values. After a restart the game confirms them
+(restart_unconfirmed=0) once it shows frames; when a launch never did, the next start goes back to
+the last confirmed values.
 """
 import json
 from pathlib import Path
 
 RESOLUTIONS = ('native', '480p', '720p', '1440p', '1800p', '4K')
-ENGINE_FPS = (60, 120, 240)
-DEFAULTS = {'render_resolution': 'native', 'engine_fps': '120', 'deferred_readback': '1',
+DEFAULTS = {'render_resolution': 'native', 'deferred_readback': '1',
             'stale_readback': '1', 'async_shaders': '1'}
-RESOLUTION_PREFIX = 'Resolution Patch'
-FPS_PREFIX = 'Frame Rate Patch'
-TEXTURE_FIX = 'Bug Fix - Texture Corruption Fix'
 
 
 def read_ini(path):
@@ -56,8 +52,6 @@ def startup_options(ini):
     options = {key: ini.get(key, value) for key, value in DEFAULTS.items()}
     if options['render_resolution'] not in RESOLUTIONS:
         options['render_resolution'] = 'native'
-    if options['engine_fps'] not in {str(f) for f in ENGINE_FPS}:
-        options['engine_fps'] = '120'
     for key in ('deferred_readback', 'stale_readback', 'async_shaders'):
         options[key] = '0' if options[key] == '0' else '1'
     return options
@@ -88,41 +82,13 @@ def prepare(config, state_path):
     return options, reverted
 
 
-def patch_names(names, options, texture_fix_available=True):
-    """The launcher's patch list with the resolution and frame rate patches of `options`."""
-    names = [n for n in names if not n.startswith(RESOLUTION_PREFIX) and not n.startswith(FPS_PREFIX)]
-    resolution = options['render_resolution']
-    if resolution != 'native':
-        names = [n for n in names if n != TEXTURE_FIX] + [f'{RESOLUTION_PREFIX} - {resolution}']
-    elif texture_fix_available and TEXTURE_FIX not in names:
-        names.insert(0, TEXTURE_FIX)
-    if options['engine_fps'] != '60':
-        names.append(f'{FPS_PREFIX} - {options["engine_fps"]} FPS')
-    return names
-
-
 def restrict_to_available(names, available):
-    """names without the patches this XML lacks. A missing frame rate patch is replaced by the
-    highest one it has below the requested rate (the 240 FPS patch of the first XML has no
-    counterpart in the second)."""
+    """names without the patches this XML lacks (each one is reported)."""
     kept = [n for n in names if n in available]
     for name in names:
-        if name in available:
-            continue
-        print(f'Patches: {name} is not available for this game build: skipped', flush=True)
-        if name.startswith(f'{FPS_PREFIX} - '):
-            wanted = int(name.split(' - ')[1].split()[0])
-            lower = [int(n.split(' - ')[1].split()[0]) for n in available if n.startswith(f'{FPS_PREFIX} - ')
-                     and int(n.split(' - ')[1].split()[0]) <= wanted]
-            if lower:
-                kept.append(f'{FPS_PREFIX} - {max(lower)} FPS')
-                print(f'Patches: using {kept[-1]} instead', flush=True)
+        if name not in available:
+            print(f'Patches: {name} is not available for this game build: skipped', flush=True)
     return kept
-
-
-def applied_engine_fps(names):
-    """The engine rate the applied patch list gives: 60 without a frame rate patch."""
-    return max((int(n.split(' - ')[1].split()[0]) for n in names if n.startswith(f'{FPS_PREFIX} - ')), default=60)
 
 
 def environment(options):

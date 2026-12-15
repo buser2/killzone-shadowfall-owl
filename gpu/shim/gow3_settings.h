@@ -153,9 +153,8 @@ struct Values {
     /// the live hook: the upscaler follows a new render size only when it is this one.
     std::atomic<int> scene_applied_width{0}, scene_applied_height{0};
     int startup_frame_gen = 0;
-    // Startup: run.py turns them into patches and environment variables; "Apply and restart".
+    // Startup: run.py turns them into environment variables; "Apply and restart".
     std::atomic<int> render_resolution{0};
-    std::atomic<int> engine_fps{120};
     std::atomic<bool> deferred_readback{true};
     std::atomic<bool> stale_readback{true};
     /// Gow3Graphics::Anisotropies; the samplers read startup_anisotropy.
@@ -164,10 +163,7 @@ struct Values {
     /// Set before an "Apply and restart"; cleared once the new launch shows the game. run.py
     /// restores the previous startup options when a launch never cleared it.
     std::atomic<bool> restart_unconfirmed{false};
-    int startup_render_resolution = 0, startup_engine_fps = 120;
-    /// The engine rate this launch really runs at (run.py's GOW3_ENGINE_FPS): 60 when the frame
-    /// rate patch does not apply to this game build.
-    std::atomic<int> applied_engine_fps{120};
+    int startup_render_resolution = 0;
     bool startup_deferred_readback = true, startup_stale_readback = true;
     // FSR 4 checks (menu): the provider's auto exposure, the jitter sign it is given.
     std::atomic<bool> fsr4_auto_exposure{true};
@@ -261,9 +257,6 @@ bool EffectsNeedRestart();
 /// Writes the file (menu changes).
 void Save();
 
-/// Render resolution divisor of a preset (1.0 native, 1.5 quality, ...).
-float PresetScale(int preset);
-const char* PresetName(int preset);
 const char* UpscalerName(int upscaler);
 const char* FrameGenName(int frame_gen);
 /// The setting's value in gow3.ini: auto, fifo, mailbox, immediate.

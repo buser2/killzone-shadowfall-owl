@@ -7,7 +7,6 @@ a 47 GB game costs a handful of links. Names are matched without regard to case.
 """
 import os
 from pathlib import Path
-import shutil
 import tempfile
 
 from mods import is_link, remove_link

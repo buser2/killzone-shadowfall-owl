@@ -1008,29 +1008,14 @@ void PerformanceTab() {
     if (BeginRows("##live")) {
         static const char* const fps_labels[] = {"30", "60", "120", "144", "240", "Unlimited"};
         ChoiceRow("Frame rate limit", s.fps_limit, fps_labels, G::FpsLimits.data(), int(G::FpsLimits.size()),
-                  "Caps the frame rate. The engine frame rate (below) is the highest it can go.");
-        const int effective = G::EffectiveFps(s.fps_limit, s.applied_engine_fps);
-        // gow3: games without frame rate patches (Killzone) have no engine frame rate to show.
-        static const bool game_patches = [] {
-            const char* env = std::getenv("GOW3_PATCHES_ONLY");
-            const char* fps = std::getenv("GOW3_FPS_PATCHES");
-            return env && env[0] == '1' && !(fps && fps[0] == '0');
-        }();
-        if (game_patches && (s.fps_limit == 0 || effective < s.fps_limit)) {
-            char text[48];
-            std::snprintf(text, sizeof(text), "%d FPS (engine frame rate)", effective);
-            InfoRow("Effective limit", text);
-        }
+                  "Caps the frame rate.");
         // gow3: a vblank-paced session (launcher 30 / 60) cannot go above 60 live.
         static const bool vblank_paced = [] {
             const char* v = std::getenv("GOW3_VBLANK_HZ");
             return !v || std::atoi(v) > 0;
         }();
-        if (!game_patches && vblank_paced && (s.fps_limit == 0 || s.fps_limit > 60)) {
+        if (vblank_paced && (s.fps_limit == 0 || s.fps_limit > 60)) {
             InfoRow("Effective limit", "60 FPS: choose 144 / 240 / Unlimited in the launcher");
-        }
-        if (game_patches && s.applied_engine_fps < s.startup_engine_fps) {
-            InfoRow("Engine frame rate", "60 FPS: the frame rate patch is not available for this game build");
         }
         static const char* const queued_labels[] = {"1 (lowest latency)", "2", "Unlimited"};
         ChoiceRow("Frames queued", s.frames_queued, queued_labels, G::FramesQueued.data(),
@@ -1074,15 +1059,6 @@ void PerformanceTab() {
         // The classic game resolution patch is retired (run.py never applies it): sizes above
         // 1080p go through the launcher (output resolution + FSR / DLSS quality).
         InfoRow("Render resolution", "1920 x 1080 (higher: launcher > Graphics)");
-        }
-        static const bool fps_patches = [] {
-            const char* env = std::getenv("GOW3_FPS_PATCHES");
-            return !(env && env[0] == '0');
-        }();
-        if (fps_patches) {
-        static const char* const engine_labels[] = {"60 (original)", "120", "240"};
-        ChoiceRow("Engine frame rate", s.engine_fps, engine_labels, G::EngineFps.data(), int(G::EngineFps.size()),
-                  "The highest frame rate the game itself runs at.");
         }
         }
         CheckRow("Game reads GPU data without waiting", s.stale_readback,
@@ -1393,7 +1369,7 @@ void TrophiesTab() {
 // Startup options changed since this launch (applied by "Apply and restart").
 int RestartChanges() {
     const auto& s = Gow3Settings::Get();
-    return (s.render_resolution != s.startup_render_resolution) + (s.engine_fps != s.startup_engine_fps) +
+    return (s.render_resolution != s.startup_render_resolution) +
            (s.deferred_readback != s.startup_deferred_readback) + (s.stale_readback != s.startup_stale_readback) +
            (s.anisotropy != s.startup_anisotropy) + (s.motion_blur != s.startup_motion_blur) +
            (s.depth_of_field != s.startup_depth_of_field) + (s.bloom != s.startup_bloom) +

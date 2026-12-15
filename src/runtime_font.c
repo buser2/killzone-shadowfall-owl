@@ -128,22 +128,7 @@ static ABI int32_t close_font(Font *f) {
     if (!f || f->magic!=FONT_MAGIC) return FONT_INVALID_FONT_HANDLE;
     f->magic=0; free(f); return 0;
 }
-/* GOW3_FONT_TRACE=1: every call on stderr (first 4000), to match missing letters to calls. */
-static int font_trace(void) {
-    static int v=-1;
-    if (v<0) { const char *e=getenv("GOW3_FONT_TRACE"); v=e && e[0]=='1'; }
-    static _Atomic unsigned n;
-    return v && atomic_fetch_add(&n,1)<4000;
-}
-static unsigned long trace_thread(void) {
-#ifdef _WIN32
-    return (unsigned long)pthread_self();
-#else
-    return (unsigned long)pthread_self();
-#endif
-}
 static ABI int32_t set_scale_pixel(Font *f,float w,float h) {
-    if (font_trace()) fprintf(stderr,"Font: thread %lx font %p scale %.2f x %.2f\n",trace_thread(),(void *)f,w,h);
     if (!f || f->magic!=FONT_MAGIC) return FONT_INVALID_FONT_HANDLE;
     f->scale_w=w; f->scale_h=h; return 0;
 }
@@ -220,10 +205,6 @@ static ABI int32_t generate_char_glyph(Font *f,uint32_t code,const GenerateParam
     g->height_px=clamp_u16(g->metrics.height); g->origin_y=g->baseline;
     g->scale_x=f->scale_w; g->base_scale=f->scale_h; g->memory=params ? params->memory : NULL;
     if (glyph_form==1 && !build_outline(g,f,index)) { free(g); return FONT_ALLOCATION_FAILED; }
-    if (font_trace())
-        fprintf(stderr,"Font: thread %lx font %p glyph '%c' U+%04X scale %.2f x %.2f: %d contours %d points, w %.1f h %.1f adv %.1f\n",
-                trace_thread(),(void *)f,code<128 && code>=32 ? (char)code : '?',code,f->scale_w,f->scale_h,
-                g->outline.contours,g->outline.points,g->metrics.width,g->metrics.height,g->metrics.h_advance);
     *out=g; return 0;
 }
 static ABI Outline *glyph_outline(Glyph *g) {

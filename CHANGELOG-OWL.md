@@ -4,6 +4,34 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## After OWL 1.1.0 (unreleased)
+
+- Tidying, nothing changes in the game: startup no longer asks for the texture fix and frame rate
+  patches Killzone does not have (two "skipped" lines gone from every game log), and code, imports
+  and developer scripts that nothing used are removed.
+
+- Killzone has no frame rate patch, so the "Engine frame rate" setting and its code are gone (the
+  menu already hid it; an old `engine_fps` line in settings.ini is ignored and dropped at the next
+  save). The 14 classic resolution patches, which the launcher stopped applying in OWL 1.0, are gone
+  from the patch file with the code that chose between them; the "Scene memory" patches that
+  ultrawide scenes use stay (regenerated from the game file: identical).
+
+- Removed eight developer-only trace switches nobody uses: `GOW3_TRACE_MAP`, `GOW3_TRACE_SEMA`,
+  `GOW3_FONT_TRACE`, `GOW3_MOD_TRACE`, `GOW3_AUDIO_STATS`, `GOW3_AUDIO_DUMP`, `GOW3_UI_DEBUG` and
+  `GOW3_WARN_META_TEXTURE`. The first few memory and semaphore log lines stay; the rest are no
+  longer printable. The ones the flicker and decal investigations use (`GOW3_TRACE_ADDR`,
+  `GOW3_TRACE_DEPTH`, `GOW3_DIAG_ADDRS`, `GOW3_STREAMOUT_LOG`, `GOW3_PRESENT_DUMP_*`) and
+  `GOW3_LIGHTBAR_LOG` stay.
+
+- The classic (Tk) launcher window and its `Classic launcher.bat` are gone: the launcher is the web
+  window only. On a PC where Edge WebView2 is missing or the window cannot open, the launcher now
+  says so in a message with the download page instead of opening the old window; the game itself
+  does not need WebView2. Also removed: the leftover God of War III readmes and plans in `docs/`,
+  the Omega icons, and a few unused functions and texts.
+
+- The developer-only resolution census (`GOW3_RES_CENSUS`) is removed: it needed a resolution patch
+  to start, so it could no longer run.
+
 ## OWL 1.1.0 (unreleased)
 
 - Cleanup of what was left from the God of War III port and never ran on Killzone: the orb and

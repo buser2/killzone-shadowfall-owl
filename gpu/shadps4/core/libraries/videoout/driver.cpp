@@ -707,7 +707,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             limit = menu == startup_menu_limit ? EmulatorSettings.GetFrameLimit() : u32(std::max(menu, 0));
         } else {
             limit = fixed_limit ? EmulatorSettings.GetFrameLimit()
-                                : u32(Gow3Graphics::PresentLimit(s.fps_limit, s.applied_engine_fps));
+                                : u32(Gow3Graphics::PresentLimit(s.fps_limit));
         }
         const u32 cap = frame_gen_cap();
         return cap && (!limit || limit > cap) ? cap : limit;

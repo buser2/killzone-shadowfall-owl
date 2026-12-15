@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Killzone Shadow Fall (PC port) launcher for Windows (Tkinter).
+"""Killzone Shadow Fall (PC port) launcher for Windows (the window is in kzsf_web.py).
 
 One window: the game folder (CUSA00190, version 01.81, from the player's own dump), basic
 graphics options (settings.ini, shared with the in-game menu), keyboard and controller mapping
@@ -25,10 +25,7 @@ import shutil
 import subprocess
 import platform
 import sys
-import threading
 import time
-import webbrowser
-import zipfile
 
 import kzsf_dlc
 import kzsf_fsr4
@@ -74,23 +71,7 @@ FSR4_DIR = PORT_DIR / 'fsr4_shaders'
 KEEP_LOGS = 10
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
-# Killzone Shadow Fall's menus: near black, white text, cyan highlight.
-BG = '#0a0e11'
-PANEL = '#11181d'
-FIELD = '#18222a'
-LINE = '#26343d'
-TEXT = '#e9eff3'
-MUTED = '#8796a0'
-ACCENT = '#35c8e4'
-ACCENT_DARK = '#1d8ea6'
-OK = '#5ad48a'
-WARN = '#e8b13a'
-ERROR = '#e46060'
-MARK = '#2f8bff'  # "Lesca": marks this build as ours
-DONATE_BG = '#0070ba'     # PayPal blue
-DONATE_HOVER = '#1a8ad6'
 DONATE_URL = 'https://paypal.me/buser2'  # Buser's PayPal (OWL)
-UI_FONT = 'Segoe UI'
 
 
 # ---------------------------------------------------------------------------------------------
@@ -98,7 +79,7 @@ UI_FONT = 'Segoe UI'
 
 TEXTS = {
     'es': {
-        'tab_game': 'Juego', 'tab_graphics': 'Gráficos', 'tab_controls': 'Controles', 'tab_advanced': 'Avanzado',
+        'tab_graphics': 'Gráficos', 'tab_controls': 'Controles', 'tab_advanced': 'Avanzado',
         'tab_cheats': 'Trucos',
         'cheats': 'Trucos', 'cheats_help': 'Solo afectan al jugador. También se cambian en el juego, al instante, '
         'en el menú (Insert) > Cheats.',
@@ -148,6 +129,9 @@ TEXTS = {
                          'Tus partidas guardadas no se tocan. ¿Continuar?',
         'cleared': 'Caché borrada.',
         'busy_running': 'Cerrá el juego primero.',
+        'webview_needed': 'No se pudo abrir la ventana del launcher.\n\n{reason}\n\nInstalá «Edge WebView2 '
+                          'Runtime» de Microsoft ({url}) y abrí OWL de nuevo. El juego en sí no lo necesita.',
+        'webview_blank': 'La ventana se quedó en blanco; la próxima vez se dibuja sin la GPU. Abrí OWL de nuevo.',
         'display_mode': 'Modo de pantalla', 'mode_windowed': 'Ventana', 'mode_borderless': 'Ventana sin bordes',
         'mode_fullscreen': 'Pantalla completa',
         'window_size': 'Tamaño de ventana',
@@ -156,11 +140,11 @@ TEXTS = {
         'ultrawide': 'Ultrawide (beta)', 'ultrawide_off': 'No (16:9)',
         'ultrawide_help': 'Para monitores 21:9 o 32:9: la imagen llena la pantalla y se ve más a los costados '
                           '(Hor+), con el HUD, los menús y los videos en el centro en 16:9. Usa FSR / DLSS '
-                          '(Avanzado → Método); reemplaza la resolución de render. La escena se dibuja con '
+                          '(Escalado → Método); reemplaza la resolución de render. La escena se dibuja con '
                           'hasta 1080 líneas y FSR / DLSS la llevan a la salida. Se aplica al iniciar.',
-        'render_res_help': 'Más alta = más nítida, más GPU y VRAM. Método en Avanzado. Se aplica al iniciar.',
+        'render_res_help': 'Más alta = más nítida, más GPU y VRAM. Se aplica al iniciar.',
         'fps_limit': 'Límite de FPS', 'vsync': 'VSync (sincronización vertical)',
-        'fps_unlimited': 'Sin límite (experimental)', 'fps_experimental': 'experimental',
+        'fps_unlimited': 'Sin límite (experimental)', 
         'fps_limit_help': '144 / 240 / sin límite: experimental. Con monitor de 60 Hz, sin VSync.',
         'frame_gen': 'Generación de frames', 'frame_gen_off': 'Desactivada',
         'frame_gen_fsr3': 'AMD FSR 3.1', 'frame_gen_dlss': 'NVIDIA DLSS (RTX 40/50)',
@@ -193,11 +177,10 @@ TEXTS = {
         'fsr1_help': 'Para pantallas de más de 1080p (1440p, 4K): imagen más nítida que el estirado normal. '
                      'A 1080p no cambia nada.',
         'graphics_note': 'Durante el juego, Insert abre el menú del port (también con el mando: R3 + L2).',
-        'effects': 'Efectos', 'effects_help': 'Se aplican al iniciar el juego; el temblor de cámara también cambia al instante desde el menú (Insert). El retroceso del arma se mantiene.',
+        'effects_help': 'Se aplican al iniciar el juego; el temblor de cámara también cambia al instante desde el menú (Insert). El retroceso del arma se mantiene.',
         'motion_blur': 'Desenfoque de movimiento', 'depth_of_field': 'Profundidad de campo',
         'bloom': 'Bloom (brillo de las luces)', 'film_grain': 'Grano de película',
         'camera_shake': 'Temblor de cámara', 'camera_shake_help': 'Explosiones, impactos. El retroceso del arma se mantiene.',
-        'keyboard': 'Teclado', 'controller': 'Mando',
         'press_key': 'Pulsá una tecla…', 'reset_defaults': 'Valores por defecto',
         'controls_help': 'Click en una tecla y apretá otra tecla, un botón del mouse o la rueda (Esc cancela). Movimiento: WASD. Cámara: mouse. Cruceta: flechas.\n'
                          'Touchpad (dron OWL): mantené Suprimir y arrastrá el mouse. Tab / Retroceso: click izquierdo / '
@@ -231,7 +214,7 @@ TEXTS = {
         'prompt_style_help': 'Los avisos del juego muestran la tecla asignada (o el mouse), o los botones de Xbox, '
                              'en vez del botón de PS4. En automático, un mando de PlayStation muestra PS4 y '
                              'cualquier otro, Xbox. Los sticks siguen con el ícono de PS4.',
-        'mouse': 'Mouse', 'mouse_look': 'Apuntar con el mouse',
+        'mouse_look': 'Apuntar con el mouse',
         'mouse_look_help': 'El mouse mueve la cámara 1:1, sin la zona muerta ni el tope de un stick '
                            '(sensibilidad recomendada: alrededor de 1); click izquierdo dispara (R2), derecho '
                            'apunta (L2). Giros rápidos sube el límite de velocidad de giro del juego mientras '
@@ -287,12 +270,11 @@ TEXTS = {
         'upscale_quality': 'Calidad de FSR / DLSS',
         'uq_full': 'Resolución completa (DLAA, la más nítida)', 'uq_native': 'Nativa (escena 1080p)', 'uq_quality': 'Calidad', 'uq_balanced': 'Equilibrado',
         'uq_performance': 'Rendimiento', 'uq_ultra': 'Ultra rendimiento',
-        'upscale_quality_help': 'Con FSR o DLSS (Avanzado → Método de resolución) o con generación de frames: '
+        'upscale_quality_help': 'Con FSR o DLSS (Escalado → Método) o con generación de frames: '
                                 'la escena 3D se renderiza más chica y FSR / DLSS la reconstruyen; HUD, menús y '
                                 'videos siguen nítidos. Da FPS si tu placa de video es el límite (GPU modesta, '
                                 '1440p/4K); si el límite es el procesador no suma. Nativa: escena a 1080p. Resolución completa: la '
                                 'escena al tamaño de salida (4K real en 4K), FSR / DLSS solo suavizan bordes; la más nítida y pesada.',
-        'perf_heading': 'Rendimiento',
         'draw_pipe': 'Dibujo en paralelo (2 hilos de GPU)',
         'nowait_writes': 'Copias del juego sin esperar a la GPU',
         'fast_locks': 'Sincronización rápida entre hilos del juego',
@@ -358,7 +340,7 @@ TEXTS = {
         'hint_gpu_assert': 'Falló una comprobación del renderizador. Si se repite en el mismo lugar, '
                            'reportalo en GitHub con los dos archivos de log.',
         'cant_start': 'No se pudo iniciar el juego:\n{error}',
-        'fix_folder': 'Primero elegí una carpeta del juego válida (pestaña Juego).',
+        'fix_folder': 'Primero elegí una carpeta del juego válida (Inicio).',
         'footer_hint': 'Port nativo para Windows · usa tu propio dump',
         'donate': 'Apoyar con PayPal',
         'bug_report': 'Crear reporte de error', 'benchmark': 'Resultados de benchmark',
@@ -377,7 +359,7 @@ TEXTS = {
         'bench_copy': 'Copiar como texto', 'bench_copied': 'Resultados copiados',
     },
     'en': {
-        'tab_game': 'Game', 'tab_graphics': 'Graphics', 'tab_controls': 'Controls', 'tab_advanced': 'Advanced',
+        'tab_graphics': 'Graphics', 'tab_controls': 'Controls', 'tab_advanced': 'Advanced',
         'tab_cheats': 'Cheats',
         'cheats': 'Cheats', 'cheats_help': 'They only change the player. They can also be changed in game, at '
         'once, from the menu (Insert) > Cheats.',
@@ -426,6 +408,9 @@ TEXTS = {
                          'Your saved games are kept. Continue?',
         'cleared': 'Cache cleared.',
         'busy_running': 'Close the game first.',
+        'webview_needed': 'The launcher window could not open.\n\n{reason}\n\nInstall Microsoft\'s "Edge '
+                          'WebView2 Runtime" ({url}) and open OWL again. The game itself does not need it.',
+        'webview_blank': 'The window stayed blank; next time it is drawn without the GPU. Open OWL again.',
         'display_mode': 'Display mode', 'mode_windowed': 'Windowed', 'mode_borderless': 'Borderless window',
         'mode_fullscreen': 'Fullscreen',
         'window_size': 'Window size',
@@ -434,11 +419,11 @@ TEXTS = {
         'ultrawide': 'Ultrawide (beta)', 'ultrawide_off': 'Off (16:9)',
         'ultrawide_help': 'For 21:9 or 32:9 monitors: the picture fills the screen and shows more at the sides '
                           '(Hor+), with the HUD, menus and videos in the middle at 16:9. Uses FSR / DLSS '
-                          '(Advanced → Method); replaces the render resolution. The scene is drawn with up '
+                          '(Upscaling → Method); replaces the render resolution. The scene is drawn with up '
                           'to 1080 lines and FSR / DLSS take it to the output. Applied at start.',
-        'render_res_help': 'Higher = sharper, more GPU and VRAM. Method under Advanced. Applied at start.',
+        'render_res_help': 'Higher = sharper, more GPU and VRAM. Applied at start.',
         'fps_limit': 'Frame rate limit', 'vsync': 'VSync (vertical sync)',
-        'fps_unlimited': 'Unlimited (experimental)', 'fps_experimental': 'experimental',
+        'fps_unlimited': 'Unlimited (experimental)', 
         'fps_limit_help': '144 / 240 / unlimited: experimental. On a 60 Hz monitor, no VSync.',
         'frame_gen': 'Frame generation', 'frame_gen_off': 'Off',
         'frame_gen_fsr3': 'AMD FSR 3.1', 'frame_gen_dlss': 'NVIDIA DLSS (RTX 40/50)',
@@ -468,11 +453,10 @@ TEXTS = {
         'fsr1': 'FSR 1 upscaling',
         'fsr1_help': 'For screens above 1080p (1440p, 4K): sharper than plain stretching. No change at 1080p.',
         'graphics_note': 'In game, Insert opens the port menu (on a controller: R3 + L2).',
-        'effects': 'Effects', 'effects_help': 'Applied when the game starts; camera shake also changes at once from the in-game menu (Insert). Weapon recoil stays.',
+        'effects_help': 'Applied when the game starts; camera shake also changes at once from the in-game menu (Insert). Weapon recoil stays.',
         'motion_blur': 'Motion blur', 'depth_of_field': 'Depth of field',
         'bloom': 'Bloom (glow around lights)', 'film_grain': 'Film grain',
         'camera_shake': 'Camera shake', 'camera_shake_help': 'Explosions, hits. Weapon recoil stays.',
-        'keyboard': 'Keyboard', 'controller': 'Controller',
         'press_key': 'Press a key…', 'reset_defaults': 'Defaults',
         'controls_help': 'Click a key, then press a key, a mouse button or the wheel (Esc cancels). Move: WASD. Camera: mouse. D-pad: arrow keys.\n'
                          'Touchpad (OWL drone): hold Delete and drag the mouse. Tab / Backspace: left / right '
@@ -505,7 +489,7 @@ TEXTS = {
         'prompt_style_help': 'Game prompts show the bound key (or the mouse), or Xbox buttons, instead of the '
                              'PS4 button. On automatic, a PlayStation controller shows PS4 and any other one '
                              'Xbox. Sticks keep their PS4 icons.',
-        'mouse': 'Mouse', 'mouse_look': 'Aim with the mouse',
+        'mouse_look': 'Aim with the mouse',
         'mouse_look_help': "The mouse moves the camera 1:1, without a stick's dead zone or limit (recommended "
                            'sensitivity: about 1); left click fires (R2), right click aims (L2). Fast turns '
                            "raises the game's turn speed limit while the mouse moves (x6 by default). "
@@ -521,7 +505,7 @@ TEXTS = {
         'upscale_quality': 'FSR / DLSS quality',
         'uq_full': 'Full resolution (DLAA, sharpest)', 'uq_native': 'Native (1080p scene)', 'uq_quality': 'Quality', 'uq_balanced': 'Balanced',
         'uq_performance': 'Performance', 'uq_ultra': 'Ultra performance',
-        'upscale_quality_help': 'With FSR or DLSS (Advanced → Resolution method) or frame generation: the 3D '
+        'upscale_quality_help': 'With FSR or DLSS (Upscaling → Method) or frame generation: the 3D '
                                 'scene renders smaller and FSR / DLSS rebuild it; HUD, menus and videos stay sharp. '
                                 'More FPS when your graphics card is the limit (modest GPU, 1440p/4K); no gain '
                                 'when the CPU is. Native: the scene at 1080p. Full resolution: the scene at the '
@@ -566,7 +550,6 @@ TEXTS = {
                            'takes the image to the chosen resolution, with sharp HUD, menus and videos. DLSS: the '
                            'same with NVIDIA DLSS (GeForce RTX; other cards get FSR 3.1). For the scene at the full '
                            'resolution, pick Quality: Full resolution (DLAA).',
-        'perf_heading': 'Performance',
         'draw_pipe': 'Parallel drawing (2 GPU threads)',
         'nowait_writes': 'Game copies without waiting for the GPU',
         'fast_locks': 'Fast synchronization between game threads',
@@ -631,7 +614,7 @@ TEXTS = {
         'hint_gpu_assert': 'A renderer check failed. If it happens again at the same place, report it '
                            'on GitHub with both log files.',
         'cant_start': 'The game could not start:\n{error}',
-        'fix_folder': 'Choose a valid game folder first (Game tab).',
+        'fix_folder': 'Choose a valid game folder first (Home).',
         'footer_hint': 'Native Windows port · uses your own dump',
         'donate': 'Support with PayPal',
         'bug_report': 'Make bug report', 'benchmark': 'Benchmark results',
@@ -1077,8 +1060,8 @@ def apply_preset(preset, settings, card=None):
     if method:
         settings['res_method'] = method
     return values, method
-# FSR / DLSS quality modes: the game's render size per output (resolution patches of that name in
-# patches/Killzone_Shadow_Fall.xml, tools/make_kzsf_res_patches.py). The usual 67 / 58 / 50 / 33 %
+# FSR / DLSS quality modes: the game's render size per output (GOW3_RENDER_RES, drawn by
+# src/scene_res_hook.h). The usual 67 / 58 / 50 / 33 %
 # per axis, never above the game's own 1080p (larger patches bring lighting artifacts).
 # 'full': the 3D scene at the output size (FSR / DLSS only anti-alias it, like DLAA).
 UPSCALE_QUALITIES = ('full', 'native', 'quality', 'balanced', 'performance', 'ultra')
@@ -1145,27 +1128,7 @@ PAD_BUTTONS = (
     ('misc1', 'Misc / Mic'), ('right_paddle1', 'Paddle R1'), ('left_paddle1', 'Paddle L1'),
     ('right_paddle2', 'Paddle R2'), ('left_paddle2', 'Paddle L2'),
 )
-# Keys the game itself or the port already uses: not offered for buttons.
-TK_MOUSE = {1: 'Mouse Left', 2: 'Mouse Middle', 3: 'Mouse Right', 4: 'Mouse 4', 5: 'Mouse 5'}
 RESERVED_KEYS = {'Insert', 'Delete', 'F8', 'F9', 'F11', 'F12', 'Escape'}  # F8: photo mode
-# Tk keysyms that differ from SDL scancode names.
-TK_TO_SDL = {
-    'space': 'Space', 'Shift_L': 'Left Shift', 'Shift_R': 'Right Shift', 'Control_L': 'Left Ctrl',
-    'Control_R': 'Right Ctrl', 'Alt_L': 'Left Alt', 'Alt_R': 'Right Alt', 'Return': 'Return', 'Tab': 'Tab',
-    'BackSpace': 'Backspace', 'Caps_Lock': 'CapsLock', 'comma': ',', 'period': '.', 'slash': '/',
-    'semicolon': ';', 'apostrophe': "'", 'bracketleft': '[', 'bracketright': ']', 'minus': '-',
-    'equal': '=', 'grave': '`', 'backslash': '\\', 'Home': 'Home', 'End': 'End', 'Prior': 'PageUp',
-    'Next': 'PageDown', 'Up': 'Up', 'Down': 'Down', 'Left': 'Left', 'Right': 'Right', 'Insert': 'Insert',
-    'Delete': 'Delete', 'Escape': 'Escape', 'KP_Enter': 'Keypad Enter', 'KP_Add': 'Keypad +',
-    'KP_Subtract': 'Keypad -', 'KP_Multiply': 'Keypad *', 'KP_Divide': 'Keypad /', 'KP_Decimal': 'Keypad .',
-}
-# Tk keysyms on the number pad with Num Lock off.
-for _digit, _name in enumerate(('KP_Insert', 'KP_End', 'KP_Down', 'KP_Next', 'KP_Left', 'KP_Begin',
-                                'KP_Right', 'KP_Home', 'KP_Up', 'KP_Prior')):
-    TK_TO_SDL[_name] = f'Keypad {_digit}'
-    TK_TO_SDL[f'KP_{_digit}'] = f'Keypad {_digit}'
-
-
 FOV_MIN, FOV_MAX = 80, 200
 
 
@@ -1183,17 +1146,6 @@ def turn_boost(value):
         return max(1, min(12, int(round(float(value)))))
     except (TypeError, ValueError):
         return 6
-
-
-def sdl_key_name(keysym):
-    """The SDL scancode name of a Tk keysym, or None when the port cannot read that key."""
-    if keysym in TK_TO_SDL:
-        return TK_TO_SDL[keysym]
-    if len(keysym) == 1 and keysym.isalnum():
-        return keysym.upper()
-    if keysym.startswith('F') and keysym[1:].isdigit() and 1 <= int(keysym[1:]) <= 12:
-        return keysym
-    return None
 
 
 # Controls the in-game menu (Insert, quick menu) also changes: kept in gow3.ini as well, which the
@@ -1472,7 +1424,7 @@ def prune_logs():
 
 
 # ---------------------------------------------------------------------------------------------
-# Starting the game (both windows: this Tk one and kzsf_web.py).
+# Starting the game (used by the window in kzsf_web.py and by --play).
 
 def game_env(settings, graphics, needs_update):
     """The game's environment for these options."""
@@ -1651,1358 +1603,6 @@ def launch_game(settings, graphics, needs_update):
     return process, out, err, run_dir
 
 
-# ---------------------------------------------------------------------------------------------
-# Window.
-
-class Launcher:
-    def __init__(self, root, tk, ttk, filedialog, messagebox):
-        self.root, self.tk, self.ttk = root, tk, ttk
-        self.filedialog, self.messagebox = filedialog, messagebox
-        self.settings = load_launcher()
-        self.graphics = load_graphics()
-        self.process = None
-        self.capturing = None
-        self.images = {}
-        self.scale = max(1.0, root.winfo_fpixels('1i') / 96.0)
-        root.title('Killzone Shadow Fall OWL')
-        root.configure(bg=BG)
-        root.minsize(self.px(900), self.px(780))
-        root.geometry(f'{self.px(980)}x{self.px(840)}')
-        self.style()
-        self.build()
-        kzsf_health.prefetch(sys.modules[__name__])
-        root.protocol('WM_DELETE_WINDOW', self.close)
-        self.update_info = None
-        if self.settings.get('check_updates', True):
-            self.check_updates(quiet=True)
-        if UPDATES_ENABLED and kzsf_update.failed_update(UPDATE_DIR):
-            root.after(500, lambda: self.messagebox.showwarning('Killzone Shadow Fall', tr('update_previous_failed'),
-                                                                 parent=root))
-
-    def px(self, value):
-        return int(value * self.scale)
-
-    def font(self, size, weight='normal', family=UI_FONT):
-        return (family, size, weight)
-
-    def style(self):
-        s = self.ttk.Style(self.root)
-        s.theme_use('clam')
-        s.configure('.', background=BG, foreground=TEXT, fieldbackground=FIELD, bordercolor=LINE,
-                    lightcolor=LINE, darkcolor=LINE, troughcolor=FIELD, focuscolor=ACCENT, font=self.font(10))
-        s.configure('TCombobox', arrowcolor=TEXT, padding=self.px(4), selectbackground=FIELD,
-                    selectforeground=TEXT)
-        s.map('TCombobox', fieldbackground=[('readonly', FIELD)], foreground=[('readonly', TEXT)],
-              bordercolor=[('focus', ACCENT)], arrowcolor=[('active', ACCENT)])
-        s.configure('TCheckbutton', background=PANEL, foreground=TEXT, indicatorbackground=FIELD,
-                    indicatorforeground=ACCENT, padding=self.px(2))
-        s.map('TCheckbutton', background=[('active', PANEL)], indicatorbackground=[('selected', FIELD)],
-              indicatorforeground=[('selected', ACCENT)])
-        s.configure('Horizontal.TScale', background=PANEL, troughcolor=FIELD, sliderthickness=self.px(14))
-        self.root.option_add('*TCombobox*Listbox.background', FIELD)
-        self.root.option_add('*TCombobox*Listbox.foreground', TEXT)
-        self.root.option_add('*TCombobox*Listbox.selectBackground', ACCENT_DARK)
-        self.root.option_add('*TCombobox*Listbox.selectForeground', TEXT)
-        self.root.option_add('*TCombobox*Listbox.font', self.font(10))
-
-    # -- layout -----------------------------------------------------------------------------
-
-    def build(self):
-        tk = self.tk
-        for child in self.root.winfo_children():
-            child.destroy()
-        self.banner = tk.Canvas(self.root, height=self.px(170), bg=BG, highlightthickness=0, bd=0)
-        self.banner.pack(fill='x')
-        self.banner.bind('<Configure>', lambda e: self.draw_banner())
-
-        self.tabbar = tk.Frame(self.root, bg=BG)
-        self.tabbar.pack(fill='x', padx=self.px(28))
-        footer = tk.Frame(self.root, bg=BG)
-        footer.pack(side='bottom', fill='x', padx=self.px(28), pady=(0, self.px(18)))
-        self.body = tk.Frame(self.root, bg=PANEL, highlightthickness=1, highlightbackground=LINE)
-        self.body.pack(fill='both', expand=True, padx=self.px(28), pady=(0, self.px(12)))
-        tk.Label(footer, text=f'OWL {OWL_VERSION} by {OWL_AUTHOR}', fg=MARK, bg=BG, font=self.font(9, 'bold')).pack(side='left')
-        tk.Label(footer, text=f'  ·  port by Lesca v{VERSION}  ·  {tr("footer_hint")}', fg=MUTED, bg=BG,
-                 font=self.font(9)).pack(side='left')
-        # Optional support link (voluntary; the port is free): a small PayPal badge next to the version,
-        # like the README's.
-        donate = tk.Label(footer, text=f'♥  {tr("donate")}', fg='white', bg=DONATE_BG,
-                          font=self.font(9, 'bold'), padx=self.px(10), pady=self.px(3), cursor='hand2')
-        donate.pack(side='left', padx=(self.px(14), 0))
-        donate.bind('<Button-1>', lambda e: webbrowser.open(DONATE_URL))
-        donate.bind('<Enter>', lambda e: donate.configure(bg=DONATE_HOVER))
-        donate.bind('<Leave>', lambda e: donate.configure(bg=DONATE_BG))
-        self.play_button = tk.Label(footer, text=tr('play'), fg=BG, bg=ACCENT, font=self.font(13, 'bold'),
-                                    padx=self.px(46), pady=self.px(10), cursor='hand2')
-        self.play_button.pack(side='right')
-        self.play_button.bind('<Button-1>', lambda e: self.play())
-        self.play_button.bind('<Enter>', lambda e: self.play_hover(True))
-        self.play_button.bind('<Leave>', lambda e: self.play_hover(False))
-        self.status = tk.Label(footer, text='', fg=MUTED, bg=BG, font=self.font(9))
-        self.status.pack(side='right', padx=self.px(14))
-
-        self.tabs = [('game', tr('tab_game'), self.game_tab), ('graphics', tr('tab_graphics'), self.graphics_tab),
-                     ('controls', tr('tab_controls'), self.controls_tab),
-                     ('cheats', tr('tab_cheats'), self.cheats_tab),
-                     ('online', self.ot('tab_online') + ' (beta)', self.online_tab),
-                     ('advanced', tr('tab_advanced'), self.advanced_tab),
-                     ('health', kzsf_health.tr(sys.modules[__name__], 'tab'), self.health_tab)]
-        self.tab_labels = {}
-        for key, title, _ in self.tabs:
-            label = tk.Label(self.tabbar, text=title.upper(), bg=BG, fg=MUTED, font=self.font(10, 'bold'),
-                             padx=self.px(14), pady=self.px(9), cursor='hand2')
-            label.pack(side='left')
-            label.bind('<Button-1>', lambda e, k=key: self.show_tab(k))
-            self.tab_labels[key] = label
-        lang = tk.Frame(self.tabbar, bg=BG)
-        lang.pack(side='right')
-        for code in ('en', 'es'):
-            label = tk.Label(lang, text=code.upper(), bg=BG, fg=ACCENT if LANG == code else MUTED,
-                             font=self.font(9, 'bold'), padx=self.px(6), cursor='hand2')
-            label.pack(side='right')
-            label.bind('<Button-1>', lambda e, c=code: self.set_language(c))
-        tk.Label(lang, text=tr('language') + ':', bg=BG, fg=MUTED, font=self.font(9)).pack(side='right')
-        self.update_bar = None
-        if getattr(self, 'update_info', None):
-            self.show_update_bar()
-        self.show_tab(getattr(self, 'current_tab', os.environ.get('KZSF_LAUNCHER_TAB', 'game')))
-        self.refresh_game()
-        self.update_play_state()
-
-    def play_hover(self, inside):
-        if self.process is None and self.game_ok:
-            self.play_button.configure(bg=TEXT if inside else ACCENT)
-
-    def show_tab(self, key):
-        self.current_tab = key
-        for name, label in self.tab_labels.items():
-            label.configure(fg=TEXT if name == key else MUTED,
-                            bg=PANEL if name == key else BG)
-        for child in self.body.winfo_children():
-            child.destroy()
-        # The tab scrolls when the window is too small for it (bar and mouse wheel only then).
-        canvas = self.tk.Canvas(self.body, bg=PANEL, highlightthickness=0, bd=0)
-        bar = self.tk.Scrollbar(self.body, orient='vertical', command=canvas.yview)
-        canvas.configure(yscrollcommand=bar.set)
-        canvas.pack(side='left', fill='both', expand=True)
-        holder = self.tk.Frame(canvas, bg=PANEL)
-        window = canvas.create_window(0, 0, window=holder, anchor='nw')
-        frame = self.tk.Frame(holder, bg=PANEL)
-        frame.pack(fill='both', expand=True, padx=self.px(24), pady=self.px(18))
-
-        def fits():
-            return holder.winfo_reqheight() <= canvas.winfo_height()
-
-        def layout(_event=None):
-            canvas.itemconfigure(window, width=canvas.winfo_width())
-            canvas.configure(scrollregion=(0, 0, canvas.winfo_width(), holder.winfo_reqheight()))
-            if fits():
-                bar.pack_forget()
-                canvas.yview_moveto(0)
-            elif not bar.winfo_ismapped():
-                bar.pack(side='right', fill='y', before=canvas)
-
-        def wheel(event):
-            if not fits():
-                canvas.yview_scroll(int(-event.delta / 120) or (-1 if event.delta > 0 else 1), 'units')
-        holder.bind('<Configure>', layout)
-        canvas.bind('<Configure>', layout)
-        canvas.bind('<Enter>', lambda _e: canvas.bind_all('<MouseWheel>', wheel))
-        canvas.bind('<Leave>', lambda _e: canvas.unbind_all('<MouseWheel>'))
-        dict((k, f) for k, _, f in self.tabs)[key](frame)
-
-    def set_language(self, code):
-        global LANG
-        if code == LANG:
-            return
-        LANG = code
-        self.settings['language'] = code
-        save_launcher(self.settings)
-        self.build()
-
-    # -- banner -----------------------------------------------------------------------------
-
-    def load_art(self):
-        """The game's own background (sce_sys/pic0.png) for the banner, darkened on the left."""
-        game = self.settings.get('game_dir')
-        if not game:
-            return None
-        path = Path(game) / 'sce_sys' / 'pic0.png'
-        key = (str(path), self.banner.winfo_width(), self.banner.winfo_height())
-        if self.images.get('banner_key') == key:
-            return self.images.get('banner')
-        try:
-            from PIL import Image, ImageTk
-            width, height = key[1], key[2]
-            with Image.open(path) as source:
-                image = source.convert('RGB')
-            scale = width / image.width
-            image = image.resize((width, max(height, int(image.height * scale))), Image.LANCZOS)
-            top = int((image.height - height) * 0.42)
-            image = image.crop((0, top, width, top + height))
-            shade = Image.new('L', (width, 1))
-            shade.putdata([int(235 - 150 * min(1.0, x / (width * 0.75))) for x in range(width)])
-            shade = shade.resize((width, height))
-            bottom = Image.new('L', (1, height))
-            bottom.putdata([int(120 * max(0.0, (y - height * 0.55) / (height * 0.45))) for y in range(height)])
-            bottom = bottom.resize((width, height))
-            from PIL import ImageChops
-            mask = ImageChops.lighter(shade, bottom)
-            image = Image.composite(Image.new('RGB', (width, height), BG), image, mask)
-            photo = ImageTk.PhotoImage(image)
-        except Exception:  # noqa: BLE001  (no Pillow, no picture: the plain banner remains)
-            photo = None
-        self.images['banner_key'], self.images['banner'] = key, photo
-        return photo
-
-    def draw_banner(self):
-        c = self.banner
-        c.delete('all')
-        width, height = c.winfo_width(), c.winfo_height()
-        art = self.load_art()
-        if art:
-            c.create_image(0, 0, image=art, anchor='nw')
-        else:
-            for i in range(0, height, 2):
-                shade = int(10 + 14 * i / height)
-                c.create_rectangle(0, i, width, i + 2, fill=f'#{shade // 2:02x}{shade:02x}{shade + 4:02x}', width=0)
-        x = self.px(30)
-        c.create_text(x, self.px(52), text='KILLZONE', anchor='w', fill=TEXT, font=self.font(36, 'bold', 'Segoe UI Black'))
-        c.create_text(x + self.px(3), self.px(96), text='S H A D O W   F A L L', anchor='w', fill=TEXT,
-                      font=self.font(19, 'normal', 'Segoe UI Light'))
-        c.create_rectangle(x, self.px(120), x + self.px(64), self.px(123), fill=ACCENT, width=0)
-        c.create_text(x, self.px(140), text=f'OWL {OWL_VERSION} BY {OWL_AUTHOR.upper()}  ·  PC port by Lesca', anchor='w', fill=ACCENT, font=self.font(10, 'bold'))
-        c.create_line(0, height - 1, width, height - 1, fill=LINE)
-
-    # -- helpers ----------------------------------------------------------------------------
-
-    def heading(self, parent, text, pady=(0, 6)):
-        self.tk.Label(parent, text=text.upper(), bg=PANEL, fg=ACCENT, font=self.font(9, 'bold')).pack(
-            anchor='w', pady=(self.px(pady[0]), self.px(pady[1])))
-
-    def note(self, parent, text, color=MUTED, wrap=820):
-        label = self.tk.Label(parent, text=text, bg=PANEL, fg=color, font=self.font(9), justify='left',
-                              wraplength=self.px(wrap))
-        label.pack(anchor='w', pady=(self.px(2), 0))
-        return label
-
-    def button(self, parent, text, command, primary=False):
-        b = self.tk.Label(parent, text=text, bg=ACCENT if primary else FIELD, fg=BG if primary else TEXT,
-                          font=self.font(9, 'bold' if primary else 'normal'), padx=self.px(12), pady=self.px(6),
-                          cursor='hand2', highlightthickness=1, highlightbackground=LINE)
-        b.bind('<Button-1>', lambda e: command())
-        b.bind('<Enter>', lambda e: b.configure(highlightbackground=ACCENT))
-        b.bind('<Leave>', lambda e: b.configure(highlightbackground=LINE))
-        return b
-
-    def row(self, parent, label):
-        frame = self.tk.Frame(parent, bg=PANEL)
-        frame.pack(fill='x', pady=self.px(5))
-        self.tk.Label(frame, text=label, bg=PANEL, fg=TEXT, font=self.font(10), width=26, anchor='w').pack(side='left')
-        return frame
-
-    def choice(self, parent, label, values, labels, current, on_change, help_text=None):
-        frame = self.row(parent, label)
-        combo = self.ttk.Combobox(frame, values=labels, state='readonly',
-                                  width=max(26, max(len(label) for label in labels) + 2))
-        combo.current(values.index(current) if current in values else 0)
-        combo.pack(side='left')
-        combo.bind('<<ComboboxSelected>>', lambda e: on_change(values[combo.current()]))
-        if help_text and len(help_text) > 110:
-            # A long description goes under the row, the full width: beside the selector it was cut
-            # off in the default (smallest) window.
-            self.note(parent, '      ' + help_text)
-        elif help_text:
-            self.tk.Label(frame, text=help_text, bg=PANEL, fg=MUTED, font=self.font(9), justify='left',
-                          wraplength=self.px(360)).pack(side='left', padx=self.px(12))
-        return combo
-
-    def fsr4_row(self, parent):
-        """FSR 4 files: state and a download button (kzsf_fsr4.py, in the background)."""
-        frame = self.row(parent, tr('fsr4_files'))
-        status = self.tk.Label(frame, bg=PANEL, fg=MUTED, font=self.font(9))
-        busy = []
-
-        def refresh():
-            ready = not kzsf_fsr4.missing(FSR4_DIR)
-            status.configure(text=tr('fsr4_ready') if ready else tr('fsr4_missing'),
-                             fg=ACCENT if ready else MUTED)
-            if ready:
-                button.pack_forget()
-
-        def show(text, color=MUTED):
-            if status.winfo_exists():
-                status.configure(text=text, fg=color)
-
-        def start():
-            if busy:
-                return
-            busy.append(True)
-
-            def work():
-                try:
-                    kzsf_fsr4.download(FSR4_DIR, lambda done, total: self.root.after(
-                        0, lambda: show(tr('fsr4_downloading', done=done, total=total))))
-                    self.root.after(0, lambda: status.winfo_exists() and refresh())
-                except OSError as e:
-                    message = tr('fsr4_failed', error=e)
-                    self.root.after(0, lambda: show(message, ERROR))
-                busy.clear()
-            threading.Thread(target=work, daemon=True).start()
-        button = self.button(frame, tr('fsr4_download'), start)
-        button.pack(side='left', padx=(0, self.px(12)))
-        status.pack(side='left')
-        refresh()
-        self.note(parent, '      ' + tr('fsr4_help'))
-
-    def check(self, parent, label, key, help_text=None):
-        var = self.tk.BooleanVar(value=self.graphics[key] == '1')
-
-        def changed():
-            self.graphics[key] = '1' if var.get() else '0'
-            save_graphics({key: self.graphics[key]})
-        frame = self.tk.Frame(parent, bg=PANEL)
-        frame.pack(fill='x', pady=self.px(4))
-        self.ttk.Checkbutton(frame, text=label, variable=var, command=changed).pack(side='left')
-        if help_text:
-            self.tk.Label(frame, text=help_text, bg=PANEL, fg=MUTED, font=self.font(9)).pack(side='left',
-                                                                                         padx=self.px(10))
-        self.images.setdefault('vars', []).append(var)
-        return var
-
-    def inline_check(self, parent, label, key):
-        """A graphics checkbox packed beside the previous one (rows of short options)."""
-        var = self.tk.BooleanVar(value=self.graphics[key] == '1')
-
-        def changed():
-            self.graphics[key] = '1' if var.get() else '0'
-            save_graphics({key: self.graphics[key]})
-        self.ttk.Checkbutton(parent, text=label, variable=var, command=changed).pack(side='left',
-                                                                                    padx=(0, self.px(22)))
-        self.images.setdefault('vars', []).append(var)
-        return var
-
-    def set_graphic(self, key, value):
-        self.graphics[key] = value
-        save_graphics({key: value})
-
-    # -- game tab ---------------------------------------------------------------------------
-
-    def game_tab(self, parent):
-        tk = self.tk
-        self.heading(parent, tr('game_folder'))
-        row = tk.Frame(parent, bg=PANEL)
-        row.pack(fill='x')
-        self.game_entry = tk.Label(row, text=self.settings['game_dir'] or '—', bg=FIELD, fg=TEXT, anchor='w',
-                                   font=self.font(10), padx=self.px(10), pady=self.px(7))
-        self.game_entry.pack(side='left', fill='x', expand=True)
-        self.button(row, tr('browse'), self.choose_game).pack(side='left', padx=(self.px(8), 0))
-        self.note(parent, tr('game_folder_help'))
-
-        self.update_frame = tk.Frame(parent, bg=PANEL)
-        self.update_frame.pack(fill='x')
-        self.game_status = tk.Label(parent, text='', bg=PANEL, font=self.font(10, 'bold'), anchor='w',
-                                    justify='left', wraplength=self.px(820))
-        self.game_status.pack(fill='x', pady=(self.px(10), 0))
-
-        self.dlc_frame = tk.Frame(parent, bg=PANEL)
-        self.dlc_frame.pack(fill='x')
-        kzsf_dlc.tk_section(self, sys.modules[__name__], self.dlc_frame)
-
-        self.trophy_frame = tk.Frame(parent, bg=PANEL)
-        self.trophy_frame.pack(fill='x')
-        kzsf_trophy.tk_section(self, sys.modules[__name__], self.trophy_frame)
-
-        self.fov_section(parent)
-        self.heading(parent, tr('tools'), pady=(22, 8))
-        tools = tk.Frame(parent, bg=PANEL)
-        tools.pack(fill='x')
-        for text, command in ((tr('open_saves'), lambda: open_folder(PS4_DIR / 'savedata')),
-                              (tr('open_shots'), lambda: open_folder(PS4_DIR / 'screenshots')),
-                              (tr('open_logs'), lambda: open_folder(LOGS_DIR)),
-                              (tr('clear_cache'), self.clear_cache)):
-            self.button(tools, text, command).pack(side='left', padx=(0, self.px(8)))
-        reports = tk.Frame(parent, bg=PANEL)
-        reports.pack(fill='x', pady=(self.px(8), 0))
-        for text, command in ((tr('bug_report'), self.bug_report), (tr('benchmark'), self.benchmark)):
-            self.button(reports, text, command).pack(side='left', padx=(0, self.px(8)))
-        self.cache_note = self.note(parent, '')
-        self.refresh_cache_size()
-        self.refresh_game()
-
-    def bug_report(self):
-        def work():  # in the background: the health check can take some seconds
-            try:
-                path, error = kzsf_report.make_bug_report(sys.modules[__name__]), None
-                kzsf_report.show_in_folder(path)
-            except OSError as e:
-                path, error = None, e
-            self.root.after(0, lambda: self.bug_report_done(path, error))
-        threading.Thread(target=work, daemon=True).start()
-
-    def bug_report_done(self, path, error):
-        if error:
-            self.messagebox.showerror('Killzone Shadow Fall', tr('bug_report_failed', error=error), parent=self.root)
-        elif self.messagebox.askyesno('Killzone Shadow Fall', tr('bug_report_done', name=path.name),
-                                      parent=self.root):
-            webbrowser.open(kzsf_report.ISSUES_URL)
-
-    def benchmark(self):
-        tk = self.tk
-        result = kzsf_report.benchmark(sys.modules[__name__])
-        if 'none' in result:
-            self.messagebox.showinfo(tr('benchmark'), result['none'], parent=self.root)
-            return
-        window = tk.Toplevel(self.root, bg=PANEL, padx=self.px(24), pady=self.px(18))
-        window.title(tr('benchmark'))
-        window.transient(self.root)
-        tk.Label(window, text=result['title'], bg=PANEL, fg=TEXT, font=self.font(12, 'bold')).grid(
-            row=0, column=0, columnspan=2, sticky='w', pady=(0, self.px(10)))
-        for row, (label, value) in enumerate(result['rows'], 1):
-            tk.Label(window, text=label, bg=PANEL, fg=MUTED, font=self.font(10)).grid(row=row, column=0, sticky='w')
-            tk.Label(window, text=value, bg=PANEL, fg=TEXT, font=self.font(10, 'bold')).grid(
-                row=row, column=1, sticky='w', padx=(self.px(18), 0))
-        tk.Label(window, text='\n'.join(result['notes']), bg=PANEL, fg=MUTED, font=self.font(9), justify='left',
-                 wraplength=self.px(520)).grid(row=10, column=0, columnspan=2, sticky='w', pady=self.px(10))
-
-        def copy():
-            self.root.clipboard_clear()
-            self.root.clipboard_append(result['text'])
-            button.configure(text=tr('bench_copied'))
-        button = self.button(window, tr('bench_copy'), copy)
-        button.grid(row=11, column=0, sticky='w')
-
-    def fov_section(self, parent):
-        tk = self.tk
-        self.heading(parent, tr('fov'), pady=(22, 8))
-        row = tk.Frame(parent, bg=PANEL)
-        row.pack(fill='x')
-        var = tk.IntVar(value=fov_percent(self.settings.get('fov')))
-        value_label = tk.Label(row, text=f'{var.get()}%', bg=PANEL, fg=MUTED, font=self.font(9), width=5)
-
-        def moved(value):
-            # The game's patches come in steps of 5% (patches/Killzone_Shadow_Fall.xml "FOV - N%").
-            value = fov_percent(float(value))
-            var.set(value)
-            value_label.configure(text=f'{value}%')
-            if value != self.settings.get('fov'):
-                self.settings['fov'] = value
-                save_launcher(self.settings)
-        self.ttk.Scale(row, from_=FOV_MIN, to=FOV_MAX, variable=var, command=moved,
-                       length=self.px(260)).pack(side='left')
-        value_label.pack(side='left', padx=self.px(10))
-        self.button(row, '100%', lambda: moved(100)).pack(side='left')
-        self.images['fov_var'] = var
-        self.note(parent, tr('fov_help'))
-
-    def refresh_cache_size(self):
-        def measure():
-            size = sum(folder_size(p) for p in cache_paths())
-            self.root.after(0, lambda: self.cache_note.winfo_exists() and
-                            self.cache_note.configure(text=tr('cache_size', size=human_size(size))))
-        threading.Thread(target=measure, daemon=True).start()
-
-    def refresh_game(self):
-        ok, message, needs_update = check_game(self.settings['game_dir'], self.settings['update_dir'])
-        self.game_ok = ok
-        if getattr(self, 'game_status', None) is not None and self.game_status.winfo_exists():
-            # Another region plays, in the warning colour (untested).
-            sfo = read_sfo(Path(self.settings['game_dir']) / 'sce_sys' / 'param.sfo') if ok else None
-            other = bool(sfo) and str(sfo.get('TITLE_ID')) != TITLE_ID
-            self.game_status.configure(text=('✓  ' if ok else '✕  ') + message,
-                                       fg=(WARN if other else OK) if ok else
-                                       (WARN if needs_update or not self.settings['game_dir'] else ERROR))
-            for child in self.update_frame.winfo_children():
-                child.destroy()
-            if needs_update:
-                self.heading(self.update_frame, tr('update_folder'), pady=(16, 6))
-                row = self.tk.Frame(self.update_frame, bg=PANEL)
-                row.pack(fill='x')
-                self.tk.Label(row, text=self.settings['update_dir'] or '—', bg=FIELD, fg=TEXT, anchor='w',
-                              font=self.font(10), padx=self.px(10), pady=self.px(7)).pack(side='left', fill='x',
-                                                                                         expand=True)
-                self.button(row, tr('browse'), self.choose_update).pack(side='left', padx=(self.px(8), 0))
-                self.note(self.update_frame, tr('update_folder_help'))
-        self.update_play_state()
-
-    def choose_game(self):
-        folder = self.filedialog.askdirectory(title=tr('choose_game'), parent=self.root,
-                                              initialdir=self.settings['game_dir'] or None)
-        if not folder:
-            return
-        folder = Path(folder)
-        # The eboot.bin may be one level down (a folder holding CUSA00190/ or another release).
-        if not (folder / 'eboot.bin').is_file():
-            folder = next((folder / i for i in sorted(TITLE_IDS) if (folder / i / 'eboot.bin').is_file()), folder)
-        self.settings['game_dir'] = str(folder)
-        save_launcher(self.settings)
-        self.images.pop('banner_key', None)
-        self.set_window_icon()
-        self.draw_banner()
-        self.game_entry.configure(text=str(folder))
-        self.refresh_game()
-        kzsf_dlc.tk_section(self, sys.modules[__name__], self.dlc_frame)  # the release may differ
-
-    def choose_update(self):
-        folder = self.filedialog.askdirectory(title=tr('choose_update'), parent=self.root,
-                                              initialdir=self.settings['update_dir'] or None)
-        if folder:
-            self.settings['update_dir'] = str(Path(folder))
-            save_launcher(self.settings)
-            self.refresh_game()
-
-    def clear_cache(self):
-        if self.process is not None:
-            self.messagebox.showinfo('Killzone Shadow Fall', tr('busy_running'), parent=self.root)
-            return
-        size = human_size(sum(folder_size(p) for p in cache_paths()))
-        if not self.messagebox.askyesno('Killzone Shadow Fall', tr('clear_confirm', size=size), parent=self.root):
-            return
-        for path in cache_paths():
-            shutil.rmtree(path, ignore_errors=True)
-        self.refresh_cache_size()
-        self.status.configure(text=tr('cleared'), fg=OK)
-
-    # -- graphics tab -----------------------------------------------------------------------
-
-    def graphics_tab(self, parent):
-        self.choice(parent, tr('display_mode'), DISPLAY_MODES,
-                    [tr('mode_windowed'), tr('mode_borderless'), tr('mode_fullscreen')],
-                    self.graphics['display_mode'], lambda v: self.set_graphic('display_mode', v))
-        size = self.settings.get('window_size') if self.settings.get('window_size') in WINDOW_SIZES else '1920x1080'
-        self.choice(parent, tr('window_size'), WINDOW_SIZES, [s.replace('x', ' × ') for s in WINDOW_SIZES], size,
-                    self.set_window_size, tr('window_size_help'))
-        self.choice(parent, tr('render_res'), RENDER_RESOLUTIONS,
-                    [tr('res_native'), '1440p (2560 × 1440)', '1800p (3200 × 1800)', '4K (3840 × 2160)'],
-                    self.graphics['render_resolution'],
-                    lambda v: self.set_graphic('render_resolution', v), tr('render_res_help'))
-        ultrawide = self.settings.get('ultrawide') if self.settings.get('ultrawide') in ULTRAWIDE else 'off'
-
-        def set_ultrawide(value):
-            self.settings['ultrawide'] = value
-            save_launcher(self.settings)
-        aspects = {'2560x1080': '21:9', '3440x1440': '21:9', '3840x1600': '21:9', '5120x1440': '32:9'}
-        self.choice(parent, tr('ultrawide'), ULTRAWIDE,
-                    [tr('ultrawide_off')] + [f"{s.replace('x', ' × ')} · {aspects[s]}" for s in ULTRAWIDE[1:]],
-                    ultrawide, set_ultrawide, tr('ultrawide_help'))
-        self.choice(parent, tr('fps_limit'), FPS_LIMITS,
-                    ['30 FPS', '60 FPS', f"144 FPS ({tr('fps_experimental')})",
-                     f"240 FPS ({tr('fps_experimental')})", tr('fps_unlimited')],
-                    self.graphics['fps_limit'], lambda v: self.set_graphic('fps_limit', v), tr('fps_limit_help'))
-        frame_gen = self.settings.get('frame_gen') if self.settings.get('frame_gen') in FRAME_GENS else 'off'
-
-        def set_frame_gen(value):
-            self.settings['frame_gen'] = value
-            save_launcher(self.settings)
-        self.choice(parent, tr('frame_gen'), FRAME_GENS,
-                    [tr('frame_gen_off'), tr('frame_gen_fsr3'), tr('frame_gen_dlss')],
-                    frame_gen, set_frame_gen, tr('frame_gen_help'))
-        quality = self.settings.get('upscale_quality')
-        quality = quality if quality in UPSCALE_QUALITIES else 'native'
-
-        def set_quality(value):
-            self.settings['upscale_quality'] = value
-            save_launcher(self.settings)
-        self.choice(parent, tr('upscale_quality'), UPSCALE_QUALITIES,
-                    [tr('uq_full'), tr('uq_native'), tr('uq_quality'), tr('uq_balanced'), tr('uq_performance'), tr('uq_ultra')],
-                    quality, set_quality, tr('upscale_quality_help'))
-        self.choice(parent, tr('anisotropy'), ANISOTROPY, [tr('aniso_game'), '2x', '4x', '8x', '16x'],
-                    self.graphics['anisotropy'], lambda v: self.set_graphic('anisotropy', v))
-        self.choice(parent, tr('mip_bias'), MIP_BIASES,
-                    [f"-2 ({tr('mip_sharper')})", f"-1 ({tr('mip_sharper')})", f"-0.5 ({tr('mip_sharper')})",
-                     tr('mip_game'), f"+0.5 ({tr('mip_softer')})", f"+1 ({tr('mip_softer')})",
-                     f"+2 ({tr('mip_softer')})"],
-                    self.graphics['mip_lod_bias'], lambda v: self.set_graphic('mip_lod_bias', v),
-                    tr('mip_bias_help'))
-        self.choice(parent, tr('lod_distance'), LOD_DISTANCES, tr('lod_labels'), self.graphics['lod_distance'],
-                    lambda v: self.set_graphic('lod_distance', v), tr('lod_distance_help'))
-        self.tk.Frame(parent, bg=PANEL, height=self.px(8)).pack()
-        self.choice(parent, tr('present_mode'), PRESENT_MODES, tr('present_modes'), self.graphics['present_mode'],
-                    lambda v: self.set_graphic('present_mode', v), tr('present_mode_help'))
-        self.check(parent, tr('vsync'), 'vsync', tr('vsync_help'))
-        self.check(parent, tr('frame_pacer'), 'frame_pacer', tr('frame_pacer_help'))
-        self.check(parent, tr('fast_loading'), 'fast_loading', tr('fast_loading_help'))
-        self.check(parent, tr('fsr1'), 'fsr1', tr('fsr1_help'))
-        self.check(parent, tr('sharpen'), 'rcas')
-        self.check(parent, tr('show_fps'), 'show_fps')
-        self.heading(parent, tr('effects'), pady=(14, 2))
-        for keys in (('motion_blur', 'depth_of_field', 'camera_shake'), ('bloom', 'film_grain')):
-            row = self.tk.Frame(parent, bg=PANEL)
-            row.pack(fill='x', pady=self.px(2))
-            for key in keys:
-                self.inline_check(row, tr(key), key)
-        self.note(parent, tr('effects_help'))
-        self.tk.Frame(parent, bg=LINE, height=1).pack(fill='x', pady=self.px(14))
-        self.note(parent, tr('graphics_note'))
-
-    def set_window_size(self, value):
-        self.settings['window_size'] = value
-        save_launcher(self.settings)
-
-    # -- controls tab -----------------------------------------------------------------------
-
-    def controls_tab(self, parent):
-        tk = self.tk
-        self.note(parent, tr('controls_help'), wrap=880)
-        grid = tk.Frame(parent, bg=PANEL)
-        grid.pack(fill='x', pady=(self.px(8), 0))
-        self.key_labels = {}
-        keys = self.settings['key_map']
-        pads = self.settings['pad_map']
-        values = [v for v, _ in PAD_BUTTONS]
-        rows = (len(BUTTONS) + 1) // 2
-        # Two groups side by side, each: PS4 button | keyboard key | controller button.
-        for group in range(2):
-            col = group * 4
-            pad_x = (self.px(36), 0) if group else (0, 0)
-            for c, text in enumerate(('PS4', tr('keyboard').upper(), tr('controller').upper())):
-                tk.Label(grid, text=text, bg=PANEL, fg=ACCENT, font=self.font(8, 'bold')).grid(
-                    row=0, column=col + c, sticky='w', padx=pad_x if c == 0 else (self.px(6), 0))
-        for index, (name, label, key, pad) in enumerate(BUTTONS):
-            r, col = index % rows + 1, (index // rows) * 4
-            pad_x = (self.px(36), 0) if col else (0, 0)
-            tk.Label(grid, text=label, bg=PANEL, fg=TEXT, font=self.font(9), width=10, anchor='w').grid(
-                row=r, column=col, sticky='w', padx=pad_x)
-            k = tk.Label(grid, text=keys.get(name, key), bg=FIELD, fg=TEXT, font=self.font(9), width=12,
-                         cursor='hand2', highlightthickness=1, highlightbackground=LINE)
-            k.grid(row=r, column=col + 1, sticky='w', padx=(self.px(6), 0), pady=self.px(1))
-            k.bind('<Button-1>', lambda e, n=name: self.capture_key(n))
-            self.key_labels[name] = k
-            if name in ('l2', 'r2'):  # the triggers stay the triggers
-                tk.Label(grid, text='LT / L2' if name == 'l2' else 'RT / R2', bg=PANEL, fg=MUTED,
-                         font=self.font(9), anchor='w').grid(row=r, column=col + 2, sticky='w', padx=(self.px(10), 0))
-                continue
-            current = pads.get(name, pad)
-            combo = self.ttk.Combobox(grid, values=[t for _, t in PAD_BUTTONS], state='readonly', width=14,
-                                      font=self.font(9))
-            combo.current(values.index(current) if current in values else 0)
-            combo.grid(row=r, column=col + 2, sticky='w', padx=(self.px(6), 0), pady=self.px(1))
-            combo.bind('<<ComboboxSelected>>', lambda e, n=name, c=combo: self.set_pad(n, values[c.current()]))
-        self.mouse_section(parent)
-        self.choice(parent, tr('prompt_style'), [0, 1, 2, 3], tr('prompt_styles'),
-                    int(self.settings.get('prompt_style', 0)), self.prompt_style_changed, tr('prompt_style_help'))
-        bottom = tk.Frame(parent, bg=PANEL)
-        bottom.pack(fill='x', pady=(self.px(8), 0))
-        tk.Label(bottom, text=tr('vibration'), bg=PANEL, fg=TEXT, font=self.font(10)).pack(side='left')
-        var = tk.IntVar(value=int(self.graphics['vibration']) if self.graphics['vibration'].isdigit() else 100)
-        value_label = tk.Label(bottom, text=f'{var.get()}%', bg=PANEL, fg=MUTED, font=self.font(9), width=5)
-
-        def moved(value):
-            value = str(int(float(value)))
-            value_label.configure(text=f'{value}%')
-            if value != self.graphics['vibration']:
-                self.set_graphic('vibration', value)
-        self.ttk.Scale(bottom, from_=0, to=100, variable=var, command=moved,
-                       length=self.px(200)).pack(side='left', padx=self.px(10))
-        value_label.pack(side='left')
-        self.images['vibration_var'] = var
-        self.button(bottom, tr('reset_defaults'), self.reset_controls).pack(side='right')
-        self.note(parent, tr('controller_help'))
-        self.pad_extra_section(parent)
-
-    def pad_extra_section(self, parent):
-        tk = self.tk
-        row = tk.Frame(parent, bg=PANEL)
-        row.pack(fill='x', pady=(self.px(8), 0))
-        sliders = []
-        # launcher.json key, label, maximum percent, default percent
-        for key, label, top, default in (('pad_dead_zone', 'dead_zone', 30, 0),
-                                         ('pad_speaker', 'pad_speaker', 100, 100)):
-            tk.Label(row, text=tr(label), bg=PANEL, fg=TEXT, font=self.font(10)).pack(
-                side='left', padx=(self.px(24) if sliders else 0, 0))
-            try:
-                current = max(0, min(top, int(self.settings.get(key, default))))
-            except (TypeError, ValueError):
-                current = default
-            var = tk.IntVar(value=current)
-            value_label = tk.Label(row, text=f'{current}%', bg=PANEL, fg=MUTED, font=self.font(9), width=5)
-
-            def moved(value, key=key, value_label=value_label):
-                value = int(float(value))
-                value_label.configure(text=f'{value}%')
-                if value != self.settings.get(key):
-                    self.settings[key] = value
-                    save_launcher(self.settings)
-            self.ttk.Scale(row, from_=0, to=top, variable=var, command=moved,
-                           length=self.px(150)).pack(side='left', padx=self.px(10))
-            value_label.pack(side='left')
-            sliders.append(var)
-        self.images['pad_extra_vars'] = sliders
-        self.note(parent, tr('pad_extra_help'))
-        self.quick_menu_section(parent)
-
-    def prompt_style_changed(self, value):
-        self.settings['prompt_style'] = value
-        save_launcher(self.settings)
-
-    def quick_menu_section(self, parent):
-        tk = self.tk
-        row = tk.Frame(parent, bg=PANEL)
-        row.pack(fill='x', pady=(self.px(8), 0))
-        quick = tk.BooleanVar(value=bool(self.settings.get('quick_menu', True)))
-        hint = tk.BooleanVar(value=bool(self.settings.get('quick_menu_hint', True)))
-        trophies = tk.BooleanVar(value=bool(self.settings.get('trophy_popups', True)))
-
-        def changed():
-            self.settings['quick_menu'] = quick.get()
-            self.settings['quick_menu_hint'] = hint.get()
-            self.settings['trophy_popups'] = trophies.get()
-            save_launcher(self.settings)
-        self.ttk.Checkbutton(row, text=tr('quick_menu'), variable=quick, command=changed).pack(side='left')
-        self.ttk.Checkbutton(row, text=tr('quick_menu_hint'), variable=hint, command=changed).pack(
-            side='left', padx=(self.px(24), 0))
-        self.ttk.Checkbutton(row, text=tr('trophy_popups'), variable=trophies, command=changed).pack(
-            side='left', padx=(self.px(24), 0))
-        self.images['quick_menu_vars'] = (quick, hint, trophies)
-        self.note(parent, tr('quick_menu_help'))
-
-    def mouse_section(self, parent):
-        tk = self.tk
-        row = tk.Frame(parent, bg=PANEL)
-        row.pack(fill='x', pady=(self.px(10), 0))
-        look = tk.BooleanVar(value=bool(self.settings.get('mouse_look', True)))
-        invert = tk.BooleanVar(value=bool(self.settings.get('mouse_invert', False)))
-
-        def changed():
-            self.settings['mouse_look'] = look.get()
-            self.settings['mouse_invert'] = invert.get()
-            save_launcher(self.settings)
-        self.ttk.Checkbutton(row, text=tr('mouse_look'), variable=look, command=changed).pack(side='left')
-        tk.Label(row, text=tr('mouse_sens'), bg=PANEL, fg=TEXT, font=self.font(10)).pack(side='left',
-                                                                                       padx=(self.px(24), 0))
-        sens = tk.DoubleVar(value=float(self.settings.get('mouse_sens', 1.0)))
-        sens_label = tk.Label(row, text=f'{sens.get():.1f}', bg=PANEL, fg=MUTED, font=self.font(9), width=4)
-
-        def moved(value):
-            value = round(float(value) * 10) / 10
-            sens_label.configure(text=f'{value:.1f}')
-            if value != self.settings.get('mouse_sens'):
-                self.settings['mouse_sens'] = value
-                save_launcher(self.settings)
-        self.ttk.Scale(row, from_=0.2, to=10.0, variable=sens, command=moved, length=self.px(160)).pack(
-            side='left', padx=self.px(8))
-        sens_label.pack(side='left')
-        self.ttk.Checkbutton(row, text=tr('mouse_invert'), variable=invert, command=changed).pack(
-            side='left', padx=(self.px(18), 0))
-        self.images['mouse_vars'] = (look, invert, sens)
-        self.mouse_turn_section(parent)
-        self.note(parent, tr('mouse_look_help'))
-
-    def mouse_turn_section(self, parent):
-        tk = self.tk
-        row = tk.Frame(parent, bg=PANEL)
-        row.pack(fill='x', pady=(self.px(8), 0))
-        tk.Label(row, text=tr('mouse_turn'), bg=PANEL, fg=TEXT, font=self.font(10)).pack(side='left')
-        boost = tk.IntVar(value=turn_boost(self.settings.get('mouse_turn_boost')))
-        boost_label = tk.Label(row, text=f'x{boost.get()}', bg=PANEL, fg=MUTED, font=self.font(9), width=4)
-
-        def moved(value):
-            value = turn_boost(value)
-            boost.set(value)
-            boost_label.configure(text=f'x{value}')
-            if value != self.settings.get('mouse_turn_boost'):
-                self.settings['mouse_turn_boost'] = value
-                save_launcher(self.settings)
-        self.ttk.Scale(row, from_=1, to=12, variable=boost, command=moved, length=self.px(160)).pack(
-            side='left', padx=self.px(8))
-        boost_label.pack(side='left')
-        self.images['mouse_turn_var'] = boost
-
-    def capture_key(self, name):
-        if self.capturing:
-            self.cancel_capture()
-        self.capturing = name
-        label = self.key_labels[name]
-        label.configure(text=tr('press_key'), fg=ACCENT, highlightbackground=ACCENT)
-        self.root.bind('<KeyPress>', self.key_pressed)
-        # Bound once this click is over, or it would be taken as the new binding.
-        self.root.after(150, self.bind_mouse_capture)
-        self.root.focus_force()
-
-    def bind_mouse_capture(self):
-        if self.capturing:
-            self.root.bind('<ButtonPress>', lambda e: self.assign_key(TK_MOUSE.get(e.num)))
-            self.root.bind('<MouseWheel>', lambda e: self.assign_key('Wheel Up' if e.delta > 0 else 'Wheel Down'))
-
-    def cancel_capture(self):
-        name = self.capturing
-        self.capturing = None
-        self.root.unbind('<KeyPress>')
-        self.root.unbind('<ButtonPress>')
-        self.root.unbind('<MouseWheel>')
-        if name and name in self.key_labels and self.key_labels[name].winfo_exists():
-            default = next(key for n, _, key, _ in BUTTONS if n == name)
-            self.key_labels[name].configure(text=self.settings['key_map'].get(name, default), fg=TEXT,
-                                            highlightbackground=LINE)
-
-    def key_pressed(self, event):
-        name = self.capturing
-        if not name:
-            return
-        if event.keysym == 'Escape':
-            self.cancel_capture()
-            return
-        # With NumLock on, Tk names the keypad digits like the top row ("8"); Windows' virtual
-        # key codes VK_NUMPAD0..9 (0x60-0x69) tell them apart (issue #103).
-        if WINDOWS and 0x60 <= event.keycode <= 0x69:
-            self.assign_key(f'Keypad {event.keycode - 0x60}')
-            return
-        self.assign_key(sdl_key_name(event.keysym))
-
-    def assign_key(self, key):
-        name = self.capturing
-        if not name:
-            return
-        if not key or key in RESERVED_KEYS:
-            self.root.bell()
-            return
-        # A key serves one button: whichever had it gets this button's old key.
-        keys = self.settings['key_map']
-        defaults = {n: k for n, _, k, _ in BUTTONS}
-        old = keys.get(name, defaults[name])
-        for other in defaults:
-            if other != name and keys.get(other, defaults[other]) == key:
-                keys[other] = old
-                self.key_labels[other].configure(text=old)
-        keys[name] = key
-        save_launcher(self.settings)
-        self.cancel_capture()
-
-    def set_pad(self, name, value):
-        self.settings['pad_map'][name] = value
-        save_launcher(self.settings)
-
-    def reset_controls(self):
-        self.settings.update(key_map={}, pad_map={}, mouse_look=True, mouse_sens=1.0, mouse_invert=False,
-                             mouse_turn_boost=6, pad_dead_zone=0, pad_speaker=100, quick_menu=True,
-                             quick_menu_hint=True)
-        save_launcher(self.settings)
-        self.set_graphic('vibration', '100')
-        self.show_tab('controls')
-
-    # -- advanced tab -----------------------------------------------------------------------
-
-    def perf_section(self, parent):
-        row = self.tk.Frame(parent, bg=PANEL)
-        row.pack(fill='x', pady=(self.px(6), 0))
-        self.tk.Label(row, text=tr('perf_heading') + ':', bg=PANEL, fg=ACCENT,
-                      font=self.font(9, 'bold')).pack(side='left')
-        for key in ('draw_pipe', 'nowait_writes', 'fast_locks'):
-            var = self.tk.BooleanVar(value=bool(self.settings.get(key, True)))
-
-            def changed(key=key, var=var):
-                self.settings[key] = var.get()
-                save_launcher(self.settings)
-            self.ttk.Checkbutton(row, text=tr(key), variable=var, command=changed).pack(
-                side='left', padx=(self.px(12), 0))
-            self.images.setdefault('vars', []).append(var)
-        self.note(parent, '      ' + tr('perf_help'))
-
-    # -- check my setup (kzsf_health.py) ----------------------------------------------------
-
-    def health_tab(self, parent):
-        """The checks run in the background (the graphics card takes a second), then fill the tab."""
-        core = sys.modules[__name__]
-        top = self.tk.Frame(parent, bg=PANEL)
-        top.pack(fill='x')
-        self.button(top, kzsf_health.tr(core, 'again'), lambda: self.show_tab('health')).pack(side='right')
-        summary = self.tk.Label(top, text=kzsf_health.tr(core, 'running'), bg=PANEL, fg=MUTED,
-                                font=self.font(11, 'bold'), anchor='w')
-        summary.pack(side='left', fill='x', expand=True)
-        results = self.tk.Frame(parent, bg=PANEL)
-        results.pack(fill='x', pady=(self.px(6), 0))
-        settings, graphics = dict(self.settings), dict(self.graphics)
-
-        def work():
-            view = kzsf_health.check_all(core, settings, graphics, 'tk')
-            self.root.after(0, lambda: self.show_health(summary, results, view))
-        threading.Thread(target=work, daemon=True).start()
-
-    def show_health(self, summary, results, view):
-        if not results.winfo_exists():
-            return
-        core, tk = sys.modules[__name__], self.tk
-        colours = {'ok': OK, 'warn': WARN, 'problem': ERROR}
-        summary.configure(text=view['summary'], fg=colours[view['level']])
-        for item in view['items']:
-            row = tk.Frame(results, bg=PANEL)
-            row.pack(fill='x', pady=(self.px(9), 0))
-            tk.Label(row, text={'ok': '✓', 'warn': '!', 'problem': '✕'}[item['status']], bg=PANEL,
-                     fg=colours[item['status']], font=self.font(12, 'bold'), width=2).pack(side='left', anchor='n')
-            if item['action']:
-                self.button(row, item['action_label'],
-                            lambda a=item['action']: self.health_action(a)).pack(side='right', anchor='n')
-            body = tk.Frame(row, bg=PANEL)
-            body.pack(side='left', fill='x', expand=True)
-            tk.Label(body, text=item['title'], bg=PANEL, fg=TEXT, font=self.font(10, 'bold'),
-                     anchor='w').pack(fill='x')
-            self.note(body, item['detail'], color=TEXT if item['status'] != 'ok' else MUTED, wrap=600)
-            if item['fix']:
-                self.note(body, f"{kzsf_health.tr(core, 'fix_label')} {item['fix']}", color=colours[item['status']],
-                          wrap=600)
-
-    def health_action(self, action):
-        if action in ('choose_game', 'choose_update'):
-            self.show_tab('game')
-            getattr(self, action)()
-            return
-        kzsf_health.perform(sys.modules[__name__], action, self.settings, self.graphics)
-        self.show_tab('health')
-
-    # -- cheats tab -------------------------------------------------------------------------
-
-    def cheats_tab(self, parent):
-        """The game's own debug switches (gow3.ini cheat_*, which the in-game menu changes live)."""
-        self.heading(parent, tr('cheats'))
-        for key in ('cheat_god', 'cheat_ammo', 'cheat_no_reload', 'cheat_sprint', 'cheat_echo'):
-            self.check(parent, tr(key), key, tr(key + '_help'))
-        self.note(parent, tr('cheats_help'))
-        self.heading(parent, tr('debug'), pady=(18, 6))
-        self.check(parent, tr('cheat_chapters'), 'cheat_chapters', tr('cheat_chapters_help'))
-        frame = self.row(parent, tr('free_camera'))
-        self.tk.Label(frame, text='F9 / F10', bg=PANEL, fg=ACCENT, font=self.font(10, 'bold')).pack(side='left')
-        self.note(parent, tr('free_camera_help'))
-
-    # -- multiplayer tab (beta) -------------------------------------------------------------
-
-    def ot(self, key):
-        """The Multiplayer texts are the new window's (kzsf_web.WEB_TEXTS)."""
-        import kzsf_web
-        texts = kzsf_web.WEB_TEXTS.get(LANG, kzsf_web.WEB_TEXTS['en'])
-        return texts.get(key, kzsf_web.WEB_TEXTS['en'].get(key, key))
-
-    def online_tab(self, parent):
-        module = online_module()
-        self.note(parent, self.ot('online_warning'), color=WARN)
-        if module is None:
-            self.note(parent, self.ot('online_missing'), color=ERROR)
-            return
-        if not hasattr(self, 'online'):
-            self.online, self.online_busy, self.online_connection = None, False, ''
-        net = module.network()
-        text = {'radmin': 'online_net_radmin', 'tailscale': 'online_net_tailscale',
-                'lan': 'online_net_lan'}.get(net['kind'], 'online_net_none')
-        self.heading(parent, self.ot('online_network'), pady=(14, 6))
-        frame = self.tk.Frame(parent, bg=PANEL)
-        frame.pack(fill='x')
-        self.tk.Label(frame, text=self.ot(text).replace('{ip}', net['ip']), bg=PANEL,
-                      fg=OK if net['kind'] in ('radmin', 'tailscale') else WARN if net['kind'] else ERROR,
-                      font=self.font(10, 'bold')).pack(side='left')
-        self.button(frame, self.ot('online_refresh'), lambda: self.show_tab('online')).pack(side='left', padx=self.px(12))
-        self.button(frame, self.ot('online_get_radmin'),
-                    lambda: webbrowser.open('https://www.radmin-vpn.com/')).pack(side='left')
-        self.note(parent, self.ot('online_net_help'))
-        room = self.online.room if self.online and self.online.alive() else None
-        if room:
-            self.heading(parent, self.ot('online_room'), pady=(18, 6))
-            frame = self.tk.Frame(parent, bg=PANEL)
-            frame.pack(fill='x')
-            self.tk.Label(frame, text=room['code'], bg=PANEL, fg=ACCENT, font=self.font(20, 'bold')).pack(side='left')
-
-            def copy():
-                self.root.clipboard_clear()
-                self.root.clipboard_append(room['code'])
-                self.status.configure(text=self.ot('online_copied'), fg=OK)
-            self.button(frame, self.ot('online_copy'), copy).pack(side='left', padx=self.px(14))
-            key = 'online_you_host' if room['host'] else 'online_you_join'
-            self.note(parent, self.ot(key).replace('{nickname}', room['nickname']))
-            if room['host']:
-                self.note(parent, self.ot('online_send'))
-
-                def save():
-                    target = self.filedialog.asksaveasfilename(parent=self.root, initialfile='Host-connection.zip',
-                                                               defaultextension='.zip')
-                    if target:
-                        shutil.copyfile(room['archive'], target)
-                        self.status.configure(text=self.ot('online_saved'), fg=OK)
-                self.button(parent, self.ot('online_save_connection'), save).pack(anchor='w', pady=self.px(6))
-            frame = self.tk.Frame(parent, bg=PANEL)
-            frame.pack(fill='x', pady=self.px(8))
-            self.button(frame, self.ot('online_play'), self.online_play, primary=True).pack(side='left')
-
-            def close():
-                self.online.close()
-                self.show_tab('online')
-            self.button(frame, self.ot('online_close' if room['host'] else 'online_leave'), close).pack(
-                side='left', padx=self.px(12))
-            self.heading(parent, self.ot('online_steps'), pady=(18, 6))
-            self.note(parent, self.ot('online_steps_help'))
-        else:
-            frame = self.row(parent, self.ot('online_nickname'))
-            nickname = self.tk.StringVar(value=self.settings.get('online_nickname', ''))
-            self.ttk.Entry(frame, textvariable=nickname, width=20).pack(side='left')
-            self.images.setdefault('vars', []).append(nickname)
-            self.note(parent, self.ot('online_nickname_help'))
-            busy = self.ot('online_working') if self.online_busy else None
-            self.heading(parent, self.ot('online_host'), pady=(18, 6))
-            self.note(parent, self.ot('online_host_help'))
-            self.button(parent, busy or self.ot('online_host_button'),
-                        lambda: self.online_start(nickname.get().strip(), None, None), primary=True).pack(
-                anchor='w', pady=self.px(6))
-            self.heading(parent, self.ot('online_join'), pady=(18, 6))
-            self.note(parent, self.ot('online_join_help'))
-            frame = self.row(parent, self.ot('online_connection'))
-            self.tk.Label(frame, text=self.online_connection or '-', bg=PANEL, fg=TEXT, font=self.font(9),
-                          anchor='w').pack(side='left')
-
-            def choose():
-                path = self.filedialog.askopenfilename(parent=self.root,
-                                                       filetypes=[('Host-connection', '*.zip'), ('*', '*.*')])
-                if path:
-                    self.online_connection = path
-                    self.show_tab('online')
-            self.button(frame, self.ot('online_choose'), choose).pack(side='left', padx=self.px(12))
-            frame = self.row(parent, self.ot('online_code'))
-            code = self.tk.StringVar()
-            self.ttk.Entry(frame, textvariable=code, width=14).pack(side='left')
-            self.images.setdefault('vars', []).append(code)
-            self.button(frame, busy or self.ot('online_join_button'),
-                        lambda: self.online_start(nickname.get().strip(), self.online_connection, code.get().strip()),
-                        primary=True).pack(side='left', padx=self.px(12))
-        if not room:
-            self.heading(parent, self.ot('online_steps'), pady=(18, 6))
-            self.note(parent, self.ot('online_steps_help'))
-        self.heading(parent, self.ot('online_notes'), pady=(18, 6))
-        self.note(parent, self.ot('online_notes_help'))
-        self.heading(parent, self.ot('online_saves'), pady=(18, 6))
-        self.note(parent, self.ot('online_saves_help'))
-
-    def online_start(self, nickname, connection, code):
-        """Create (connection None) or join a room in the background; the tab redraws when done."""
-        if self.online_busy:
-            return
-        if connection is not None and not connection:
-            self.messagebox.showwarning('Killzone Shadow Fall', self.ot('online_join_help'), parent=self.root)
-            return
-        self.settings['online_nickname'] = nickname
-        save_launcher(self.settings)
-        if self.online is None:
-            self.online = online_module().Online(USER_DIR / 'online')
-        self.online_busy = True
-        self.show_tab('online')
-        result = {}
-
-        def work():
-            try:
-                if connection is None:
-                    self.online.host(nickname)
-                else:
-                    self.online.join(connection, code, nickname)
-            except (OSError, ValueError, subprocess.SubprocessError) as error:
-                result['error'] = str(error)
-
-        def done():
-            self.online_busy = False
-            if result.get('error'):
-                self.messagebox.showerror('Killzone Shadow Fall', result['error'], parent=self.root)
-            if self.current_tab == 'online':
-                self.show_tab('online')
-        thread = threading.Thread(target=work, daemon=True)
-        thread.start()
-
-        def poll():
-            if thread.is_alive():
-                self.root.after(200, poll)
-            else:
-                done()
-        poll()
-
-    def online_play(self):
-        if self.process is not None or getattr(self, 'updating', False):
-            return
-        ok, message, _ = check_game(self.settings['game_dir'], self.settings['update_dir'])
-        if not ok:
-            self.messagebox.showwarning('Killzone Shadow Fall', f'{message}\n\n{tr("fix_folder")}', parent=self.root)
-            self.show_tab('game')
-            return
-        try:
-            self.process, _logs = launch_online_game(self.settings, self.graphics, self.online)
-        except (OSError, ValueError) as error:
-            self.process = None
-            self.messagebox.showerror('Killzone Shadow Fall', str(error) or self.ot('online_closed'), parent=self.root)
-            return
-        self.status.configure(text=tr('preparing'), fg=MUTED)
-        self.update_play_state()
-
-        def wait(process):
-            process.wait()
-            self.root.after(0, self.online_game_ended)
-        threading.Thread(target=wait, args=(self.process,), daemon=True).start()
-
-    def online_game_ended(self):
-        self.process = None
-        self.status.configure(text='', fg=MUTED)
-        self.update_play_state()
-        if self.current_tab == 'online':
-            self.show_tab('online')
-
-    def advanced_tab(self, parent):
-        self.note(parent, tr('advanced_help'), color=WARN)
-        self.tk.Frame(parent, bg=PANEL, height=self.px(8)).pack()
-        sound = self.settings.get('sound_output') if self.settings.get('sound_output') in SOUND_OUTPUTS else 'auto'
-
-        def set_sound(value):
-            self.settings['sound_output'] = value
-            save_launcher(self.settings)
-        self.choice(parent, tr('sound_output'), SOUND_OUTPUTS, tr('sound_outputs'), sound, set_sound,
-                    tr('sound_output_help'))
-        self.check(parent, tr('async_shaders'), 'async_shaders')
-        self.note(parent, '      ' + tr('async_help'))
-        smart = self.tk.BooleanVar(value=bool(self.settings.get('smart_pending', True)))
-
-        def smart_changed():
-            self.settings['smart_pending'] = smart.get()
-            save_launcher(self.settings)
-        self.ttk.Checkbutton(parent, text=tr('smart_pending'), variable=smart,
-                             command=smart_changed).pack(anchor='w', pady=self.px(4))
-        self.images.setdefault('vars', []).append(smart)
-        self.note(parent, '      ' + tr('smart_pending_help'))
-        precompile = self.tk.BooleanVar(value=bool(self.settings.get('precompile', True)))
-
-        def precompile_changed():
-            self.settings['precompile'] = precompile.get()
-            save_launcher(self.settings)
-        self.ttk.Checkbutton(parent, text=tr('precompile'), variable=precompile,
-                             command=precompile_changed).pack(anchor='w', pady=self.px(4))
-        self.images.setdefault('vars', []).append(precompile)
-        self.note(parent, '      ' + tr('precompile_help'))
-        self.perf_section(parent)
-        self.tk.Frame(parent, bg=PANEL, height=self.px(8)).pack()
-        method = self.settings.get('res_method') if self.settings.get('res_method') in RES_METHODS else 'upscale'
-
-        def set_method(value):
-            self.settings['res_method'] = value
-            save_launcher(self.settings)
-        self.choice(parent, tr('res_method'), RES_METHODS,
-                    [tr('res_method_upscale'), tr('res_method_fsr4'), tr('res_method_dlss')],
-                    method, set_method)
-        self.note(parent, '      ' + tr('res_method_help'))
-        self.fsr4_row(parent)
-        self.check(parent, tr('stale_readback'), 'stale_readback')
-        self.note(parent, '      ' + tr('stale_help'))
-        self.check(parent, tr('deferred_readback'), 'deferred_readback')
-        self.note(parent, '      ' + tr('deferred_help'))
-        self.tk.Frame(parent, bg=PANEL, height=self.px(8)).pack()
-        self.choice(parent, tr('frames_queued'), FRAMES_QUEUED, [tr('queued_1'), tr('queued_2'), tr('queued_0')],
-                    self.graphics['frames_queued'], lambda v: self.set_graphic('frames_queued', v))
-        self.tk.Frame(parent, bg=LINE, height=1).pack(fill='x', pady=self.px(14))
-        if UPDATES_ENABLED:
-            self.heading(parent, tr('updates'))
-        var = self.tk.BooleanVar(value=bool(self.settings.get('check_updates', True)))
-
-        def changed():
-            self.settings['check_updates'] = var.get()
-            save_launcher(self.settings)
-        row = self.tk.Frame(parent, bg=PANEL)
-        if UPDATES_ENABLED:
-            row.pack(fill='x', pady=self.px(4))
-        self.ttk.Checkbutton(row, text=tr('check_updates'), variable=var, command=changed).pack(side='left')
-        self.button(row, tr('check_updates_now'), lambda: self.check_updates(quiet=False)).pack(
-            side='left', padx=self.px(16))
-        self.images.setdefault('vars', []).append(var)
-        discord = self.tk.BooleanVar(value=bool(self.settings.get('discord_rpc', True)))
-
-        def discord_changed():
-            self.settings['discord_rpc'] = discord.get()
-            save_launcher(self.settings)
-        self.ttk.Checkbutton(parent, text=tr('discord_rpc'), variable=discord,
-                             command=discord_changed).pack(anchor='w', pady=(self.px(8), 0))
-        self.note(parent, '      ' + tr('discord_rpc_help'))
-        self.images.setdefault('vars', []).append(discord)
-        self.tk.Frame(parent, bg=LINE, height=1).pack(fill='x', pady=self.px(14))
-        self.button(parent, tr('reset_all'), self.reset_all).pack(anchor='w')
-
-    def reset_all(self):
-        if not self.messagebox.askyesno('Killzone Shadow Fall', tr('reset_all_confirm'), parent=self.root):
-            return
-        self.graphics = dict(GRAPHICS_DEFAULTS)
-        save_graphics(self.graphics)
-        self.settings.update(window_size='1920x1080', key_map={}, pad_map={}, mouse_look=True, mouse_sens=1.0,
-                             mouse_invert=False, mouse_turn_boost=6, smart_pending=True, precompile=True,
-                             draw_pipe=True,
-                             nowait_writes=True, fast_locks=True,
-                             res_method='upscale', frame_gen='off', ultrawide='off',
-                             discord_rpc=True, pad_dead_zone=0, pad_speaker=100, fov=100, sound_output='auto',
-                             quick_menu=True, quick_menu_hint=True, trophy_popups=True)
-        save_launcher(self.settings)
-        self.show_tab('advanced')
-
-    # -- updates ----------------------------------------------------------------------------
-
-    def check_updates(self, quiet):
-        """Asks GitHub for a newer release in the background; quiet: no message when none or offline."""
-        if not UPDATES_ENABLED:
-            return
-        def work():
-            try:
-                # KZSF_UPDATE_AS_VERSION: test the update flow from an older version number.
-                release, error = kzsf_update.check(os.environ.get('KZSF_UPDATE_AS_VERSION') or OWL_VERSION), None
-            except (OSError, ValueError) as e:
-                release, error = None, e
-            self.root.after(0, lambda: self.update_checked(release, error, quiet))
-        threading.Thread(target=work, daemon=True).start()
-
-    def update_checked(self, release, error, quiet):
-        if release:
-            self.update_info = release
-            self.show_update_bar()
-        elif not quiet:
-            text = tr('update_check_failed', error=error) if error else tr('update_none', version=OWL_VERSION)
-            self.messagebox.showinfo('Killzone Shadow Fall', text, parent=self.root)
-
-    def show_update_bar(self):
-        tk, release = self.tk, self.update_info
-        if self.update_bar is not None and self.update_bar.winfo_exists():
-            self.update_bar.destroy()
-        bar = tk.Frame(self.root, bg=FIELD, highlightthickness=1, highlightbackground=ACCENT)
-        bar.pack(side='bottom', fill='x', padx=self.px(28), pady=(0, self.px(10)), before=self.body)
-        tk.Label(bar, text=tr('update_available', version=release['version']), bg=FIELD, fg=ACCENT,
-                 font=self.font(10, 'bold')).pack(side='left', padx=self.px(12), pady=self.px(8))
-        later = self.button(bar, tr('update_later'), lambda: bar.destroy())
-        later.pack(side='right', padx=(self.px(6), self.px(10)), pady=self.px(6))
-        self.button(bar, tr('update_notes'), lambda: webbrowser.open(release['page'])).pack(side='right', padx=self.px(6))
-        self.button(bar, tr('update_now'), self.install_update, primary=True).pack(side='right', padx=self.px(6))
-        self.update_bar = bar
-
-    def install_update(self):
-        release = self.update_info
-        if self.process is not None:
-            self.messagebox.showwarning('Killzone Shadow Fall', tr('update_close_game'), parent=self.root)
-            return
-        if not FROZEN:  # running from source: git pulls the code, the page has the zip
-            webbrowser.open(release['page'])
-            return
-        if not self.messagebox.askyesno('Killzone Shadow Fall', tr('update_confirm', version=release['version'],
-                                                                     size=human_size(release['size'])),
-                                        parent=self.root):
-            return
-        self.play_button.configure(cursor='arrow')
-        self.updating = True  # PLAY waits while the update downloads
-
-        def progress(done, total):
-            percent = int(done * 100 / total) if total else 0
-            self.root.after(0, lambda: self.status.configure(text=tr('update_downloading', percent=percent),
-                                                             fg=ACCENT))
-
-        def work():
-            try:
-                archive = kzsf_update.download(release, UPDATE_DIR, progress)
-                self.root.after(0, lambda: self.status.configure(text=tr('update_unpacking'), fg=ACCENT))
-                unpacked = UPDATE_DIR / 'new'
-                source = kzsf_update.extract(archive, unpacked, Path(sys.executable).name)
-                script = kzsf_update.install_script(source, PORT_DIR, os.getpid(), Path(sys.executable).name,
-                                                    UPDATE_DIR, cleanup=(unpacked, archive))
-                kzsf_update.run_script(script)
-            except (OSError, ValueError, zipfile.BadZipFile) as e:
-                self.root.after(0, lambda e=e: self.update_failed(e))
-                return
-            self.root.after(0, self.root.destroy)
-            kzsf_update.exit_for_update()
-        threading.Thread(target=work, daemon=True).start()
-
-    def update_failed(self, error):
-        self.updating = False
-        self.status.configure(text='', fg=MUTED)
-        self.update_play_state()
-        self.messagebox.showerror('Killzone Shadow Fall', tr('update_failed', error=error), parent=self.root)
-
-    # -- playing ----------------------------------------------------------------------------
-
-    def update_play_state(self):
-        if not hasattr(self, 'play_button'):
-            return
-        if self.process is not None:
-            self.play_button.configure(text=tr('playing'), bg=FIELD, fg=MUTED, cursor='arrow')
-        elif not getattr(self, 'game_ok', False):
-            self.play_button.configure(text=tr('play'), bg=FIELD, fg=MUTED, cursor='arrow')
-        else:
-            self.play_button.configure(text=tr('play'), bg=ACCENT, fg=BG, cursor='hand2')
-
-    def play(self, anyway=False):
-        if self.process is not None or getattr(self, 'updating', False):
-            return
-        ok, message, needs_update = check_game(self.settings['game_dir'], self.settings['update_dir'])
-        if not ok:
-            self.messagebox.showwarning('Killzone Shadow Fall', f'{message}\n\n{tr("fix_folder")}', parent=self.root)
-            self.show_tab('game')
-            return
-        core = sys.modules[__name__]
-        warning = '' if anyway else kzsf_health.play_warning(core, self.settings, self.graphics, 'tk')
-        if warning and not self.messagebox.askyesno(
-                'Killzone Shadow Fall', f"{warning}\n\n{kzsf_health.tr(core, 'play_question')}", parent=self.root):
-            self.show_tab('health')
-            return
-        try:
-            self.process, out, err, run_dir = launch_game(self.settings, self.graphics, needs_update)
-        except OSError as error:
-            self.process = None
-            self.messagebox.showerror('Killzone Shadow Fall', tr('cant_start', error=error), parent=self.root)
-            return
-        self.status.configure(text=tr('preparing'), fg=MUTED)
-        self.update_play_state()
-        threading.Thread(target=self.wait_game, args=(self.process, out, err, run_dir), daemon=True).start()
-
-    def wait_game(self, process, out, err, run_dir):
-        code = kzsf_undo.wait(sys.modules[__name__], process)
-        out.close()
-        err.close()
-        self.root.after(0, lambda: self.game_ended(code, run_dir))
-
-    def game_ended(self, code, run_dir):
-        self.process = None
-        self.status.configure(text='', fg=MUTED)
-        self.update_play_state()
-        if code == RESTART_CODE:
-            # "Apply and restart" in the game: the options it changed (gow3.ini) are read again.
-            self.settings = load_launcher()
-            self.graphics = load_graphics()
-            self.build()
-            self.play(anyway=True)
-            return
-        if getattr(self, 'cache_note', None) is not None and self.cache_note.winfo_exists():
-            self.refresh_cache_size()
-        core = sys.modules[__name__]
-        undo = '' if code in (0, None) else kzsf_undo.offer(core, code, run_dir)
-        # The in-game menu's changes (gow3.ini): read them again, or the next save here would
-        # put the old ones back.
-        self.settings = load_launcher()
-        self.graphics = load_graphics()
-        self.build()
-        if code in (0, None):  # closed normally (closing the window exits with 0)
-            return
-        if undo and self.messagebox.askyesno('Killzone Shadow Fall', undo, parent=self.root):
-            self.undo_settings()
-        elif self.messagebox.askyesno('Killzone Shadow Fall', game_ended_text(code, run_dir), parent=self.root):
-            open_folder(run_dir)
-
-    def undo_settings(self):
-        """Back to the options of the last start that worked (kzsf_undo)."""
-        core = sys.modules[__name__]
-        done = kzsf_undo.restore(core)
-        self.settings = load_launcher()
-        self.graphics = load_graphics()
-        self.build()
-        self.messagebox.showinfo('Killzone Shadow Fall', kzsf_undo.tr(core, 'restored' if done else 'failed'),
-                                 parent=self.root)
-
-    def set_window_icon(self):
-        """The game's icon (sce_sys/icon0.png) on the launcher window, when Pillow can read it."""
-        game = self.settings.get('game_dir')
-        if not game:
-            return
-        try:
-            from PIL import Image, ImageTk
-            with Image.open(Path(game) / 'sce_sys' / 'icon0.png') as source:
-                icon = ImageTk.PhotoImage(source.convert('RGB').resize((64, 64), Image.LANCZOS))
-            self.root.iconphoto(True, icon)
-            self.images['icon'] = icon
-        except Exception:  # noqa: BLE001
-            pass
-
-    def close(self):
-        self.root.destroy()
-
-
 def direct_play():
     """--play (issue #48, Steam and other front ends): the game with the saved options, no launcher
     window; waits for it (restarts included) and returns its exit code. None when the folders are
@@ -3042,10 +1642,9 @@ def main():
         sys.exit(kzsf_health.probe_main(sys.argv[2:]))
     open_log()
     if WINDOWS:
-        # Single-threaded COM on the main thread, before anything loads .NET: checking for the new
-        # window loads pythonnet, and .NET makes a thread with no COM mode multi-threaded (MTA). The
-        # Tk window then ran on an MTA thread, where Windows' folder picker hangs (issue #2, on PCs
-        # without a working WebView2).
+        # Single-threaded COM on the main thread, before anything loads .NET: the window loads
+        # pythonnet, and .NET makes a thread with no COM mode multi-threaded (MTA), where
+        # Windows' folder picker hangs (issue #2).
         try:
             ctypes.windll.ole32.CoInitializeEx(None, 0x2)  # COINIT_APARTMENTTHREADED
         except (AttributeError, OSError):
@@ -3075,32 +1674,23 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('OWL.KillzoneShadowFall')
         except (AttributeError, OSError):
             pass
-    # The new window (kzsf_web.py: HTML in Edge WebView2, part of Windows 10 and 11). Without
-    # WebView2, or with KZSF_LAUNCHER_UI=tk, this Tk window opens as before.
-    if WINDOWS and os.environ.get('KZSF_LAUNCHER_UI', '').lower() != 'tk':
-        try:
-            import kzsf_web
-            if kzsf_web.run(sys.modules[__name__]):
-                return
-            reason = getattr(kzsf_web, 'UNAVAILABLE_REASON', '') or 'Edge WebView2 did not draw the window'
-            print(f'New launcher window not available: {reason}. Classic window.')
-        except Exception:  # noqa: BLE001  (any failure of the new window: the Tk one still works)
-            import traceback
-            traceback.print_exc()
-    import tkinter as tk
-    from tkinter import filedialog, messagebox, ttk
-    root = tk.Tk()
-    icon = PORT_DIR / 'launcher' / 'kzsf.ico'
-    if icon.is_file():
-        try:
-            root.iconbitmap(default=str(icon))
-        except tk.TclError:
-            pass
-    launcher = Launcher(root, tk, ttk, filedialog, messagebox)
-    launcher.set_window_icon()
-    root.mainloop()
-    if getattr(launcher, 'online', None):  # a room this window opened ends with it
-        launcher.online.close()
+    # The window (kzsf_web.py: HTML in Edge WebView2, part of Windows 10 and 11).
+    if not WINDOWS:
+        print('The launcher is for Windows. From a source tree, run run.py with GOW3_GAME_DIR set.')
+        sys.exit(1)
+    try:
+        import kzsf_web
+        if kzsf_web.run(sys.modules[__name__]):
+            return
+        reason = getattr(kzsf_web, 'UNAVAILABLE_REASON', '') or tr('webview_blank')
+    except Exception as error:  # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        reason = f'{type(error).__name__}: {error}'
+    print(f'Launcher window not available: {reason}')
+    ctypes.windll.user32.MessageBoxW(None, tr('webview_needed', reason=reason, url=kzsf_health.WEBVIEW2_URL),
+                                     'Killzone Shadow Fall OWL', 0x10)  # MB_ICONERROR
+    sys.exit(1)
 
 
 if __name__ == '__main__':

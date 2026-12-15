@@ -148,7 +148,7 @@ and the NVIDIA DLSS SDK), are in [packaging/windows/README.md](packaging/windows
 - **BlackPope215** ([fork](https://github.com/BlackPope215/killzone-shadowfall-pc)) and
   **Arsh Kumar Singh**: the geometry-shader stream-out work and CPU speed fixes OWL took in.
 - **Felipe Prado**: [gow3_pc / SpartanPort](https://github.com/FelipePrado0/SpartanPort), the base
-  of Lesca's port (its README is in [docs/gow3_pc](docs/gow3_pc/README.md)).
+  of Lesca's port.
 - **Supermedo** and **deadinside28**: [bloodborne_pc](https://github.com/deadinside28/bloodborne_pc),
   the original native port technique, and [uncharted_pc](https://github.com/Supermedo/uncharted_pc).
 - **Mevlock**: [uncharted_pc](https://github.com/Mevlock/uncharted_pc-dev), the first-run shader
