@@ -1,5 +1,6 @@
 from paths import ROOT  # noqa: F401  (puts scripts/ on the path)
 import gzip
+import hashlib
 import json
 import shutil
 import sys
@@ -16,6 +17,7 @@ import kzsf_launcher as core  # noqa: E402
 LUMP = 'localcachepink/lumps/levels.a.core'
 STREAM = 'localcachepink/streams/effects.b.corestream'
 MODULE = 'prx/assets.c.prx'
+PATCH_LUMP = 'localcachepink/lumps/english/assets_description.x.core.patch'
 DiskUsage = namedtuple('DiskUsage', 'total used free')
 VULKAN_13 = (1 << 22) | (3 << 12) | 280
 
@@ -66,7 +68,7 @@ class HealthTests(unittest.TestCase):
 
     def make_game(self, title='CUSA00190', version='01.81'):
         for name in ('eboot.bin', 'sce_module/libc.prx', LUMP, STREAM, MODULE, 'sce_discmap.plt',
-                     'sce_discmap_patch.plt', 'localcachepink/lumps/english/x.core'):
+                     'sce_discmap_patch.plt', 'localcachepink/lumps/english/x.core', PATCH_LUMP):
             write(self.game / name)
         write(self.game / 'sce_sys/param.sfo',
               json.dumps({'TITLE_ID': title, 'APP_VER': version, 'TITLE': 'Killzone'}).encode())
@@ -94,6 +96,7 @@ class HealthTests(unittest.TestCase):
 
     def test_old_version_asks_for_the_update(self):
         self.make_game(version='01.00')
+        (self.game / PATCH_LUMP).unlink()  # an unmerged base game has no patch lumps
         result = self.run_one(health.check_version)
         self.assertEqual((result.status, result.action), ('problem', 'choose_update'))
 
@@ -128,9 +131,73 @@ class HealthTests(unittest.TestCase):
         (self.game / STREAM).unlink()
         self.assertEqual(self.run_one(health.check_files).status, 'problem')
 
-    def test_partial_update_copy(self):
+    # -- the update is read from the files, not only param.sfo (Lesca #114) -------------------
+
+    def verdict(self, **settings):
+        return core.check_game(self.game, settings.get('update_dir', ''))
+
+    def test_merged_dump_with_an_old_param_sfo_is_01_81(self):
+        self.make_game(version='01.00')  # the merge tool kept the base game's param.sfo
+        ok, message, needs_update = self.verdict()
+        self.assertEqual((ok, needs_update), (True, False))
+        self.assertIn('01.81', message)
+        self.assertNotIn('⚠', message)
+        for check in (health.check_version, health.check_update_copy):
+            result = self.run_one(check)
+            self.assertEqual(result.status, 'ok', check.__name__)
+        self.assertIn('01.81', result.detail)
+
+    def test_the_01_81_eboot_alone_is_enough(self):
+        self.make_game(version='01.00')
+        (self.game / PATCH_LUMP).unlink()
+        self.assertFalse(core.check_game(self.game, '')[0])  # no patch lumps, wrong eboot
+        with mock.patch.object(core, 'EBOOT_0181_SIZE', 10), mock.patch.object(
+                core, 'EBOOT_0181_SHA256', hashlib.sha256(b'0123456789').hexdigest()):
+            self.assertTrue(core.eboot_is_0181(self.game))
+            self.assertEqual(core.check_game(self.game, '')[0::2], (True, False))
+            write(self.game / 'eboot.bin', b'0123456780')  # same size, other content
+            self.assertFalse(core.eboot_is_0181(self.game))
+
+    def test_the_eboot_is_hashed_only_when_its_size_fits(self):
+        with mock.patch('hashlib.sha256', side_effect=AssertionError('hashed')):
+            self.assertFalse(core.eboot_is_0181(self.game))  # 10 bytes
+            self.assertFalse(core.eboot_is_0181(self.root / 'no such folder'))
+        self.assertEqual((core.EBOOT_0181_SIZE, len(core.EBOOT_0181_SHA256)), (30105638, 64))
+
+    def test_a_merge_without_sce_discmap_patch_is_not_partial(self):
         (self.game / 'sce_discmap_patch.plt').unlink()
-        self.assertEqual(self.run_one(health.check_update_copy).status, 'problem')
+        ok, message, needs_update = self.verdict()
+        self.assertEqual((ok, needs_update), (True, False))
+        self.assertNotIn('⚠', message)
+        self.assertFalse(core.partial_update(self.game))
+        self.assertEqual(self.run_one(health.check_update_copy).status, 'ok')
+        # Any region: patch lumps in the lumps folder itself count, and in a language folder.
+        self.make_game(title='CUSA00002')
+        (self.game / PATCH_LUMP).unlink()
+        write(self.game / 'localcachepink/lumps/assets_description.y.core.patch')
+        self.assertFalse(core.partial_update(self.game))
+
+    def test_a_partial_copy_still_warns(self):
+        # Only sce_sys copied: param.sfo says 01.81, but no patch lump and not the 01.81 eboot.
+        (self.game / PATCH_LUMP).unlink()
+        ok, message, needs_update = self.verdict()
+        self.assertEqual((ok, needs_update), (True, False))
+        self.assertIn('⚠', message)
+        self.assertTrue(core.partial_update(self.game))
+        result = self.run_one(health.check_update_copy)
+        self.assertEqual((result.status, result.action), ('problem', 'choose_game'))
+        self.assertNotIn('sce_discmap_patch', result.detail)
+
+    def test_an_unmerged_base_game_still_asks_for_the_update(self):
+        self.make_game(version='01.00')
+        (self.game / PATCH_LUMP).unlink()
+        ok, message, needs_update = self.verdict()
+        self.assertEqual((ok, needs_update), (False, True))
+        self.assertEqual(self.run_one(health.check_version).action, 'choose_update')
+        update = self.root / 'update'
+        write(update / 'sce_sys/param.sfo', json.dumps({'TITLE_ID': 'CUSA00190', 'APP_VER': '01.81'}).encode())
+        write(update / 'eboot.bin')
+        self.assertEqual(self.verdict(update_dir=str(update))[0::2], (True, True))
 
     def test_stray_dlcldr_only_informs(self):
         write(self.game / 'dlcldr.prx')
