@@ -19,13 +19,9 @@
 #include <SDL3/SDL.h>
 #include "gow3_settings.h"
 #include "gow3_bindings.h"
-#include "gow3_orbs.h"
-#include "gow3_actors.h"
 #include "gow3_graphics.h"
 #include "gow3_perf_stats.h"
-#include "../../src/actor_hook.h"
 
-extern Gow3ActorSlot gow3_actor_slots[2];
 extern "C" void runtime_restart(void); // src/probe.c: starts run.py again, ends this process
 #include "common/elf_info.h"
 #include "imgui.h"
@@ -331,27 +327,6 @@ void ChoiceRow(const char* label, std::atomic<int>& target, const char* const* l
     ImGui::PopID();
 }
 
-// A 0.1x to 100x multiplier with a 1x button.
-void MultiplierRow(const char* label, std::atomic<float>& value, const char* help) {
-    Row(label);
-    const ImGuiStyle& style = ImGui::GetStyle();
-    ImGui::SetNextItemWidth(-(ImGui::CalcTextSize("1x").x + style.FramePadding.x * 2 + style.ItemSpacing.x));
-    float v = value;
-    if (ImGui::SliderFloat("##value", &v, 0.1f, 100.0f, "%.2fx",
-                           ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) {
-        value = Gow3Orbs::ClampMultiplier(v);
-        dirty = true;
-    }
-    Help(help);
-    ImGui::SameLine();
-    if (ImGui::SmallButton("1x")) {
-        value = 1.0f;
-        dirty = true;
-    }
-    Help(help);
-    ImGui::PopID();
-}
-
 void InfoRow(const char* label, const char* text) {
     Row(label);
     ImGui::TextDisabled("%s", text);
@@ -398,58 +373,6 @@ std::string OverlayText() {
 
 constexpr const char* Unsupported = "Unavailable: game version or code signature mismatch.";
 
-void GameTab() {
-    auto& s = Gow3Settings::Get();
-    // gow3: God of War III's multipliers and enemy bar are hidden in games where none of their code
-    // signatures matched (Killzone Shadow Fall, whose cheats have a tab of their own).
-    if (!s.red_orbs_supported.load() && !s.orb_pickup_supported.load() && !s.damage_supported.load() &&
-        !s.actor_watch_supported.load()) {
-        return;
-    }
-    ImGui::SeparatorText("Multipliers");
-    if (ImGui::Button("Reset all to 1x")) {
-        for (auto* m : {&s.red_orb_multiplier, &s.green_orb_multiplier, &s.blue_orb_multiplier,
-                        &s.gold_orb_multiplier, &s.damage_dealt, &s.damage_taken}) {
-            *m = 1.0f;
-        }
-        dirty = true;
-    }
-    Help("Every multiplier back to 1x (the game's normal values).");
-    if (BeginRows("##multipliers")) {
-        const bool max_orbs = false;
-        ImGui::BeginDisabled(!s.red_orbs_supported.load() || max_orbs);
-        MultiplierRow("Red orbs", s.red_orb_multiplier,
-                      !s.red_orbs_supported.load() ? Unsupported
-                      : max_orbs ? "Turn off Max red orbs to use the multiplier."
-                                 : "Red orbs gained. Orbs you have and prices stay the same.");
-        ImGui::EndDisabled();
-        ImGui::BeginDisabled(!s.orb_pickup_supported.load());
-        const char* pickup = s.orb_pickup_supported.load() ? nullptr : Unsupported;
-        MultiplierRow("Green orbs (health)", s.green_orb_multiplier,
-                      pickup ? pickup : "Health from each green orb. The bar stays within its maximum.");
-        MultiplierRow("Blue orbs (magic)", s.blue_orb_multiplier,
-                      pickup ? pickup : "Magic from each blue orb. The bar stays within its maximum.");
-        MultiplierRow("Gold orbs (Rage of Sparta)", s.gold_orb_multiplier,
-                      pickup ? pickup : "Rage of Sparta from each gold orb. The bar stays within its maximum.");
-        ImGui::EndDisabled();
-        ImGui::BeginDisabled(!s.damage_supported.load());
-        const char* damage = s.damage_supported.load() ? nullptr : Unsupported;
-        MultiplierRow("Damage dealt", s.damage_dealt, damage ? damage : "Damage Kratos does to enemies.");
-        MultiplierRow("Damage taken", s.damage_taken, damage ? damage : "Damage Kratos takes.");
-        ImGui::EndDisabled();
-        ImGui::EndTable();
-    }
-
-    ImGui::SeparatorText("HUD");
-    if (BeginRows("##hud")) {
-        ImGui::BeginDisabled(!s.actor_watch_supported.load());
-        CheckRow("Enemy health bar", s.enemy_health_bar,
-                 s.actor_watch_supported.load() ? "A thin bar at the top for the last enemy hit." : Unsupported);
-        ImGui::EndDisabled();
-        ImGui::EndTable();
-    }
-}
-
 void FloatSliderRow(const char* label, std::atomic<float>& value, float lo, float hi, const char* format,
                     const char* help) {
     Row(label);
@@ -459,14 +382,6 @@ void FloatSliderRow(const char* label, std::atomic<float>& value, float lo, floa
     }
     Help(help);
     ImGui::PopID();
-}
-
-// Killzone: the game's own hooks of God of War III (cheats, orbs) are absent, so the first tab
-// holds the controls the launcher also sets; all apply at once.
-bool KillzoneMenu() {
-    const auto& s = Gow3Settings::Get();
-    return !s.red_orbs_supported.load() && !s.orb_pickup_supported.load() &&
-           !s.damage_supported.load() && !s.actor_watch_supported.load();
 }
 
 // Killzone's cheats (src/cheat_hook.h): the game's own debug switches, which only change the player,
@@ -945,9 +860,7 @@ void ImageTab() {
         }
         ImGui::EndTable();
     }
-    if (KillzoneMenu()) {
-        CameraAndHudRows();
-    }
+    CameraAndHudRows();
     const int iw = s.image_width, ih = s.image_height, ww = s.window_width, wh = s.window_height;
     const bool downscaling = iw > ww || ih > wh;
     const bool rcas_blocked = s.rcas && !s.rcas_applied;
@@ -972,68 +885,66 @@ void ImageTab() {
                                 "without DLSS or FSR; costs well under 1 ms.");
         ImGui::EndTable();
     }
-    if (KillzoneMenu()) {
-        UpscalingSection();
-        ImGui::SeparatorText("Textures");
-        if (BeginRows("##texture_live")) {
-            // The launcher's steps (MIP_BIASES), so both show the same value.
-            static constexpr float biases[] = {-2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f};
-            static const char* const labels[] = {"Sharpest (-2.0)", "Sharper (-1.0)", "Sharp (-0.5)",
-                                                 "Game default (0)", "Soft (+0.5)", "Softer (+1.0)",
-                                                 "Softest (+2.0)"};
-            int current = 0;
-            for (int i = 1; i < 7; ++i) {
-                if (std::abs(biases[i] - s.mip_lod_bias) < std::abs(biases[current] - s.mip_lod_bias)) current = i;
-            }
-            Row("Texture sharpness (LOD bias)");
-            if (ImGui::Combo("##value", &current, labels, 7)) {
-                Store(s.mip_lod_bias, biases[current], true);
-            }
-            Help("Sharper: crisper textures at a distance, a little more shimmer. Softer: smoother.");
-            ImGui::PopID();
-            const auto& packs = TexturePackNames();
-            std::vector<const char*> pack_labels{"Off"};
-            for (const auto& name : packs) pack_labels.push_back(name.c_str());
-            int pack = std::clamp(s.texture_pack.load(), 0, int(packs.size()));
-            Row("Texture pack");
-            ImGui::BeginDisabled(packs.empty());
-            if (ImGui::Combo("##value", &pack, pack_labels.data(), int(pack_labels.size()))) {
-                Store(s.texture_pack, pack, true);
-            }
-            ImGui::EndDisabled();
-            Help(packs.empty() ? "No pack installed: packs go in the texpack folder next to "
-                                 "settings.ini (one folder per pack, with its index.txt)."
-                               : "Higher-resolution textures (AI upscaled colour textures) in place "
-                                 "of the game's. Switches at once; loads in the background.");
-            ImGui::PopID();
-            ImGui::EndTable();
+    UpscalingSection();
+    ImGui::SeparatorText("Textures");
+    if (BeginRows("##texture_live")) {
+        // The launcher's steps (MIP_BIASES), so both show the same value.
+        static constexpr float biases[] = {-2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f};
+        static const char* const labels[] = {"Sharpest (-2.0)", "Sharper (-1.0)", "Sharp (-0.5)",
+                                             "Game default (0)", "Soft (+0.5)", "Softer (+1.0)",
+                                             "Softest (+2.0)"};
+        int current = 0;
+        for (int i = 1; i < 7; ++i) {
+            if (std::abs(biases[i] - s.mip_lod_bias) < std::abs(biases[current] - s.mip_lod_bias)) current = i;
         }
-        ImGui::SeparatorText("Level of detail");
-        if (BeginRows("##lod_live")) {
-            ImGui::BeginDisabled(lod_cell.load() == nullptr);
-            Row("Detail distance (LOD)");
-            int lod = s.lod_distance;
-            if (ImGui::SliderInt("##value", &lod, 50, 300, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
-                lod = std::clamp((lod + 5) / 10 * 10, 50, 300);
-                Store(s.lod_distance, lod, lod != s.lod_distance.load());
-            }
-            Help(lod_cell.load() ? "How far models keep their detailed versions (100% = as on PS4). Higher: "
-                                   "less pop-in of characters and objects, more GPU and CPU work. Lower: "
-                                   "faster, detail drops sooner."
-                                 : "Unavailable: the game's LOD code was not found in this eboot.bin.");
-            ImGui::PopID();
-            ImGui::EndDisabled();
-            ImGui::EndTable();
+        Row("Texture sharpness (LOD bias)");
+        if (ImGui::Combo("##value", &current, labels, 7)) {
+            Store(s.mip_lod_bias, biases[current], true);
         }
-        ImGui::SeparatorText("Effects (applied on restart)");
-        if (BeginRows("##effects")) {
-            CheckRow("Motion blur", s.motion_blur, "Blur of fast camera and object motion.");
-            CheckRow("Depth of field", s.depth_of_field,
-                     "Out-of-focus background when aiming and in cutscenes.");
-            CheckRow("Bloom", s.bloom, "Glow around bright lights.");
-            CheckRow("Film grain", s.film_grain, "The game's grain over the image.");
-            ImGui::EndTable();
+        Help("Sharper: crisper textures at a distance, a little more shimmer. Softer: smoother.");
+        ImGui::PopID();
+        const auto& packs = TexturePackNames();
+        std::vector<const char*> pack_labels{"Off"};
+        for (const auto& name : packs) pack_labels.push_back(name.c_str());
+        int pack = std::clamp(s.texture_pack.load(), 0, int(packs.size()));
+        Row("Texture pack");
+        ImGui::BeginDisabled(packs.empty());
+        if (ImGui::Combo("##value", &pack, pack_labels.data(), int(pack_labels.size()))) {
+            Store(s.texture_pack, pack, true);
         }
+        ImGui::EndDisabled();
+        Help(packs.empty() ? "No pack installed: packs go in the texpack folder next to "
+                             "settings.ini (one folder per pack, with its index.txt)."
+                           : "Higher-resolution textures (AI upscaled colour textures) in place "
+                             "of the game's. Switches at once; loads in the background.");
+        ImGui::PopID();
+        ImGui::EndTable();
+    }
+    ImGui::SeparatorText("Level of detail");
+    if (BeginRows("##lod_live")) {
+        ImGui::BeginDisabled(lod_cell.load() == nullptr);
+        Row("Detail distance (LOD)");
+        int lod = s.lod_distance;
+        if (ImGui::SliderInt("##value", &lod, 50, 300, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
+            lod = std::clamp((lod + 5) / 10 * 10, 50, 300);
+            Store(s.lod_distance, lod, lod != s.lod_distance.load());
+        }
+        Help(lod_cell.load() ? "How far models keep their detailed versions (100% = as on PS4). Higher: "
+                               "less pop-in of characters and objects, more GPU and CPU work. Lower: "
+                               "faster, detail drops sooner."
+                             : "Unavailable: the game's LOD code was not found in this eboot.bin.");
+        ImGui::PopID();
+        ImGui::EndDisabled();
+        ImGui::EndTable();
+    }
+    ImGui::SeparatorText("Effects (applied on restart)");
+    if (BeginRows("##effects")) {
+        CheckRow("Motion blur", s.motion_blur, "Blur of fast camera and object motion.");
+        CheckRow("Depth of field", s.depth_of_field,
+                 "Out-of-focus background when aiming and in cutscenes.");
+        CheckRow("Bloom", s.bloom, "Glow around bright lights.");
+        CheckRow("Film grain", s.film_grain, "The game's grain over the image.");
+        ImGui::EndTable();
     }
     // The launcher's graphics presets (kzsf_launcher.py PRESET_VALUES), applied in one click.
     ImGui::SeparatorText("Graphics preset");
@@ -1236,10 +1147,6 @@ void OverlayTab() {
             }
         };
         add(s.cheats_supported.load() != 0, "cheats");
-        add(s.red_orbs_supported.load(), "red orbs");
-        add(s.orb_pickup_supported.load(), "orb pickups");
-        add(s.damage_supported.load(), "damage");
-        add(s.actor_watch_supported.load(), "enemy health");
         InfoRow("Game hooks", hooks.empty() ? "none" : hooks.c_str());
         ImGui::EndTable();
     }
@@ -1373,7 +1280,7 @@ void Menu() {
     // gow3: the game's own title (param.sfo), not a fixed one.
     static const std::string heading = [] {
         const std::string_view title = Common::ElfInfo::Instance().Title();
-        return std::string(title.empty() ? "God of War III" : title);
+        return std::string(title.empty() ? "Killzone Shadow Fall" : title);
     }();
     const std::string heading_text = heading + "  (Insert" + MenuComboText() + ")###menu";
     if (!ImGui::Begin(heading_text.c_str(), &keep_open, ImGuiWindowFlags_NoCollapse)) {
@@ -1381,13 +1288,7 @@ void Menu() {
         return;
     }
     footer_help = nullptr;
-    // Killzone: no Game tab (its multipliers are God of War III's) and a Cheats tab at the end.
-    enum Tab { Game, Image, Sound, MouseKeyboard, Controller, Performance, Overlay, Cheats };
-    std::vector<Tab> order;
-    if (!KillzoneMenu()) order.push_back(Game);
-    for (const Tab tab : {Image, Sound, MouseKeyboard, Controller, Performance, Overlay}) order.push_back(tab);
-    if (KillzoneMenu()) order.push_back(Cheats);
-    const int TabCount = int(order.size());
+    enum Tab { Image, Sound, MouseKeyboard, Controller, Performance, Overlay, Cheats, TabCount };
     const ImGuiIO& io = ImGui::GetIO();
     if (!io.WantTextInput) {
         const int step = ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ? 1
@@ -1400,23 +1301,22 @@ void Menu() {
     }
     const float footer = ImGui::GetFrameHeightWithSpacing() * 2.0f + ImGui::GetTextLineHeightWithSpacing() * 2.0f;
     if (ImGui::BeginTabBar("##tabs")) {
-        static const char* const tab_names[] = {"Game",       "Image",       "Sound",   "Mouse & keyboard",
-                                                "Controller", "Performance", "Overlay", "Cheats"};
+        static const char* const tab_names[TabCount] = {"Image",       "Sound",   "Mouse & keyboard", "Controller",
+                                                        "Performance", "Overlay", "Cheats"};
         for (int tab = 0; tab < TabCount; ++tab) {
             const ImGuiTabItemFlags flags = requested_tab == tab ? ImGuiTabItemFlags_SetSelected : 0;
-            if (!ImGui::BeginTabItem(tab_names[order[tab]], nullptr, flags)) {
+            if (!ImGui::BeginTabItem(tab_names[tab], nullptr, flags)) {
                 continue;
             }
             if (s.menu_tab != tab && requested_tab < 0) {
                 s.menu_tab = tab;
                 dirty = true;
             }
-            if (order[tab] != MouseKeyboard) {
+            if (tab != MouseKeyboard) {
                 capture_action = -1; // nothing waits for a key while the key list is not shown
             }
             if (ImGui::BeginChild("##body", ImVec2(0, -footer))) {
-                switch (order[tab]) {
-                case Game: GameTab(); break;
+                switch (tab) {
                 case Image: ImageTab(); break;
                 case Sound: SoundTab(); break;
                 case MouseKeyboard: MouseKeyboardTab(); break;
@@ -1470,55 +1370,6 @@ void Menu() {
     ImGui::End();
     if (!keep_open) {
         SetOpen(false);
-    }
-}
-
-// Enemy health bar from the damage hook's records (gow3_actors.cpp).
-// Only the copied values are read, never the game's memory: an actor may be gone by now.
-void HealthDisplay() {
-    struct Seen {
-        uint32_t seq = 0;
-        std::chrono::steady_clock::time_point at{};
-    };
-    static Seen seen[2];
-    const auto& s = Gow3Settings::Get();
-    if (!s.actor_watch_supported.load()) {
-        return;
-    }
-    const auto now = std::chrono::steady_clock::now();
-    Gow3ActorSlot slot[2];
-    for (int i = 0; i < 2; ++i) {
-        std::memcpy(&slot[i], const_cast<const Gow3ActorSlot*>(&gow3_actor_slots[i]), sizeof(slot[i]));
-        if (slot[i].seq != seen[i].seq) {
-            seen[i] = {slot[i].seq, now};
-        }
-    }
-    const auto recent = [&](int i, int seconds) {
-        return seen[i].seq != 0 && now - seen[i].at < std::chrono::seconds(seconds);
-    };
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    ImDrawList* draw = ImGui::GetForegroundDrawList();
-    const float scale = base_scale;
-    if (s.enemy_health_bar && recent(1, 4) && Gow3Actors::Valid(slot[1].health, slot[1].max_health)) {
-        // Minimal: a thin green bar centered on the screen's top edge; it shrinks toward the center
-        // so it stays symmetric, with the health in numbers below.
-        const ImVec2 display = ImGui::GetIO().DisplaySize;
-        const float width = 260.0f * scale, height = 5.0f * scale, center = display.x * 0.5f;
-        const float top = 36.0f * scale;
-        const float fraction = Gow3Actors::Fraction(slot[1].health, slot[1].max_health);
-        draw->AddRectFilled(ImVec2(center - width * 0.5f - scale, top - scale),
-                            ImVec2(center + width * 0.5f + scale, top + height + scale),
-                            IM_COL32(0, 0, 0, 140), 2 * scale);
-        const float half = width * 0.5f * fraction;
-        draw->AddRectFilled(ImVec2(center - half, top), ImVec2(center + half, top + height),
-                            IM_COL32(70, 190, 80, 220), 2 * scale);
-        char text[48];
-        std::snprintf(text, sizeof(text), "%.0f / %.0f", std::ceil(slot[1].health), slot[1].max_health);
-        const float font = ImGui::GetFontSize() * 0.9f;
-        const ImVec2 size = ImGui::GetFont()->CalcTextSizeA(font, FLT_MAX, 0.0f, text);
-        const ImVec2 at{center - size.x * 0.5f, top + height + 4.0f * scale};
-        draw->AddText(ImGui::GetFont(), font, ImVec2(at.x + scale, at.y + scale), IM_COL32(0, 0, 0, 160), text);
-        draw->AddText(ImGui::GetFont(), font, at, IM_COL32(225, 235, 220, 220), text);
     }
 }
 
@@ -2127,8 +1978,7 @@ void SetLoadingStage(const char* stage) {
 bool Visible() {
     const auto& s = Gow3Settings::Get();
     return initialized && (loading || background_total || menu_open || quick_open || text_entry_active ||
-                           choice_active || choice_retiring || s.show_fps || NoticeActive() || HintActive() ||
-                           (s.actor_watch_supported && s.enemy_health_bar));
+                           choice_active || choice_retiring || s.show_fps || NoticeActive() || HintActive());
 }
 
 bool CapturesInput() {
@@ -2368,7 +2218,6 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
         Notice();
     }
     if (!loading && !menu_open) {
-        HealthDisplay();
     }
     if (background_total && !loading && !menu_open) {
         BackgroundLoading();

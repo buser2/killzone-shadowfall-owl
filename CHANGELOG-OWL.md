@@ -4,6 +4,13 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## After OWL 1.1 (unreleased)
+
+- Cleanup of what was left from the God of War III port and never ran on Killzone: the orb and
+  damage multipliers and the enemy health bar (their code was never found in Killzone), the
+  God of War III patch file, its Windows readme and "Play" launcher, the AppImage scripts and the
+  Steam shortcut script. Their settings.ini keys are dropped at the next save.
+
 ## OWL 1.1 (unreleased, in progress)
 
 - In-game menu (Insert) reorganised: new Image, Sound, Mouse & keyboard and Controller tabs.

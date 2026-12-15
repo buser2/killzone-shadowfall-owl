@@ -66,5 +66,5 @@ são ignorados. A ativação padrão vem do `isEnabled` do arquivo; a escolha do
 Tipos de linha aceitos: `bytes`, `bytes16/32/64`, `float32/64`, `utf8`, `utf16`. Um patch com
 linhas `mask` (busca por padrão) ou com endereço fora do eboot é ignorado inteiro, com aviso no
 log. Os patches de terceiros são aplicados depois dos embutidos
-(`patches/God_of_War_III_Remastered.xml`): onde os dois escrevem, vence o de terceiros. Pelo
+(`patches/Killzone_Shadow_Fall.xml`): onde os dois escrevem, vence o de terceiros. Pelo
 terminal: `GOW3_PATCHES_DIR=/caminho GOW3_PATCHES_CONFIG=/caminho/patches.json python run.py`.

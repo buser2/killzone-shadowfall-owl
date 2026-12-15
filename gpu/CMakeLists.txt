@@ -301,10 +301,6 @@ if (WIN32)
     add_executable(gow3-gpu-capabilities ../tools/gpu_capabilities.c ../packaging/windows/gow3-gpu-capabilities.rc)
     target_include_directories(gow3-gpu-capabilities PRIVATE shadps4)
     target_link_libraries(gow3-gpu-capabilities PRIVATE Vulkan::Vulkan)
-    # "Play God of War III.exe": the game with the launcher's saved settings, no launcher window.
-    add_executable(gow3-play WIN32 ../packaging/windows/play.c ../packaging/windows/play.rc)
-    target_compile_options(gow3-play PRIVATE -municode)
-    target_link_options(gow3-play PRIVATE -municode)
 endif()
 
 # Explicit test targets; neither launches the game nor needs a Vulkan device.
@@ -472,14 +468,6 @@ add_executable(upscaler-support-test EXCLUDE_FROM_ALL ../tests/test_upscaler_sup
     shim/gow3_settings.cpp)
 target_include_directories(upscaler-support-test PRIVATE shim)
 target_compile_options(upscaler-support-test PRIVATE -UNDEBUG)
-add_executable(orb-multiplier-test EXCLUDE_FROM_ALL ../tests/test_orb_multiplier.cpp
-    shim/gow3_orbs.cpp shim/gow3_settings.cpp)
-target_include_directories(orb-multiplier-test PRIVATE shim)
-target_compile_options(orb-multiplier-test PRIVATE -UNDEBUG)
-add_executable(stat-multipliers-test EXCLUDE_FROM_ALL ../tests/test_stat_multipliers.cpp
-    shim/gow3_settings.cpp)
-target_include_directories(stat-multipliers-test PRIVATE shim)
-target_compile_options(stat-multipliers-test PRIVATE -UNDEBUG)
 add_executable(perf-overlay-test EXCLUDE_FROM_ALL ../tests/test_perf_overlay.cpp
     shim/gow3_settings.cpp)
 target_include_directories(perf-overlay-test PRIVATE shim)
@@ -499,9 +487,6 @@ target_compile_options(graphics-settings-test PRIVATE -UNDEBUG)
 add_executable(bindings-test EXCLUDE_FROM_ALL ../tests/test_bindings.cpp shim/gow3_settings.cpp)
 target_include_directories(bindings-test PRIVATE shim)
 target_compile_options(bindings-test PRIVATE -UNDEBUG)
-add_executable(actor-hook-test EXCLUDE_FROM_ALL ../tests/test_actor_hook.cpp)
-target_include_directories(actor-hook-test PRIVATE shim)
-target_compile_options(actor-hook-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 add_executable(readback-sources-test EXCLUDE_FROM_ALL ../tests/test_readback_sources.cpp)
 target_include_directories(readback-sources-test PRIVATE shadps4)
 target_compile_options(readback-sources-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)

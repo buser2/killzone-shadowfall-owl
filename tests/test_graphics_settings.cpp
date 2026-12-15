@@ -10,6 +10,9 @@
 
 namespace G = Gow3Graphics;
 
+extern "C" uintptr_t gow3_cheat_flag(unsigned id);
+extern "C" void gow3_cheat_status(unsigned id);
+
 static std::string Read(const char* path) {
     std::ifstream in(path);
     std::stringstream s;
@@ -93,6 +96,18 @@ int main() {
     const std::string cheats = Read(path);
     assert(cheats.find("cheat_god=1\n") != std::string::npos);
     assert(cheats.find("cheat_chapters=1\n") != std::string::npos);
+    // The free camera is never saved: it starts off.
+    v.cheats[GOW3_CHEAT_FREE_CAMERA] = true;
+    Gow3Settings::Save();
+    v.cheats[GOW3_CHEAT_FREE_CAMERA] = false;
+    Gow3Settings::Load();
+    assert(!v.cheats[GOW3_CHEAT_FREE_CAMERA]);
+    // The loader's side (src/probe.c).
+    assert(gow3_cheat_flag(GOW3_CHEAT_GOD) == reinterpret_cast<uintptr_t>(&v.cheats[GOW3_CHEAT_GOD]));
+    assert(!gow3_cheat_flag(GOW3_CHEAT_COUNT));
+    gow3_cheat_status(GOW3_CHEAT_GOD);
+    gow3_cheat_status(GOW3_CHEAT_COUNT);
+    assert(v.cheats_supported == 1u << GOW3_CHEAT_GOD);
     std::remove(path);
     std::puts("PASS: graphics settings");
 }

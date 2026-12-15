@@ -1,7 +1,7 @@
 # gow3 on Windows
 
 The port builds and runs natively on 64-bit Windows 10 (1903+) / 11 with the same sources as
-on Linux. Players: see `README-Windows.txt` (it ships in the package).
+on Linux. Players: see `LEEME-README.txt` (it ships in the package).
 
 ## Build
 
