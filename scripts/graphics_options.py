@@ -88,15 +88,16 @@ def prepare(config, state_path):
     return options, reverted
 
 
-def patch_names(names, options, texture_fix_available=True):
-    """The launcher's patch list with the resolution and frame rate patches of `options`."""
+def patch_names(names, options, texture_fix_available=True, fps_available=True):
+    """The launcher's patch list with the resolution and frame rate patches of `options`. A kind this
+    game build has none of (Killzone has no texture fix and no frame rate patch) is not asked for."""
     names = [n for n in names if not n.startswith(RESOLUTION_PREFIX) and not n.startswith(FPS_PREFIX)]
     resolution = options['render_resolution']
     if resolution != 'native':
         names = [n for n in names if n != TEXTURE_FIX] + [f'{RESOLUTION_PREFIX} - {resolution}']
     elif texture_fix_available and TEXTURE_FIX not in names:
         names.insert(0, TEXTURE_FIX)
-    if options['engine_fps'] != '60':
+    if fps_available and options['engine_fps'] != '60':
         names.append(f'{FPS_PREFIX} - {options["engine_fps"]} FPS')
     return names
 

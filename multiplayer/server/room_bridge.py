@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import re
 import ssl
-import struct
 import sys
 import threading
 

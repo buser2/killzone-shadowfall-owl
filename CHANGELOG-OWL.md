@@ -4,6 +4,12 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## After OWL 1.1.0 (unreleased)
+
+- Tidying, nothing changes in the game: startup no longer asks for the texture fix and frame rate
+  patches Killzone does not have (two "skipped" lines gone from every game log), and code, imports
+  and developer scripts that nothing used are removed.
+
 ## OWL 1.1.0 (unreleased)
 
 - Cleanup of what was left from the God of War III port and never ran on Killzone: the orb and

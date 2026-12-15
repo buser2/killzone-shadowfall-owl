@@ -261,9 +261,6 @@ bool EffectsNeedRestart();
 /// Writes the file (menu changes).
 void Save();
 
-/// Render resolution divisor of a preset (1.0 native, 1.5 quality, ...).
-float PresetScale(int preset);
-const char* PresetName(int preset);
 const char* UpscalerName(int upscaler);
 const char* FrameGenName(int frame_gen);
 /// The setting's value in gow3.ini: auto, fifo, mailbox, immediate.

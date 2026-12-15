@@ -68,6 +68,12 @@ class GraphicsOptionsTest(unittest.TestCase):
         self.assertEqual(g.patch_names(['Resolution Patch - 4K', 'Skip Any Video With X Button'], native),
                          ['Bug Fix - Texture Corruption Fix', 'Skip Any Video With X Button'])
 
+    def test_patch_names_skip_kinds_the_game_lacks(self):
+        # Killzone has no texture fix and no frame rate patch: neither is asked for.
+        options = g.startup_options({'engine_fps': '240'})
+        self.assertEqual(g.patch_names(['Skip Any Video With X Button'], options, False, False),
+                         ['Skip Any Video With X Button'])
+
     def test_applied_engine_fps(self):
         # The engine runs above 60 only with a frame rate patch in the applied list.
         self.assertEqual(g.applied_engine_fps(['Skip Any Video With X Button', 'Frame Rate Patch - 240 FPS']), 240)

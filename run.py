@@ -202,7 +202,7 @@ def main():
         sys.exit(20)
     missing = parse_cpu_features(features.stdout)
 
-    game = Path(env.get('GOW3_GAME_DIR', PORT.parent / 'CUSA01623'))
+    game = Path(env.get('GOW3_GAME_DIR', PORT.parent / 'CUSA00190'))
     if not (game / 'eboot.bin').is_file():
         fail(f'No eboot.bin in {game} (set GOW3_GAME_DIR).')
     update_view = None
@@ -265,17 +265,19 @@ def main():
         if profile:
             names = selected_patches(profile[1], profile[2], env.get('GOW3_PATCHES', ''), env.get('GOW3_PATCHES_ONLY') == '1')
             # gow3.ini decides the resolution and frame rate patches (in-game menu, launcher).
-            names = graphics_options.patch_names(names, graphics)
+            available = patches.available_patches(profile[1], profile[2])
+            fps_patches = any(n.startswith(graphics_options.FPS_PREFIX) for n in available)
+            names = graphics_options.patch_names(names, graphics, graphics_options.TEXTURE_FIX in available,
+                                                 fps_patches)
             # A 3D scene above 1080p (ultrawide, GOW3_RENDER_RES): the smallest "Scene memory" patch
             # for its pixels (~430 MiB of video pool per extra 1080p, tools/make_kzsf_res_patches.py).
             if (memory := scene_memory_patch(env.get('GOW3_RENDER_RES', ''))):
                 names.append(memory)
-            names = graphics_options.restrict_to_available(names, patches.available_patches(profile[1], profile[2]))
+            names = graphics_options.restrict_to_available(names, available)
             env['GOW3_PATCHES'] = ';'.join(names)
             env['GOW3_PATCHES_ONLY'] = '1'
             # The in-game menu offers the engine frame rate only when this game has such patches.
-            env['GOW3_FPS_PATCHES'] = '1' if any(n.startswith(graphics_options.FPS_PREFIX) for n in
-                                                 patches.available_patches(profile[1], profile[2])) else '0'
+            env['GOW3_FPS_PATCHES'] = '1' if fps_patches else '0'
         (out / 'patch_status.json').unlink(missing_ok=True)
         run_script('patches.py', '--out', out, '--extra', env.get('GOW3_PATCHES', ''), '--game-dir', game,
                    '--patches-dir', env.get('GOW3_PATCHES_DIR', data / 'patches'),
@@ -298,7 +300,7 @@ def main():
         env['GOW3_ENGINE_FPS'] = str(engine_fps)
         derived.append('GOW3_ENGINE_FPS')
         print(f'Engine frame rate: {engine_fps} FPS'
-              + ('' if engine_fps > 60 or graphics['engine_fps'] == '60' else
+              + ('' if engine_fps > 60 or graphics['engine_fps'] == '60' or env.get('GOW3_FPS_PATCHES') == '0' else
                  ' (the frame rate patch was not found in this eboot.bin)'), flush=True)
         env['GOW3_DERIVED'] = ','.join(derived)
         # The guest memory pool is committed in full at start: a resolution patch above 1080p
