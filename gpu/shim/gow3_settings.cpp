@@ -205,6 +205,22 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.pad_look_sens = value.empty() ? 100 : std::clamp(i, 20, 400);
     } else if (key == "pad_look_curve") {
         v.pad_look_curve = value.empty() ? 16 : std::clamp(i, 10, 30);
+    } else if (key == "mouse_look_ramp") {
+        v.mouse_look_ramp = !value.empty() && i != 0;
+    } else if (key == "mouse_aim_assist") {
+        v.mouse_aim_assist = !value.empty() && i != 0;
+    } else if (key == "mouse_ads") {
+        v.mouse_ads = value.empty() ? 100 : std::clamp(i, 20, 300);
+    } else if (key == "mouse_sprint_turn") {
+        v.mouse_sprint_turn = value.empty() ? 100 : std::clamp(i, 100, 500);
+    } else if (key == "pad_look_ramp") {
+        v.pad_look_ramp = value.empty() || i != 0;
+    } else if (key == "pad_aim_assist") {
+        v.pad_aim_assist = value.empty() || i != 0;
+    } else if (key == "pad_ads") {
+        v.pad_ads = value.empty() ? 100 : std::clamp(i, 20, 300);
+    } else if (key == "pad_sprint_turn") {
+        v.pad_sprint_turn = value.empty() ? 100 : std::clamp(i, 100, 500);
     } else if (key == "pad_speaker") {
         v.pad_speaker = value.empty() ? 100 : std::clamp(i, 0, 100);
     } else if (key == "music_volume") {
@@ -332,6 +348,10 @@ void Load() {
         {"GOW3_MOUSE_SENS", "mouse_sens"},            {"GOW3_MOUSE_DIRECT_SPEED", "mouse_turn_boost"},
         {"GOW3_PAD_LOOK", "pad_look"},              {"GOW3_PAD_LOOK_SENS", "pad_look_sens"},
         {"GOW3_PAD_LOOK_CURVE", "pad_look_curve"},
+        {"GOW3_MOUSE_LOOK_RAMP", "mouse_look_ramp"},  {"GOW3_MOUSE_AIM_ASSIST", "mouse_aim_assist"},
+        {"GOW3_MOUSE_ADS", "mouse_ads"},              {"GOW3_MOUSE_SPRINT_TURN", "mouse_sprint_turn"},
+        {"GOW3_PAD_LOOK_RAMP", "pad_look_ramp"},      {"GOW3_PAD_AIM_ASSIST", "pad_aim_assist"},
+        {"GOW3_PAD_ADS", "pad_ads"},                  {"GOW3_PAD_SPRINT_TURN", "pad_sprint_turn"},
         {"GOW3_MOUSE_INVERT_Y", "mouse_invert"},      {"GOW3_FOV", "fov"}, {"GOW3_LOD_DISTANCE", "lod_distance"},
         {"GOW3_PAD_SPEAKER_VOLUME", "pad_speaker"},   {"GOW3_QUICK_MENU", "quick_menu"},
         {"GOW3_MUSIC_VOLUME", "music_volume"},      {"GOW3_SOUND_OUTPUT", "sound_output"},
@@ -490,6 +510,12 @@ void Save() {
     std::fprintf(file, "music_volume=%d\n", v.music_volume.load());
     std::fprintf(file, "pad_look=%d\npad_look_sens=%d\npad_look_curve=%d\n", int(v.pad_look.load()),
                  v.pad_look_sens.load(), v.pad_look_curve.load());
+    std::fprintf(file,
+                 "mouse_look_ramp=%d\nmouse_aim_assist=%d\nmouse_ads=%d\nmouse_sprint_turn=%d\n"
+                 "pad_look_ramp=%d\npad_aim_assist=%d\npad_ads=%d\npad_sprint_turn=%d\n",
+                 int(v.mouse_look_ramp.load()), int(v.mouse_aim_assist.load()), v.mouse_ads.load(),
+                 v.mouse_sprint_turn.load(), int(v.pad_look_ramp.load()), int(v.pad_aim_assist.load()),
+                 v.pad_ads.load(), v.pad_sprint_turn.load());
     static const char* const sound_outputs[] = {"auto", "stereo", "7.1"};
     std::fprintf(file, "sound_output=%s\n", sound_outputs[std::clamp(v.sound_output.load(), 0, 2)]);
     std::fprintf(file, "frame_pacer=%s\nfast_loading=%s\n", v.frame_pacer ? "on" : "off",

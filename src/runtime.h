@@ -116,6 +116,10 @@ int runtime_pad_free_camera_input(float move[3], float look[4], float *speed, un
 /* GOW3_MOUSE_TEST segment: index (value in *value), -1 before it starts, -2 when done. */
 int runtime_pad_mouse_test(float *value);
 int runtime_pad_mouse_test_stick(void);
+/* OWL aiming (src/aim_hook.h): the options of the device last used to look (mouse and keyboard,
+ * or controller): ramp 1 keeps the game's look input ramp, assist 1 its aim assist, sprint the
+ * sprint turn speed in percent (100: the game's). */
+void runtime_pad_aim_options(int *ramp, int *assist, int *sprint);
 /* Guest flexible memory (CPU and GPU read/write) for pixels the loader hands to the game; NULL
  * when the pool is full. size: whole pages. */
 void *runtime_memory_map_host_pixels(uint64_t size);

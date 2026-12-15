@@ -233,7 +233,8 @@ static struct { int look; float dead_zone, full_speed, curve; } mouse_cfg;
 static float mouse_vx, mouse_vy;
 static uint64_t mouse_last_us, wheel_until_us[2];
 /* The live controls, refreshed at every pad sample. */
-static Gow3InputSettings input={.mouse_sens=1.0f,.mouse_turn_boost=6.0f,.quick_menu=1};
+static Gow3InputSettings input={.mouse_sens=1.0f,.mouse_turn_boost=6.0f,.quick_menu=1,.mouse_ads=1.0f,
+    .mouse_sprint_turn=100,.pad_look_ramp=1,.pad_aim_assist=1,.pad_ads=1.0f,.pad_sprint_turn=100};
 static int free_camera; /* runtime_pad_free_camera */
 static float env_float(const char *name, float fallback) {
     const char *v=getenv(name);
@@ -282,6 +283,9 @@ static float mouse_raw_vx, mouse_raw_vy;
  * while the look routine runs (gameplay); menus keep the stick. */
 #define PAD_LOOK_FULL 1.6f
 static float pad_look_x, pad_look_y;
+/* OWL aiming: the device last used to look (1 mouse, 2 controller stick or gyro, 0 none yet) and
+ * whether the player aims down sights (L2 after the key map: the right mouse button, a trigger). */
+static volatile int look_device, aiming_down_sights;
 static volatile uint64_t look_routine_us;
 /* OWL: gyro aiming look input for the game's look routine (pad_gyro.h), from the last pad sample. */
 static volatile float gyro_x, gyro_y;
@@ -313,6 +317,12 @@ int runtime_pad_mouse_test(float *value) {
     return i;
 }
 int runtime_pad_mouse_test_stick(void) { return mouse_test_stick; }
+void runtime_pad_aim_options(int *ramp, int *assist, int *sprint) {
+    int device=look_device;
+    if (!device) device=gamepad ? 2 : 1;
+    if (device==1) { *ramp=input.mouse_look_ramp; *assist=input.mouse_aim_assist; *sprint=input.mouse_sprint_turn; }
+    else { *ramp=input.pad_look_ramp; *assist=input.pad_aim_assist; *sprint=input.pad_sprint_turn; }
+}
 static float mouse_test_x(void) {
     if (mouse_test_count<0) {
         mouse_test_count=0;
@@ -356,7 +366,7 @@ ABI void gow3_mouse_look_adjust(float *x, float *y) {
     if (sign_x==0.0f) { sign_x=mouse_direct_axis("GOW3_MOUSE_DIRECT_X"); sign_y=mouse_direct_axis("GOW3_MOUSE_DIRECT_Y"); }
     /* The turn rate is x times a speed of its own (test 2026-10-22: scaling x down by the limits'
      * speed factor slowed the turn by as much), so x keeps the plain gain. */
-    const float gain=input.mouse_sens/mouse_cfg.full_speed;
+    const float gain=input.mouse_sens/mouse_cfg.full_speed*(aiming_down_sights && input.mouse_ads>0.0f ? input.mouse_ads : 1.0f);
     *x+=mouse_raw_vx*gain*sign_x;
     *y-=mouse_raw_vy*gain*sign_y;
 }
@@ -654,7 +664,7 @@ static void sample_gyro(SDL_Gamepad *g, int aiming) {
             gyro_look(rate,input.gyro_aim,aiming,input.gyro_sens,input.gyro_invert,sign_x,sign_y,out);
     }
     gyro_x=out[0]; gyro_y=out[1];
-    if (out[0]!=0.0f || out[1]!=0.0f) mouse_moved_us=now_us(); /* raised turn limits, as for the mouse */
+    if (out[0]!=0.0f || out[1]!=0.0f) { mouse_moved_us=now_us(); look_device=2; } /* raised turn limits, as for the mouse */
 }
 
 /* OWL: the light strip of a DualSense or DualShock 4 (setting light_strip): the game's colour
@@ -734,6 +744,7 @@ static void sample_host(PadData *d) {
         const uint32_t mapped=d->buttons;
         stick_axes(g,SDL_GAMEPAD_AXIS_LEFTX,SDL_GAMEPAD_AXIS_LEFTY,&d->left_x,&d->left_y);
         stick_axes(g,SDL_GAMEPAD_AXIS_RIGHTX,SDL_GAMEPAD_AXIS_RIGHTY,&d->right_x,&d->right_y);
+        if (abs((int)d->right_x-128)>24 || abs((int)d->right_y-128)>24) look_device=2;
         d->l2=trigger(SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_LEFT_TRIGGER)); d->r2=trigger(SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
         if (d->l2>30) d->buttons|=BTN_L2;
         if (d->r2>30) d->buttons|=BTN_R2;
@@ -820,7 +831,7 @@ static void sample_host(PadData *d) {
         mouse_vy=mouse_vy*keep+((input.mouse_invert ? -mdy : mdy)/dt)*(1.0f-keep);
         if (mdx==0.0f && SDL_fabsf(mouse_vx)<30.0f) mouse_vx=0.0f;
         if (mdy==0.0f && SDL_fabsf(mouse_vy)<30.0f) mouse_vy=0.0f;
-        if (mdx!=0.0f || mdy!=0.0f) mouse_moved_us=now;
+        if (mdx!=0.0f || mdy!=0.0f) { mouse_moved_us=now; look_device=1; }
         static float direct_smooth=-1.0f;
         if (direct_smooth<0.0f) direct_smooth=env_float("GOW3_MOUSE_DIRECT_SMOOTH",0.012f);
         const float keep_direct=SDL_expf(-dt/direct_smooth);
@@ -843,6 +854,7 @@ static void sample_host(PadData *d) {
             d->right_x=(uint8_t)SDL_clamp(128.0f+v*127.0f,0.0f,255.0f);
     }
     pad_look_x=pad_look_y=0.0f;
+    aiming_down_sights=(d->buttons & BTN_L2)!=0;
     if (input.pad_look && mouse_direct) {
         const float fx=((float)d->right_x-128.0f)/127.0f, fy=((float)d->right_y-128.0f)/127.0f;
         const float m=SDL_sqrtf(fx*fx+fy*fy), dz=0.06f;
@@ -850,7 +862,8 @@ static void sample_host(PadData *d) {
             float t=(m-dz)/(1.0f-dz);
             if (t>1.0f) t=1.0f;
             const float curve=input.pad_look_curve>=1.0f ? input.pad_look_curve : 1.6f;
-            const float sens=input.pad_look_sens>0.0f ? input.pad_look_sens : 1.0f;
+            const float sens=(input.pad_look_sens>0.0f ? input.pad_look_sens : 1.0f)*
+                             (aiming_down_sights && input.pad_ads>0.0f ? input.pad_ads : 1.0f);
             const float c=SDL_powf(t,curve)*PAD_LOOK_FULL*sens/m;
             pad_look_x=fx*c; pad_look_y=fy*c;
             mouse_moved_us=now; /* no turn ramp, like the mouse */

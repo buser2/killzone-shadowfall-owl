@@ -121,6 +121,16 @@ struct Values {
     std::atomic<bool> pad_look{true};         ///< OWL: controller look through the direct look path (runtime_pad.c)
     std::atomic<int> pad_look_sens{100};      ///< OWL: controller look sensitivity percent, 20..400
     std::atomic<int> pad_look_curve{16};      ///< OWL: controller look curve in tenths, 10 (linear)..30
+    /// OWL aiming (src/aim_hook.h, runtime_pad.c), per device, live. The mouse skips the game's
+    /// look input ramp and aim assist by default (1:1 turns, issue #3); the controller keeps both.
+    std::atomic<bool> mouse_look_ramp{false};  ///< the game's look input ramp for the mouse
+    std::atomic<bool> mouse_aim_assist{false}; ///< the game's aim assist (slowdown, tracking) for the mouse
+    std::atomic<int> mouse_ads{100};           ///< mouse sensitivity while aiming down sights, percent 20..300
+    std::atomic<int> mouse_sprint_turn{100};   ///< mouse turn speed while sprinting, percent 100..500
+    std::atomic<bool> pad_look_ramp{true};
+    std::atomic<bool> pad_aim_assist{true};
+    std::atomic<int> pad_ads{100};
+    std::atomic<int> pad_sprint_turn{100};
     std::atomic<int> pad_speaker{100};        ///< controller speaker sounds percent
     std::atomic<int> music_volume{100};       ///< music percent; 100: the game's own setting (issue #4)
     std::atomic<int> sound_output{0};         ///< OWL: 0 auto, 1 stereo, 2 7.1 surround (runtime_audio.c)

@@ -61,6 +61,15 @@ typedef struct {
     unsigned bindings_generation; /* OWL: changes with the button bindings; 0: settings not loaded */
     int light_strip;        /* OWL: controller light strip, 0 the game's colours, 1 custom, 2 off */
     uint32_t light_strip_color; /* OWL: the custom colour, 0xRRGGBB */
+    /* OWL aiming, per device (mouse_*: mouse and keyboard, pad_*: controller). */
+    int mouse_look_ramp;    /* 1: the game's look input ramp, 0: skipped (1:1 turns) */
+    int mouse_aim_assist;   /* 1: the game's aim assist (slowdown and tracking), 0: off */
+    float mouse_ads;        /* sensitivity factor while aiming down sights, 0.2..3 */
+    int mouse_sprint_turn;  /* turn speed while sprinting, percent 100..500 */
+    int pad_look_ramp;
+    int pad_aim_assist;
+    float pad_ads;
+    int pad_sprint_turn;
 } Gow3InputSettings;
 void gow3gpu_input_settings(Gow3InputSettings *out);
 /* OWL: the button bindings that differ from the defaults, as GOW3_KEY_MAP / GOW3_PAD_MAP (live:

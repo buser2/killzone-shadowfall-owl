@@ -26,6 +26,10 @@ WEB_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent)) / 'web
 if not WEB_DIR.is_dir():
     WEB_DIR = Path(__file__).resolve().parent / 'web'
 
+# OWL aiming options (src/aim_hook.h): per device, reset with the controls.
+AIM_KEYS = ('mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
+            'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn')
+
 # Texts of this window only (section names, buttons); the options' own texts are kzsf_launcher's.
 WEB_TEXTS = {
     'es': {
@@ -34,6 +38,7 @@ WEB_TEXTS = {
         'sec_effects': 'Efectos', 'sec_shaders': 'Shaders', 'sec_perf': 'Rendimiento',
         'sec_launcher': 'Launcher', 'sec_maint': 'Mantenimiento', 'sec_player': 'Jugador', 'sec_game': 'Juego',
         'sec_mouse': 'Mouse', 'sec_prompts': 'Interfaz', 'sec_pad': 'Mando', 'sec_pad_extra': 'Ajustes del mando',
+        'sec_aiming': 'Puntería',
         'sub_kbm': 'Teclado y mouse', 'sub_pad': 'Mando',
         'grp_face': 'Botones', 'grp_shoulders': 'Gatillos y sticks', 'grp_menu': 'Menú y touchpad',
         'grp_dpad': 'Cruceta · adrenalina, eco táctico, modo de disparo',
@@ -164,7 +169,7 @@ WEB_TEXTS = {
         'sec_effects': 'Effects', 'sec_shaders': 'Shaders', 'sec_perf': 'Performance',
         'sec_launcher': 'Launcher', 'sec_maint': 'Maintenance', 'sec_player': 'Player', 'sec_game': 'Game',
         'sec_mouse': 'Mouse', 'sec_prompts': 'Interface', 'sec_pad': 'Controller',
-        'sec_pad_extra': 'Controller settings',
+        'sec_pad_extra': 'Controller settings', 'sec_aiming': 'Aiming',
         'sub_kbm': 'Keyboard and mouse', 'sub_pad': 'Controller',
         'grp_face': 'Buttons', 'grp_shoulders': 'Triggers and sticks', 'grp_menu': 'Menu and touchpad',
         'grp_dpad': 'D-pad · adrenaline, tactical echo, fire mode',
@@ -505,6 +510,12 @@ class Api:
                     slider('mouse_turn_boost', 'mouse_turn', 1, 12, 1, '', default=6, prefix='x'),
                     toggle('mouse_invert', 'mouse_invert'),
                 ]},
+                {'title': t('sec_aiming'), 'items': [
+                    toggle('mouse_look_ramp', 'look_ramp', 'mouse_look_ramp_help'),
+                    toggle('mouse_aim_assist', 'aim_assist', 'mouse_aim_assist_help'),
+                    slider('mouse_ads', 'ads_sens', 20, 300, 10, '%', default=100),
+                    slider('mouse_sprint_turn', 'sprint_turn', 100, 500, 25, '%', 'sprint_turn_help', default=100),
+                ]},
                 {'title': t('sec_prompts'), 'items': [
                     select('prompt_style', 'prompt_style', [0, 1, 2, 3], t('prompt_styles'), 'prompt_style_help')]},
             ]},
@@ -519,6 +530,11 @@ class Api:
                            show_if={'key': 'pad_look', 'in': ['1']}),
                     slider('pad_look_curve', 'pad_look_curve', 10, 30, 1, '', 'pad_look_curve_help', default=16,
                            show_if={'key': 'pad_look', 'in': ['1']}),
+                    toggle('pad_look_ramp', 'look_ramp', 'pad_look_ramp_help'),
+                    toggle('pad_aim_assist', 'aim_assist', 'pad_aim_assist_help'),
+                    slider('pad_ads', 'ads_sens', 20, 300, 10, '%', default=100,
+                           show_if={'key': 'pad_look', 'in': ['1']}),
+                    slider('pad_sprint_turn', 'sprint_turn', 100, 500, 25, '%', 'sprint_turn_help', default=100),
                     slider('pad_speaker', 'pad_speaker', 0, 100, 5, '%', default=100),
                     select('light_strip', 'light_strip', c.LIGHT_STRIPS, t('light_strip_modes'), 'light_strip_help'),
                     {'type': 'color', 'key': 'light_strip_color', 'label': t('light_strip_color'), 'help': '',
@@ -610,6 +626,8 @@ class Api:
         for key in ('window_size', 'mouse_look', 'mouse_sens', 'mouse_invert', 'mouse_turn_boost', 'smart_pending',
                     'precompile', 'draw_pipe', 'nowait_writes', 'fast_locks', 'res_method', 'discord_rpc', 'pad_dead_zone',
                     'pad_look', 'pad_look_sens', 'pad_look_curve', 'light_strip', 'light_strip_color',
+                    'mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
+                    'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
                     'check_updates', 'game_language', 'menu_combo', 'graphics_preset'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
@@ -737,7 +755,7 @@ class Api:
         elif key == 'light_strip_color':
             value = c.light_color(value)
         elif key in ('pad_dead_zone', 'pad_speaker', 'music_volume', 'prompt_style', 'menu_combo', 'pad_look_sens',
-                     'pad_look_curve'):
+                     'pad_look_curve', 'mouse_ads', 'mouse_sprint_turn', 'pad_ads', 'pad_sprint_turn'):
             value = int(value)
         elif not isinstance(value, bool):
             value = str(value)
@@ -782,7 +800,8 @@ class Api:
         self._settings.update(key_map={}, pad_map={}, mouse_look=True, mouse_sens=1.0, mouse_invert=False,
                               mouse_turn_boost=6, pad_dead_zone=0, pad_speaker=100, quick_menu=True,
                               quick_menu_hint=True, light_strip='game',
-                              light_strip_color=self._core.LAUNCHER_DEFAULTS['light_strip_color'])
+                              light_strip_color=self._core.LAUNCHER_DEFAULTS['light_strip_color'],
+                              **{k: self._core.LAUNCHER_DEFAULTS[k] for k in AIM_KEYS})
         self._core.save_launcher(self._settings)
         self.set('vibration', '100')
         return self.get_state()
@@ -797,7 +816,8 @@ class Api:
                               ultrawide='off', discord_rpc=True, pad_dead_zone=0, pad_speaker=100, fov=100,
                               sound_output='auto', light_strip='game',
                               light_strip_color=c.LAUNCHER_DEFAULTS['light_strip_color'],
-                              quick_menu=True, quick_menu_hint=True, trophy_popups=True)
+                              quick_menu=True, quick_menu_hint=True, trophy_popups=True,
+                              **{k: c.LAUNCHER_DEFAULTS[k] for k in AIM_KEYS})
         c.save_launcher(self._settings)
         return self.get_state()
 

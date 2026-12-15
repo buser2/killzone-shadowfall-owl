@@ -11,6 +11,7 @@
 #include "tsc_patch.h"
 #include "profiler.h"
 #include "cheat_hook.h"
+#include "aim_hook.h"
 #include "mouse_hook.h"
 #include "postfx_hook.h"
 #include "scene_res_hook.h"
@@ -160,6 +161,61 @@ static int damage_trap(CONTEXT *c, const void *address) {
     c->Rip=(uintptr_t)image+at+1;
     return 1;
 }
+/* OWL aiming (src/aim_hook.h): int3s at the look input ramp, the aim assist and the sprint
+ * test; each takes the options of the device last used to look (runtime_pad_aim_options). */
+static uint64_t ramp_site=UINT64_MAX, assist_site=UINT64_MAX, sprint_site=UINT64_MAX;
+static volatile long aim_events[3];
+static void aim_event(int kind) {
+    static const char *const what[3]={"look input ramp skipped","aim assist skipped","sprint turn scaled"};
+    if (InterlockedIncrement(&aim_events[kind])==1) printf("Aiming: first %s\n",what[kind]);
+}
+static int aim_trap(CONTEXT *c, const void *address) {
+    const uintptr_t base=(uintptr_t)image;
+    int ramp=1, assist=1, sprint=100;
+    if (ramp_site!=UINT64_MAX && address==image+ramp_site) {
+        uintptr_t ret=0, outer=0;
+        runtime_pad_aim_options(&ramp,&assist,&sprint);
+        if (!ramp && cheat_read(c->Rsp,&ret,8) && cheat_read(c->Rbp+8,&outer,8) && gow3_ramp_own_call(base,ret,outer)) {
+            c->Rsp+=8; /* return at once: the input stays as it is */
+            c->Rip=ret;
+            aim_event(0);
+            return 1;
+        }
+        c->Rsp-=8; /* replay "push rbp" */
+        *(DWORD64 *)c->Rsp=c->Rbp;
+        c->Rip=base+ramp_site+1;
+        return 1;
+    }
+    if (assist_site!=UINT64_MAX && address==image+assist_site) {
+        uintptr_t ret=0, slot=0;
+        runtime_pad_aim_options(&ramp,&assist,&sprint);
+        if (!assist && cheat_read(c->Rbp+8,&ret,8) && ret==base+0xb87f42 &&
+            cheat_read(base+GOW3_ASSIST_COOKIE_SLOT,&slot,8)) {
+            c->Rax=slot; /* the stack-cookie check and the epilogue run as usual */
+            c->Rip=base+GOW3_ASSIST_EXIT;
+            aim_event(1);
+            return 1;
+        }
+        c->R13=c->Rdi; /* replay "mov r13,rdi" */
+        c->Rip=base+assist_site+GOW3_ASSIST_LENGTH;
+        return 1;
+    }
+    if (sprint_site!=UINT64_MAX && address==image+sprint_site) {
+        const unsigned char sprinting=(unsigned char)c->Rax;
+        if (sprinting) {
+            runtime_pad_aim_options(&ramp,&assist,&sprint);
+            float heading=0.0f;
+            if (sprint>100 && sprint<=500 && cheat_read(c->R14,&heading,4) && heading==heading) {
+                heading*=(float)sprint/100.0f;
+                if (cheat_write(c->R14,&heading,4)) aim_event(2);
+            }
+        }
+        c->EFlags=gow3_test_al_flags(c->EFlags,sprinting);
+        c->Rip=base+(sprinting ? GOW3_SPRINT_TAKEN : GOW3_SPRINT_NOT_TAKEN);
+        return 1;
+    }
+    return 0;
+}
 static void describe_address(char *out, size_t size, uintptr_t address) {
     HMODULE module=NULL;
     char name[MAX_PATH]="?";
@@ -289,7 +345,8 @@ static LONG CALLBACK vectored_fault(EXCEPTION_POINTERS *info) {
     const EXCEPTION_RECORD *record=info->ExceptionRecord;
     DWORD code=record->ExceptionCode;
     if (code==EXCEPTION_BREAKPOINT && (echo_trap(info->ContextRecord,record->ExceptionAddress) ||
-                                       damage_trap(info->ContextRecord,record->ExceptionAddress)))
+                                       damage_trap(info->ContextRecord,record->ExceptionAddress) ||
+                                       aim_trap(info->ContextRecord,record->ExceptionAddress)))
         return EXCEPTION_CONTINUE_EXECUTION;
     if (code==EXCEPTION_BREAKPOINT && isa_table) {
         /* An int3 ISA site: emulated here; any other breakpoint goes on to the report below. */
@@ -585,6 +642,41 @@ static void install_cheats(Segment *segments, uint64_t count, uint64_t size) {
 #else
     (void)segments; (void)count; (void)size;
     printf("Cheats: unavailable on this platform\n");
+#endif
+}
+
+/* OWL aiming (src/aim_hook.h): each site is found by signature and must sit where 01.81 has it
+ * (the handlers check 01.81 return addresses); a site that does not leaves its option off. */
+static void install_aim_controls(Segment *segments, uint64_t count, uint64_t size) {
+#ifdef _WIN32
+    const uint64_t ramp = gow3_signature_find(image, size, &gow3_ramp_site);
+    const uint64_t assist = gow3_signature_find(image, size, &gow3_assist_site);
+    const uint64_t cookie_check = gow3_signature_find(image, size, &gow3_assist_exit_site);
+    const uint64_t sprint = gow3_signature_find(image, size, &gow3_sprint_site);
+    if (ramp == GOW3_RAMP_SITE && mapped(segments, count, ramp, 1)) {
+        ramp_site = ramp;
+        image[ramp] = 0xcc;
+        printf("Aiming: look input ramp switch ready (image+0x%" PRIx64 ")\n", ramp);
+    } else {
+        printf("Aiming: look input ramp switch unavailable (code not found in this eboot.bin)\n");
+    }
+    if (assist == GOW3_ASSIST_SITE && cookie_check == GOW3_ASSIST_EXIT && mapped(segments, count, assist, GOW3_ASSIST_LENGTH) &&
+        mapped(segments, count, GOW3_ASSIST_COOKIE_SLOT, 8)) {
+        assist_site = assist;
+        image[assist] = 0xcc;
+        printf("Aiming: aim assist switch ready (image+0x%" PRIx64 ")\n", assist);
+    } else {
+        printf("Aiming: aim assist switch unavailable (code not found in this eboot.bin)\n");
+    }
+    if (sprint == GOW3_SPRINT_SITE && mapped(segments, count, sprint, 2)) {
+        sprint_site = sprint;
+        image[sprint] = 0xcc;
+        printf("Aiming: sprint turn speed ready (image+0x%" PRIx64 ")\n", sprint);
+    } else {
+        printf("Aiming: sprint turn speed unavailable (code not found in this eboot.bin)\n");
+    }
+#else
+    (void)segments; (void)count; (void)size;
 #endif
 }
 
@@ -1877,6 +1969,7 @@ int main(int argc, char **argv) {
     if (patch_file) apply_patches(patch_file, segments, ns, relocs, nr);
     if (gpu_enabled) install_cheats(segments, ns, size);
     install_mouse_look(segments, ns, size);
+    if (gpu_enabled) install_aim_controls(segments, ns, size);
     if (gpu_enabled) install_fov(segments, ns, size);
     if (gpu_enabled) install_lod_distance(segments, ns, size);
     if (gpu_enabled) install_post_effects(segments, ns, size);

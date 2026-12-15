@@ -511,6 +511,19 @@ void MouseKeyboardTab() {
         CheckRow("Invert Y axis", s.mouse_invert, "Moving the mouse up looks down.");
         ImGui::EndTable();
     }
+    ImGui::SeparatorText("Aiming");
+    if (BeginRows("##mouse_aim")) {
+        CheckRow("Turn smoothing", s.mouse_look_ramp,
+                 "The game eases every turn in, like a thumbstick, so quick flicks turn less. "
+                 "Off (default): the view follows the mouse 1:1.");
+        CheckRow("Aim assist", s.mouse_aim_assist,
+                 "The game slows the view and follows enemies near the crosshair. Off by default for the mouse.");
+        SliderRow("Aim-down-sights sensitivity", s.mouse_ads, 20, 300, "%d%%",
+                  "Mouse sensitivity while aiming down sights, against Sensitivity. 100% by default.");
+        SliderRow("Sprint turn speed", s.mouse_sprint_turn, 100, 500, "%d%%",
+                  "Turning while sprinting. 100%: the game's own, slower turns.");
+        ImGui::EndTable();
+    }
     ImGui::TextDisabled("Mouse look on or off: in the launcher (Controls).");
     ImGui::TextDisabled("OWL drone: hold Delete and move the mouse (a finger on the touchpad).");
     KeyBindings();
@@ -612,6 +625,18 @@ void ControllerTab() {
         ImGui::EndDisabled();
         SliderRow("Stick dead zone", s.pad_dead_zone, 0, 30, "%d%%",
                   "Raise it if the camera or character moves on its own (worn stick).");
+        ImGui::EndTable();
+    }
+    ImGui::SeparatorText("Aiming");
+    if (BeginRows("##pad_aim")) {
+        CheckRow("Turn smoothing", s.pad_look_ramp,
+                 "The game eases every turn in. On (default): as on PS4. Off: the view answers the stick at once.");
+        CheckRow("Aim assist", s.pad_aim_assist,
+                 "The game slows the view and follows enemies near the crosshair. On by default for the controller.");
+        SliderRow("Aim-down-sights sensitivity", s.pad_ads, 20, 300, "%d%%",
+                  "Stick sensitivity while aiming down sights (L2). 100% by default. Needs OWL stick aiming.");
+        SliderRow("Sprint turn speed", s.pad_sprint_turn, 100, 500, "%d%%",
+                  "Turning while sprinting. 100%: the game's own, slower turns.");
         ImGui::EndTable();
     }
     ImGui::SeparatorText("Vibration and triggers");
