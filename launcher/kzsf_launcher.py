@@ -1142,7 +1142,7 @@ PAD_BUTTONS = (
 )
 # Keys the game itself or the port already uses: not offered for buttons.
 TK_MOUSE = {1: 'Mouse Left', 2: 'Mouse Middle', 3: 'Mouse Right', 4: 'Mouse 4', 5: 'Mouse 5'}
-RESERVED_KEYS = {'Insert', 'Delete', 'F9', 'F11', 'F12', 'Escape'}
+RESERVED_KEYS = {'Insert', 'Delete', 'F8', 'F9', 'F11', 'F12', 'Escape'}  # F8: photo mode
 # Tk keysyms that differ from SDL scancode names.
 TK_TO_SDL = {
     'space': 'Space', 'Shift_L': 'Left Shift', 'Shift_R': 'Right Shift', 'Control_L': 'Left Ctrl',

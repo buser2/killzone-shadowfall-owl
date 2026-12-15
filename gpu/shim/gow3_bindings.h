@@ -74,7 +74,7 @@ inline constexpr int PadButtonCount = int(sizeof(PadButtons) / sizeof(PadButtons
 
 /// Keys the game or the port uses itself (the launcher's RESERVED_KEYS).
 inline bool Reserved(const std::string& key) {
-    return key == "Insert" || key == "Delete" || key == "F9" || key == "F11" || key == "F12" ||
+    return key == "Insert" || key == "Delete" || key == "F8" || key == "F9" || key == "F11" || key == "F12" ||
            key == "Escape";
 }
 
