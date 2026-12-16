@@ -1192,11 +1192,11 @@ class Api:
                 'count': export.pipelines if counted else None, 'stages': export.stages if counted else 0,
                 'unavailable': export is not None and bool(export.error), 'busy': self._shader_busy,
                 'parts': self._shader_parts(export) if counted and export.pipelines else None,
-                'recomplauncher': self._core.RECOMPLAUNCHER}
+                'recomplauncher': self._core.RECOMPLAUNCHER and kzsf_shaders.RL_ROUTE}
 
     def _shader_parts(self, export):
         """(this part, about how many) of a RecompLauncher send; None when one part holds it all or on GitHub."""
-        if not self._core.RECOMPLAUNCHER:
+        if not (self._core.RECOMPLAUNCHER and kzsf_shaders.RL_ROUTE):
             return None
         if not hasattr(export, 'parts_cache'):
             export.parts_cache = kzsf_shaders.parts_estimate(self._core, export)
@@ -1234,7 +1234,7 @@ class Api:
         """'rl' (RecompLauncher's report) or 'github': prepares the list now, in the background; the page
         hears 'shader_sent' with what to do next."""
         c = self._core
-        if self._shader_busy or mode not in ('rl', 'github') or (mode == 'rl' and not c.RECOMPLAUNCHER):
+        if self._shader_busy or mode not in ('rl', 'github') or (mode == 'rl' and not (c.RECOMPLAUNCHER and kzsf_shaders.RL_ROUTE)):
             return {}
         self._shader_busy = True
         settings = dict(self._settings)
