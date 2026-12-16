@@ -259,7 +259,7 @@ class ConsentTests(Fixture):
             self.assertIn('shader_ask', answer)
             self.assertEqual(answer['shader_ask']['no'], 'No thanks')
             self.assertEqual(answer['shader_ask']['title'], 'Help make OWL smoother for everyone')
-            self.assertEqual(len(answer['shader_ask']['lines']), 3)
+            self.assertEqual(len(answer['shader_ask']['lines']), 4)
             with mock.patch.object(core, 'BIG_PICTURE', True), mock.patch.object(core, 'launch_game',
                                                                                side_effect=OSError('x')):
                 self.assertNotIn('shader_ask', api.play())
@@ -352,3 +352,19 @@ class RealCacheTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class PreviewTest(unittest.TestCase):
+    """See what's sent: the same lines as the file that is sent, readable, with nothing else."""
+
+    def test_preview_matches_the_sent_list(self):
+        import tempfile, types
+        with tempfile.TemporaryDirectory() as d:
+            core = types.SimpleNamespace(USER_DIR=d, LANG='en')
+            export = ss.Export(header='H 1', v_lines={(1, 2): 'V abc'},
+                                         entries=[('P 0011', 'x', [(1, 2)])])
+            path = ss.write_preview(core, export)
+            text = path.read_text(encoding='utf-8')
+            body = [l for l in text.splitlines() if l and not l.startswith('#')]
+            self.assertEqual(body, export.text().splitlines())
+            self.assertIn('exactly what OWL sends', text)
+            self.assertNotIn(d, text)
