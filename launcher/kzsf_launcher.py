@@ -146,7 +146,7 @@ TEXTS = {
         'render_res_help': 'Más alta = más nítida, más GPU y VRAM. Se aplica al iniciar.',
         'fps_limit': 'Límite de FPS', 'vsync': 'VSync (sincronización vertical)',
         'fps_unlimited': 'Sin límite (experimental)', 
-        'fps_limit_help': '144 / 240 / sin límite: experimental. Con monitor de 60 Hz, sin VSync.',
+        'fps_limit_help': '120 / 144 / 240 / sin límite: experimental. Con monitor de 60 Hz, sin VSync.',
         'frame_gen': 'Generación de frames', 'frame_gen_off': 'Desactivada',
         'frame_gen_fsr3': 'AMD FSR 3.1', 'frame_gen_dlss': 'NVIDIA DLSS (RTX 40/50)',
         'frame_gen_help': 'Experimental. Crea un frame entre cada par de frames del juego: casi el doble de '
@@ -436,7 +436,7 @@ TEXTS = {
         'render_res_help': 'Higher = sharper, more GPU and VRAM. Applied at start.',
         'fps_limit': 'Frame rate limit', 'vsync': 'VSync (vertical sync)',
         'fps_unlimited': 'Unlimited (experimental)', 
-        'fps_limit_help': '144 / 240 / unlimited: experimental. On a 60 Hz monitor, no VSync.',
+        'fps_limit_help': '120 / 144 / 240 / unlimited: experimental. On a 60 Hz monitor, no VSync.',
         'frame_gen': 'Frame generation', 'frame_gen_off': 'Off',
         'frame_gen_fsr3': 'AMD FSR 3.1', 'frame_gen_dlss': 'NVIDIA DLSS (RTX 40/50)',
         'frame_gen_help': 'Experimental. Makes up a frame between each pair of the game\'s frames: almost twice '
@@ -1220,10 +1220,10 @@ RESTART_CODE = 75  # the game's exit code for "Apply and restart" (src/probe.c r
 PORT_OUTPUTS = {'1440p': '2560x1440', '1800p': '3200x1800', '4K': '3840x2160'}
 WINDOW_SIZES = ('1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160')
 DISPLAY_MODES = ('windowed', 'borderless', 'fullscreen')
-FPS_LIMITS = ('30', '60', '144', '240', '0')
+FPS_LIMITS = ('30', '60', '120', '144', '240', '0')
 # Above 60 the game is not vblank paced: vblank runs at 480 Hz and the present thread caps the rate
 # (GOW3_FPS_LIMIT). The engine measures frame time with the guest TSC, so game speed is unchanged.
-EXPERIMENTAL_FPS = ('144', '240', '0')
+EXPERIMENTAL_FPS = ('120', '144', '240', '0')
 RENDER_RESOLUTIONS = ('native', '1440p', '1800p', '4K')  # the output size (port-side; 720p was patch-only)
 ANISOTROPY = ('0', '2', '4', '8', '16')
 MIP_BIASES = ('-2.0', '-1.0', '-0.5', '0', '0.5', '1.0', '2.0')

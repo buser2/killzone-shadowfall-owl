@@ -6,6 +6,10 @@ to build.
 
 ## OWL 1.2.0 (unreleased)
 
+- Launcher: a **120 FPS** frame rate limit, between 60 and 144, as in the in-game menu (Insert).
+  Like 144 / 240 / unlimited it is experimental and needs a restart. A limit of 120 chosen in the
+  game is no longer reset to the default when the launcher opens. Not tested in game.
+
 - Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
   the in-game menu, Mouse & keyboard and Controller tabs; live):
   - **Turn smoothing**: the game eases every turn in, like a thumbstick, so quick mouse flicks

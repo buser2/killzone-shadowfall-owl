@@ -1040,7 +1040,7 @@ void PerformanceTab() {
             return !v || std::atoi(v) > 0;
         }();
         if (vblank_paced && (s.fps_limit == 0 || s.fps_limit > 60)) {
-            InfoRow("Effective limit", "60 FPS: choose 144 / 240 / Unlimited in the launcher");
+            InfoRow("Effective limit", "60 FPS: choose 120 / 144 / 240 / Unlimited in the launcher");
         }
         static const char* const queued_labels[] = {"1 (lowest latency)", "2", "Unlimited"};
         ChoiceRow("Frames queued", s.frames_queued, queued_labels, G::FramesQueued.data(),
