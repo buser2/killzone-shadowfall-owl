@@ -43,8 +43,6 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
   *High*, *Ultra* and *Custom* are there too, in the launcher and in the in-game menu.
 
 **Fixes**
-- **Bullet holes appear again.** Pipelines restored from the cache lost their vertex input, so the
-  game never found a surface to put a decal on.
 - **No more one-frame lighting flashes** (a stale texture-cache bug that made lamps and the ambient
   light flicker several times a second).
 
@@ -99,28 +97,34 @@ Your saves and settings live in `user\` next to the launcher, and updates never 
 - **Measured, not guessed:** speed changes were benchmarked with alternating runs at the same spot,
   and picture fixes were checked with captures before and after. The numbers are in the changelog.
 
-## What's next (OWL 1.1)
+## Help make OWL smoother: share your shader list
 
-1. **Sharper sun shadows**, then spot-light shadows and longer shadow distance.
-2. **More quality options:** volumetric light and particle lighting quality, and a built-in benchmark.
-3. **Launcher:** a first-run setup (game folder, preset, texture pack) and a restyle of the launcher
-   and the in-game menu in Shadow Fall's own look.
-4. **Controllers:** button prompts for Xbox, Nintendo and Steam controllers, a DualSense look for
-   DualSense players, and touchpad actions on controllers without a touchpad.
-5. **Fixes:** a comparison with the latest shadPS4 for fixes OWL is missing, and the remaining
-   visual bugs (faces turning black, sun rays, fire, some lights and shadows).
-6. **Per-weapon adaptive triggers** on the DualSense.
-7. **Linux / Steam Deck (Bazzite)** with FSR 4 for Radeon.
-8. Last, and only if it's realistic: **ray tracing**.
+OWL ships a list of shaders it builds before you play, but it doesn't cover every level yet. Since
+1.2, the launcher can prepare a list of the shader pipelines your game built that OWL's list lacks.
+Press **Send on GitHub** on the Home page: it saves the file and opens a ready-made issue form, where
+you drag the file in and submit. **See what's sent** shows the exact list first (shader IDs and
+settings in hex, no personal data or game files). Each release then builds more shaders ahead of
+time, so everyone gets fewer stutters.
+
+## What's next (OWL 1.3)
+
+1. **Frame generation that works**, plus multi frame generation (2x/3x/4x where the card supports it).
+2. **A shader list for every level:** automated runs through each chapter, players' lists merged in,
+   and new entries added to existing shader caches.
+3. **Check my setup:** DLC, region, language and long-path checks.
+4. **Third-person camera.**
+5. **Visual bugs:** bullet holes, the over-bright room and close-up NPC faces.
 
 ## Known issues
 
-- Faces can turn black in some scenes, and sun rays, fire and some lights or shadows can look wrong
-  (inherited from the original port; on the 1.1 list).
+- **Frame generation (DLSS and FSR 3.1) adds no frames yet**: it caps the game a little under half
+  the refresh rate. Turn it off until 1.3.
+- Bullet holes don't stay on walls (the impact debris shows). Being looked into for 1.3.
+- EU copies (CUSA00002) may still close at the campaign start: please send the game log.
 - The first time you reach an area, effects can appear a moment late while their shaders compile.
 - FSR 4 freezes for a few seconds the first time you enter a level.
 - Multiplayer is a beta, tested between copies on one PC; don't open the Co-op (Intercept) tab.
-- Tested on NVIDIA only so far; AMD and Intel reports are very welcome.
+- Tested mostly on NVIDIA; AMD and Intel reports are very welcome.
 
 ## Reporting bugs
 
