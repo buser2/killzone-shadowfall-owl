@@ -46,15 +46,44 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 - **No more one-frame lighting flashes** (a stale texture-cache bug that made lamps and the ambient
   light flicker several times a second).
 
+**Smoothness**
+- **First-run shader warm-up:** before the first frame, about 3,300 shaders are built from your own
+  game files (about 45 seconds, once), so they don't compile while you play.
+- **Share your shader list** (see below): each release builds more shaders ahead of time.
+- **Even frame pacing**, uncapped loading screens, and on Intel hybrid CPUs (12th gen and later) the
+  graphics threads get performance cores of their own.
+
 **Speed and feel**
 - **Profile-guided build:** the game's code is optimised for how it actually runs (about 10-13% more
   FPS), plus CPU speed fixes taken from BlackPope215's fork (about 17-22% more FPS in our tests).
 - **NVIDIA Reflex** for lower input delay.
-- **DualSense:** optional adaptive triggers, gyro aiming, and the game's light bar colour.
+- **DualSense:** optional adaptive triggers, gyro aiming, and the light strip (the game's colours,
+  your own, or off).
+
+**Controls**
+- **Mouse aiming that feels like a PC shooter:** turn smoothing off for the mouse (1:1 turns), aim
+  assist, aim-down-sights sensitivity and sprint turn speed, set separately for mouse and keyboard
+  and for the controller.
+- **OWL stick aiming:** the right stick turns in step with how far you push it, like the mouse.
+- **Rebind keys and buttons in game** (Insert menu); button prompts follow at once, keypad keys
+  included.
+
+**Extras**
+- **Photo mode (F8):** free camera, frozen world, no HUD.
+- **7.1 surround** for spatial sound on headphones (Windows Sonic, Dolby Atmos, DTS Headphone:X).
+- **DLC folders:** add your own extracted map packs, co-op packs and unlocks.
+- **Trophies page** in the launcher.
 
 **Launcher**
 - A clearer launcher: *Display* and *Graphics* pages, short help on every option, the current setup
   on the Home page, and HDR, Reflex and SMAA next to everything else.
+- **Check my setup:** game files, version and region, paths, driver, video memory, disk space and
+  more, each problem with a fix in plain words.
+- **Make bug report:** one zip with your logs, options and PC parts, without your Windows user or
+  PC name. **Benchmark results** from your last session, and **auto-undo** if new options break
+  the game.
+- Frame rate limits of 30, 60, 120, 144, 240 or unlimited.
+- **RecompLauncher** can install, update and start OWL.
 - The launcher's updates come from OWL's own releases only.
 
 The [changelog](CHANGELOG-OWL.md) has every change, with how each one was found and measured.
