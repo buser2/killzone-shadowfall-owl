@@ -54,6 +54,11 @@ to build.
   `KP-`, `KP*`, `KP/` and `KP.`. The label font gains `+`, `*` and `/` for that. Keypad Enter still
   shows ENTER; other keypad keys (`=`, `,`, `00`...) keep the PlayStation icon. Unit test in
   `tests/test_pad.c` (which keys give which label, and that the font draws every character).
+
+- Button prompts follow a rebind at once (Lesca issue #112): after a key or button is changed in the
+  Insert menu, the on-screen key icons and menu legends show the new key without a restart (they kept
+  the old key until then). Each prompt copy is drawn again on its next use, into a new texture that the
+  icons already on screen switch to. Unit test in `tests/test_pad.c`. Not tested in game.
   Not tested in game.
 
 - The Hong Kong / Asia release (CUSA00065, Traditional Chinese) is accepted as an untested region, like

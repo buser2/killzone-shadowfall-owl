@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include "../src/runtime_pad.c"
 #include "../src/prompt_art.h"
+#include "../src/prompt_hook.h"
 #ifdef _WIN32
 #define setenv(name, value, overwrite) _putenv_s(name, value)
 #endif
@@ -25,9 +26,11 @@ int gow3gpu_mouse_sample(float *dx, float *dy, uint32_t *buttons, int *wheel) {
 int gow3gpu_adaptive_triggers(void) { return 0; }
 static int quick_menu_opened;
 void gow3gpu_quick_menu_open(void) { ++quick_menu_opened; }
+static const char *menu_keys=""; /* the keyboard bindings the menu hands over */
 void gow3gpu_button_maps(char *keys, uint64_t keys_size, char *pad, uint64_t pad_size) {
-    (void)keys_size; (void)pad_size;
-    keys[0]=pad[0]=0;
+    (void)pad_size;
+    snprintf(keys,(size_t)keys_size,"%s",menu_keys);
+    pad[0]=0;
 }
 
 static bool SDLCALL record_rumble(void *userdata, uint16_t low, uint16_t high) {
@@ -109,6 +112,60 @@ int main(void) {
             } else CHECK(kind==0);
         }
         key_map.entries[0].source=SDL_SCANCODE_SPACE;
+    }
+
+    /* A rebind in the menu (Lesca issue #112): the bindings' generation moves, the prompt reads the
+     * new key at once, and the prompt copies already in use take the new art in place. */
+    {
+        char label[16];
+        const unsigned before=runtime_pad_bindings_generation();
+        menu_keys="cross=Keypad 8";
+        input.bindings_generation=before+1;
+        CHECK(runtime_pad_bindings_generation()==before+1);
+        CHECK(runtime_pad_prompt_binding(2,label,sizeof(label))==1 && !strcmp(label,"KP8"));
+        menu_keys="";
+        input.bindings_generation=before+2;
+        CHECK(runtime_pad_prompt_binding(2,label,sizeof(label))==1 && !strcmp(label,"SPACE"));
+
+        static Gow3PromptAtlas live, fresh;
+        live.holder[0]=0x1000; live.glyphs=1; live.supported=1u<<2; live.uv[0][0]=0.5f;
+        for (unsigned k=0;k<GOW3_PROMPT_HOLDERS;++k) live.pc_holders[k][0]=0x1000;
+        live.original_holders[0]=0x77; live.resource[0]=0xaa; live.resource[3]=0x1000;
+        fresh.holder[0]=0x2000; fresh.glyphs=2; fresh.supported=(1u<<2)|(1u<<3); fresh.uv[1][0]=0.25f;
+        gow3_prompt_refresh(&live,&fresh);
+        CHECK(live.glyphs==2 && live.supported==fresh.supported && live.uv[1][0]==0.25f);
+        CHECK(live.holder[0]==0x2000 && live.resource[3]==0x2000 && live.resource[0]==0xaa);
+        for (unsigned k=0;k<GOW3_PROMPT_HOLDERS;++k) CHECK(live.pc_holders[k][0]==0x2000);
+        CHECK(live.original_holders[0]==0x77); /* commands still find their way back */
+        CHECK(gow3_prompt_owns(&live,0x1000) && gow3_prompt_owns(&live,0x2000) && !gow3_prompt_owns(&live,0x3000));
+        gow3_prompt_refresh(&live,NULL); /* nothing has art now: every quad goes back to the PS4 icon */
+        CHECK(live.glyphs==0 && live.supported==0 && live.holder[0]==0x2000);
+        for (uint64_t t=0x3000;t<0x3000+10*0x100;t+=0x100) {
+            fresh.holder[0]=t;
+            gow3_prompt_refresh(&live,&fresh);
+        }
+        CHECK(gow3_prompt_owns(&live,0x3900) && gow3_prompt_owns(&live,0x3100) && !gow3_prompt_owns(&live,0x1000));
+
+        static Gow3PromptMenu menu, again;
+        menu.sheets=2;
+        menu.sheet[0].original_texture=0xa0; menu.sheet[0].holder[0]=0xa1; menu.sheet[0].glyphs=1;
+        menu.sheet[1].original_texture=0xb0; menu.sheet[1].holder[0]=0xb1; menu.sheet[1].glyphs=1;
+        menu.images=2; menu.image[0]=0x10; menu.image_sheet[0]=0; menu.image[1]=0x11; menu.image_sheet[1]=1;
+        /* Drawn again: sheet a has no key now, b has new art, c has keys only now. */
+        again.sheets=3;
+        again.sheet[0].original_texture=0xb0; again.sheet[0].holder[0]=0xb2; again.sheet[0].glyphs=1;
+        again.sheet[1].original_texture=0xa0;
+        again.sheet[2].original_texture=0xc0; again.sheet[2].holder[0]=0xc2; again.sheet[2].glyphs=1;
+        again.images=2; again.image[0]=0x11; again.image_sheet[0]=0; again.rect[0][0]=5;
+        again.image[1]=0x12; again.image_sheet[1]=2;
+        gow3_prompt_refresh_menu(&menu,&again);
+        CHECK(menu.sheets==3 && menu.sheet[0].glyphs==0 && menu.sheet[1].holder[0]==0xb2 && menu.sheet[1].glyphs==1);
+        CHECK(menu.sheet[2].original_texture==0xc0 && menu.sheet[2].holder[0]==0xc2);
+        CHECK(menu.images==2 && menu.image[0]==0x11 && menu.image_sheet[0]==1 && menu.rect[0][0]==5);
+        CHECK(menu.image[1]==0x12 && menu.image_sheet[1]==2);
+        CHECK(gow3_prompt_owns(&menu.sheet[1],0xb1)); /* a widget still on the old art is found */
+        gow3_prompt_refresh_menu(&menu,NULL);
+        CHECK(menu.images==0 && !menu.sheet[1].glyphs && !menu.sheet[2].glyphs);
     }
 
     /* A click without a touch surface (Back, Tab, Backspace, the pad file) plays like a finger:
