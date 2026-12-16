@@ -501,7 +501,15 @@ function homePage() {
 // lacks, and the two ways to send them. Only after the player said yes (the question of the first Play).
 function shaderCard() {
   const v = S.shader;
-  if (!v || v.consent !== 'yes' || v.unavailable) return null;
+  if (!v || v.consent === 'no' || v.unavailable) return null;
+  // Not asked yet: the same question the first Play asks, on the Home page, so it is seen before Play.
+  if (v.consent !== 'yes') {
+    return h('section.card.accent', h('div.card-head', h('div.card-title', T('ss_ask_title'))),
+      h('div.card-help', T('ss_ask_what'), h('br'), T('ss_ask_why'), h('br'), T('ss_ask_how')),
+      h('div.shader-buttons',
+        h('button.btn.primary', { onclick: () => shaderConsent(true) }, T('ss_ask_yes')),
+        h('button.btn', { onclick: () => shaderConsent(false) }, T('ss_ask_no'))));
+  }
   let body;
   if (v.count == null) {
     body = h('div.card-help', T('ss_card_counting'));
@@ -517,6 +525,11 @@ function shaderCard() {
         v.busy ? h('span.shader-busy', T('ss_busy')) : null)];
   }
   return h('section.card.accent', h('div.card-head', h('div.card-title', T('ss_card_title'))), body);
+}
+
+async function shaderConsent(yes) {
+  const r = await api().shader_consent(yes);
+  if (r) { S.shader = r.shader; S.values = r.values; renderPage(); }
 }
 
 async function shaderSend(mode) {

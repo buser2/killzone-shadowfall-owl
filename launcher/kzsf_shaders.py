@@ -59,32 +59,32 @@ TEXTS = {
                     'del juego, sin capturas.',
         'ask_why': 'Para qué: así la próxima versión de OWL los construye de antemano y todos tienen menos '
                    'tirones.',
-        'ask_how': 'Cómo: OWL la prepara solo; la mandás con un clic cuando quieras.',
+        'ask_how': 'Cómo: OWL la prepara solo; la envías con un clic cuando quieras.',
         'ask_yes': 'Sí, prepararla automáticamente (recomendado)', 'ask_no': 'No, gracias',
         'toggle': 'Preparar mi lista de shaders',
         'toggle_help': 'OWL prepara en segundo plano la lista de shaders que tu juego construyó y que la lista '
-                       'de OWL aún no tiene. No se envía nada solo: la mandás vos, desde Inicio.',
+                       'de OWL aún no tiene. No se envía nada solo: la envías tú, desde Inicio.',
         'card_title': 'Ayuda a que OWL vaya más fluido',
         'card_count': 'Tu juego construyó {n} pipelines de shaders que la lista de OWL todavía no tiene.',
-        'card_why': 'Si los mandás, la próxima versión de OWL los construye de antemano y todos tienen menos '
+        'card_why': 'Si los envías, la próxima versión de OWL los construye de antemano y todos tienen menos '
                     'tirones.',
         'card_counting': 'Mirando tu caché de shaders…',
         'card_thanks': 'Gracias: tu juego no tiene shaders nuevos para OWL por ahora.',
         'send_rl': 'Enviar con RecompLauncher', 'send_github': 'Enviar en GitHub', 'sent': 'Ya la envié',
         'busy': 'Preparando la lista…',
-        'rl_done': 'La lista está lista (parte {part}: {n} pipelines{more}).\n\nEn RecompLauncher, abrí Killzone '
-                   'Shadow Fall OWL, pulsá Más (...), luego Solucionar problemas > Informar a RecompLauncher..., '
-                   'elegí «Algo falló», escribí «Shader list» y pulsá Enviar. Hacelo antes de volver a jugar: un '
-                   'log nuevo del juego reemplazaría la lista.\n\nDespués, en OWL, pulsá «Ya la envié».',
+        'rl_done': 'La lista está lista (parte {part}: {n} pipelines{more}).\n\nEn RecompLauncher, abre Killzone '
+                   'Shadow Fall OWL, pulsa Más (...), luego Solucionar problemas > Informar a RecompLauncher..., '
+                   'elige «Algo falló», escribe «Shader list» y pulsa Enviar. Hazlo antes de volver a jugar: un '
+                   'log nuevo del juego reemplazaría la lista.\n\nDespués, en OWL, pulsa «Ya la envié».',
         'rl_more': ', quedan {rest} para la próxima parte',
         'card_parts': 'Con RecompLauncher se envía en partes: ahora toca la parte {part} de unas {parts}.',
         'github_done': 'La lista ({n} pipelines) está en la carpeta que se abrió. En la página de GitHub que se '
-                       'abre, arrastrá ese archivo al cuadro de texto y enviá el reporte.\n\nDespués, pulsá «Ya la '
+                       'abre, arrastra ese archivo al cuadro de texto y envía el reporte.\n\nDespués, pulsa «Ya la '
                        'envié».',
         'sent_done': 'Anotado. Gracias: la próxima cuenta solo mostrará lo más nuevo.',
         'failed': 'No se pudo preparar la lista: {error}',
         'issue_title': 'Lista de shaders (OWL {owl}, {n} pipelines)',
-        'issue_body': 'Arrastrá aquí el archivo {name} (está en la carpeta que se abrió) y enviá el reporte.\n\n'
+        'issue_body': 'Arrastra aquí el archivo {name} (está en la carpeta que se abrió) y envía el reporte.\n\n'
                       'Contiene IDs y ajustes de shaders de {n} pipelines que construyó mi juego. Sin datos '
                       'personales, sin archivos del juego y sin capturas.',
     },
