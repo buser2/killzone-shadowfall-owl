@@ -107,6 +107,8 @@ int runtime_pad_describe(void);
 int runtime_pad_prompt_set(void);
 int runtime_pad_prompt_binding(unsigned icon, char *label, size_t size);
 int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size);
+/* Bumped by each rebind in the in-game menu: the prompt art is drawn again when it changes. */
+unsigned runtime_pad_bindings_generation(void);
 /* Free camera (src/free_camera_hook.h): while active the game reads a neutral pad and the camera
  * takes the input. move: right, up, forward (-1..1); look: yaw, pitch (rad, since the last call)
  * and yaw/pitch rates (rad/s); speed: m/s. keys: bit 0 F9 (toggle) pressed, bit 1 F10 (recenter)

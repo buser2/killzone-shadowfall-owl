@@ -171,6 +171,8 @@ typedef int (*Gow3PromptBinding)(unsigned icon, char *label, size_t size);
 /* Creates a width x height RGBA game texture from the pixels; 0 on failure. */
 typedef uint64_t (*Gow3PromptCreate)(const uint32_t *pixels, unsigned width, unsigned height);
 
+#define GOW3_PROMPT_RETIRED 8
+
 typedef struct {
     uint64_t original_texture;
     uint64_t holder[9];        /* the game's holder with the PC atlas as its texture */
@@ -190,6 +192,8 @@ typedef struct {
      * from the first command holder claiming it, then flagged ready. */
     int lazy_holders;
     int holder_ready[GOW3_PROMPT_HOLDERS];
+    /* Textures of earlier art (before a rebind), which a menu widget may still be bound to. */
+    uint64_t retired[GOW3_PROMPT_RETIRED];
 } Gow3PromptAtlas;
 
 /* Draws the PC atlas over the collection's glyph rectangles and creates it. 1 when ready. */
@@ -252,6 +256,46 @@ static inline int gow3_prompt_prepare(Gow3PromptAtlas *pc, uintptr_t base, uintp
     return 1;
 invalid:
     free(pixels);
+    return 0;
+}
+
+/* A rebind (Lesca issue #112): `live`, which draws on other threads use, takes the art of `fresh`
+ * (prepared again from the same game atlas or sheet; NULL when no icon has art now). Commands
+ * already on one of live's holders keep that holder and draw the new texture; rich text keeps
+ * live's resource, now over the new texture. glyphs is 0 while the rectangles change, so a quad
+ * drawn meanwhile goes back to the game's icon for that frame. */
+static inline void gow3_prompt_refresh(Gow3PromptAtlas *live, const Gow3PromptAtlas *fresh) {
+    __atomic_store_n(&live->glyphs, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&live->supported, 0, __ATOMIC_RELEASE);
+    if (!fresh || !fresh->glyphs || !fresh->holder[0]) return;
+    const uint64_t texture = fresh->holder[0], old = live->holder[0];
+    if (old && old != texture) {
+        unsigned r = 0;
+        while (r < GOW3_PROMPT_RETIRED && live->retired[r] && live->retired[r] != old) ++r;
+        if (r == GOW3_PROMPT_RETIRED) { /* the oldest goes */
+            memmove(live->retired, live->retired + 1, (GOW3_PROMPT_RETIRED - 1) * sizeof(uint64_t));
+            r = GOW3_PROMPT_RETIRED - 1;
+        }
+        __atomic_store_n(&live->retired[r], old, __ATOMIC_RELEASE);
+    }
+    memcpy(live->uv, fresh->uv, sizeof(live->uv[0]) * fresh->glyphs);
+    __atomic_store_n(&live->holder[0], texture, __ATOMIC_RELEASE);
+    for (unsigned k = 0; k < GOW3_PROMPT_HOLDERS; ++k)
+        __atomic_store_n(&live->pc_holders[k][0], texture, __ATOMIC_RELEASE);
+    if (live->resource[3] || fresh->resource[3]) {
+        if (!live->resource[3]) memcpy(live->resource, fresh->resource, 3 * sizeof(uint64_t));
+        __atomic_store_n(&live->resource[3], texture, __ATOMIC_RELEASE);
+    }
+    __atomic_store_n(&live->supported, fresh->supported, __ATOMIC_RELEASE);
+    __atomic_store_n(&live->glyphs, fresh->glyphs, __ATOMIC_RELEASE);
+}
+
+/* Whether `texture` is one of pc's own (the current art or an earlier one). */
+static inline int gow3_prompt_owns(const Gow3PromptAtlas *pc, uint64_t texture) {
+    if (!texture) return 0;
+    if (texture == __atomic_load_n(&pc->holder[0], __ATOMIC_ACQUIRE)) return 1;
+    for (unsigned r = 0; r < GOW3_PROMPT_RETIRED; ++r)
+        if (texture == __atomic_load_n(&pc->retired[r], __ATOMIC_ACQUIRE)) return 1;
     return 0;
 }
 
@@ -463,6 +507,41 @@ static inline int gow3_prompt_prepare_menu(Gow3PromptMenu *menu, uint64_t map, G
     if (!ready) return 0;
     *menu = result;
     return 1;
+}
+
+/* A rebind: `live` (in use) takes the buttons of `fresh` (prepared again from the same ImageMap;
+ * NULL when no button has a key now), each sheet refreshed in place (gow3_prompt_refresh). */
+static inline void gow3_prompt_refresh_menu(Gow3PromptMenu *live, const Gow3PromptMenu *fresh) {
+    __atomic_store_n(&live->images, 0, __ATOMIC_RELEASE);
+    unsigned char to_live[GOW3_PROMPT_SHEETS];
+    memset(to_live, 255, sizeof(to_live));
+    for (unsigned s = 0; s < live->sheets; ++s) {
+        const Gow3PromptAtlas *match = NULL;
+        for (unsigned f = 0; fresh && f < fresh->sheets && !match; ++f)
+            if (fresh->sheet[f].original_texture == live->sheet[s].original_texture) {
+                match = &fresh->sheet[f];
+                to_live[f] = (unsigned char)s;
+            }
+        gow3_prompt_refresh(&live->sheet[s], match);
+    }
+    if (!fresh) return;
+    for (unsigned f = 0; f < fresh->sheets; ++f) {
+        if (to_live[f] != 255 || live->sheets == GOW3_PROMPT_SHEETS) continue;
+        live->sheet[live->sheets] = fresh->sheet[f]; /* a sheet with keys only now */
+        to_live[f] = (unsigned char)live->sheets;
+        __atomic_store_n(&live->sheets, live->sheets + 1, __ATOMIC_RELEASE);
+    }
+    unsigned images = 0;
+    for (unsigned i = 0; i < fresh->images; ++i) {
+        if (to_live[fresh->image_sheet[i]] == 255) continue;
+        live->image[images] = fresh->image[i];
+        live->image_sheet[images] = to_live[fresh->image_sheet[i]];
+        memcpy(live->rect[images], fresh->rect[i], sizeof(live->rect[0]));
+        ++images;
+    }
+    memcpy(live->buttons, fresh->buttons, sizeof(live->buttons));
+    memcpy(live->others, fresh->others, sizeof(live->others));
+    __atomic_store_n(&live->images, images, __ATOMIC_RELEASE);
 }
 
 /* The button image cut from `render` at `rect` (by value: some tags pass a copy of the image's

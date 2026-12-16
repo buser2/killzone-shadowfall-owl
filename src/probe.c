@@ -1212,6 +1212,14 @@ static unsigned prompt_widget_draws[GOW3_PROMPT_SETS];
 static const Gow3PromptBinding prompt_bindings[GOW3_PROMPT_SETS] = {
     runtime_pad_prompt_binding, runtime_pad_prompt_xbox_binding};
 static const char *const prompt_set_names[GOW3_PROMPT_SETS] = {"keyboard and mouse", "Xbox"};
+/* The bindings' generation each slot's art was drawn for (Lesca issue #112: a rebind in the
+ * in-game menu redraws it on the next lookup, no restart), and the one redraw running at a time. */
+static unsigned prompt_generations[GOW3_PROMPT_ATLASES];
+static unsigned prompt_menu_generations[GOW3_PROMPT_MENUS];
+static int prompt_redrawing;
+static Gow3PromptAtlas prompt_fresh_atlas;
+static Gow3PromptMenu prompt_fresh_menu;
+
 
 static int prompt_read(uintptr_t address, void *out, size_t size) {
     if (address < 0x10000 || address > UINTPTR_MAX - size) return 0;
@@ -1265,6 +1273,66 @@ static uint64_t prompt_create(const uint32_t *pixels, unsigned width, unsigned h
     return (uintptr_t)texture;
 }
 
+/* A known atlas whose art was drawn for other bindings: drawn again, on the game's thread like
+ * the first time, into new textures the live copies switch to (gow3_prompt_refresh). */
+static void prompt_redraw_atlas(unsigned slot, uintptr_t collection, unsigned generation) {
+    if (__atomic_load_n(&prompt_generations[slot], __ATOMIC_ACQUIRE) == generation) return;
+    for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
+        const int state = __atomic_load_n(&prompt_states[set][slot], __ATOMIC_ACQUIRE);
+        if (state != 2 && state != 3) return; /* the first preparation is still running */
+    }
+    if (__atomic_exchange_n(&prompt_redrawing, 1, __ATOMIC_ACQ_REL)) return;
+    if (__atomic_load_n(&prompt_generations[slot], __ATOMIC_ACQUIRE) != generation) {
+        __atomic_store_n(&prompt_generations[slot], generation, __ATOMIC_RELEASE);
+        for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
+            Gow3PromptAtlas *fresh = &prompt_fresh_atlas;
+            const int ready = gow3_prompt_prepare(fresh, (uintptr_t)image, collection, prompt_read,
+                                                  prompt_bindings[set], prompt_create);
+            Gow3PromptAtlas *live = &prompt_atlases[set][slot];
+            if (__atomic_load_n(&prompt_states[set][slot], __ATOMIC_ACQUIRE) == 2) {
+                gow3_prompt_refresh(live, ready ? fresh : NULL);
+            } else if (ready) { /* no draw reads a refused slot: it is taken as it is */
+                *live = *fresh;
+                __atomic_store_n(&prompt_states[set][slot], 2, __ATOMIC_RELEASE);
+                __atomic_store_n(&prompt_any_ready, 1, __ATOMIC_RELEASE);
+            }
+            printf("Button prompts: atlas %u %s drawn again for the new bindings (icons with art %04x, %u glyphs)\n",
+                   slot, prompt_set_names[set], ready ? fresh->supported : 0u, ready ? fresh->glyphs : 0u);
+        }
+        fflush(stdout);
+    }
+    __atomic_store_n(&prompt_redrawing, 0, __ATOMIC_RELEASE);
+}
+
+/* The same for a rich-text ImageMap (the menu legends and tabs). */
+static void prompt_redraw_menu(unsigned slot, uint64_t map, unsigned generation) {
+    if (__atomic_load_n(&prompt_menu_generations[slot], __ATOMIC_ACQUIRE) == generation) return;
+    for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
+        const int state = __atomic_load_n(&prompt_menu_states[set][slot], __ATOMIC_ACQUIRE);
+        if (state != 2 && state != 3) return;
+    }
+    if (__atomic_exchange_n(&prompt_redrawing, 1, __ATOMIC_ACQ_REL)) return;
+    if (__atomic_load_n(&prompt_menu_generations[slot], __ATOMIC_ACQUIRE) != generation) {
+        __atomic_store_n(&prompt_menu_generations[slot], generation, __ATOMIC_RELEASE);
+        for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
+            Gow3PromptMenu *fresh = &prompt_fresh_menu;
+            const int ready = gow3_prompt_prepare_menu(fresh, map, prompt_read, prompt_bindings[set], prompt_create);
+            Gow3PromptMenu *live = &prompt_menus[set][slot];
+            if (__atomic_load_n(&prompt_menu_states[set][slot], __ATOMIC_ACQUIRE) == 2) {
+                gow3_prompt_refresh_menu(live, ready ? fresh : NULL);
+            } else if (ready) {
+                *live = *fresh;
+                __atomic_store_n(&prompt_menu_states[set][slot], 2, __ATOMIC_RELEASE);
+                __atomic_store_n(&prompt_any_ready, 1, __ATOMIC_RELEASE);
+            }
+            printf("Button prompts: text images %u %s drawn again for the new bindings (%u buttons with art)\n",
+                   slot, prompt_set_names[set], ready ? fresh->images : 0u);
+        }
+        fflush(stdout);
+    }
+    __atomic_store_n(&prompt_redrawing, 0, __ATOMIC_RELEASE);
+}
+
 /* The icon lookups' entry (rdi: the glyph collection, which the lookup itself reads). A new
  * atlas is prepared here, on the game's thread, before any of its icons is drawn. */
 static ABI void prompt_lookup(uintptr_t collection, uint64_t unused1, uint64_t unused2) {
@@ -1280,14 +1348,19 @@ static ABI void prompt_lookup(uintptr_t collection, uint64_t unused1, uint64_t u
     if (!prompt_read(source, &vtable, 8) || vtable != (uintptr_t)image + GOW3_PROMPT_ATLAS_VTABLE ||
         !prompt_read(source + 0x18, dims, sizeof(dims)) || dims[0] != GOW3_PROMPT_ATLAS_WIDTH ||
         dims[1] != GOW3_PROMPT_ATLAS_HEIGHT) return;
+    const unsigned generation = runtime_pad_bindings_generation();
     unsigned slot = GOW3_PROMPT_ATLASES;
     for (unsigned i = 0; i < GOW3_PROMPT_ATLASES; ++i) {
         uint64_t expected = 0;
         if (__atomic_compare_exchange_n(&prompt_sources[i], &expected, source, 0, __ATOMIC_ACQ_REL,
                                         __ATOMIC_ACQUIRE)) { slot = i; break; }
-        if (expected == source) return; /* known (or being prepared by another thread) */
+        if (expected == source) { /* known (or being prepared by another thread) */
+            prompt_redraw_atlas(i, collection, generation);
+            return;
+        }
     }
     if (slot == GOW3_PROMPT_ATLASES) return;
+    __atomic_store_n(&prompt_generations[slot], generation, __ATOMIC_RELEASE);
     for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
         __atomic_store_n(&prompt_states[set][slot], 1, __ATOMIC_RELEASE);
         Gow3PromptAtlas *atlas = &prompt_atlases[set][slot];
@@ -1385,11 +1458,13 @@ static ABI void prompt_text_image(uintptr_t builder, uint64_t *texture, uint64_t
     if (!prompt_read(builder + 0x30, &depth, 4) || depth <= 0 || !prompt_read(builder + 0x38, &styles, 8) ||
         !prompt_read(styles + (uint64_t)(depth - 1) * 8, &style, 8) || !prompt_read(style + 0x30, &map, 8) || !map)
         return;
+    const unsigned generation = runtime_pad_bindings_generation();
     unsigned slot = GOW3_PROMPT_MENUS;
     for (unsigned i = 0; i < GOW3_PROMPT_MENUS && slot == GOW3_PROMPT_MENUS; ++i) {
         uint64_t expected = 0;
         if (__atomic_compare_exchange_n(&prompt_menu_maps[i], &expected, map, 0, __ATOMIC_ACQ_REL,
                                         __ATOMIC_ACQUIRE)) {
+            __atomic_store_n(&prompt_menu_generations[i], generation, __ATOMIC_RELEASE);
             for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
                 Gow3PromptMenu *menu = &prompt_menus[set][i];
                 __atomic_store_n(&prompt_menu_states[set][i], 1, __ATOMIC_RELEASE);
@@ -1405,6 +1480,7 @@ static ABI void prompt_text_image(uintptr_t builder, uint64_t *texture, uint64_t
             fflush(stdout);
             slot = i;
         } else if (expected == map) {
+            prompt_redraw_menu(i, map, generation);
             slot = i;
         }
     }
@@ -1448,8 +1524,7 @@ static ABI void prompt_texture_widget(uintptr_t widget, uint64_t unused1, uint64
             if (__atomic_load_n(&prompt_menu_states[set][i], __ATOMIC_ACQUIRE) != 2) continue;
             const Gow3PromptMenu *menu = &prompt_menus[set][i];
             for (unsigned s = 0; s < menu->sheets && !original; ++s)
-                if (menu->sheet[s].glyphs && (render == menu->sheet[s].original_texture ||
-                                              render == menu->sheet[s].holder[0]))
+                if (render == menu->sheet[s].original_texture || gow3_prompt_owns(&menu->sheet[s], render))
                     original = menu->sheet[s].original_texture;
         }
         if (!original) continue;

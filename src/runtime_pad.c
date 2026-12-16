@@ -633,6 +633,10 @@ int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size) {
     pthread_mutex_unlock(&lock);
     return kind;
 }
+/* Read on every icon lookup: no lock (a pad sample rewrites `input` whole, an aligned word). */
+unsigned runtime_pad_bindings_generation(void) {
+    return __atomic_load_n(&input.bindings_generation,__ATOMIC_RELAXED);
+}
 
 /* OWL: fixed adaptive trigger effects on a DualSense, sent only when the pad or the wanted
  * level changes. Off while the menu is open, which includes the way out through "Exit game".
