@@ -6,6 +6,10 @@ to build.
 
 ## OWL 1.2.0 (unreleased)
 
+- Launcher: a **120 FPS** frame rate limit, between 60 and 144, as in the in-game menu (Insert).
+  Like 144 / 240 / unlimited it is experimental and needs a restart. A limit of 120 chosen in the
+  game is no longer reset to the default when the launcher opens. Not tested in game.
+
 - Aiming options, separately for mouse and keyboard and for the controller (launcher Controls and
   the in-game menu, Mouse & keyboard and Controller tabs; live):
   - **Turn smoothing**: the game eases every turn in, like a thumbstick, so quick mouse flicks
@@ -457,7 +461,11 @@ MSYS2 CLANG64 with the packages in `packaging/windows/README.md`, then `bash bui
 Tested with clang 23.1.7 and CMake 4.5.1.
 
 ## Known issues
-- The 120 FPS patch is not found in CUSA00190 01.81.
+- Frame generation (DLSS and FSR 3.1) adds no frames yet: it caps the game a little under half the
+  screen's refresh rate (58 FPS at 120 Hz), but no generated frame reaches the screen, so the game
+  runs slower than with it off. Seen at native 4K with DLSS on two RTX cards; turn frame generation
+  off until it is fixed (planned for OWL 1.3). Above 60 FPS, Killzone runs at its own frame rate:
+  there is no frame rate patch to apply (the old "120 FPS patch" line was a God of War III leftover).
 
 ## Before publishing
 - Commits made on this PC use the neutral identity "OWL fork <owl@localhost>".

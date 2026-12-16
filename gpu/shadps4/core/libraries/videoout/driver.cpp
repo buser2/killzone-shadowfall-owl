@@ -679,7 +679,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     // until its slot; slots advance by one period (no drift) but never lag behind by more.
     // gow3: the in-game menu changes the limit live (Gow3Settings::fps_limit); GOW3_FPS_LIMIT
     // and the uncapped presets keep their fixed limit.
-    // gow3: an uncapped session (vblank 480: the launcher's 144 / 240 / unlimited) follows the
+    // gow3: an uncapped session (vblank 480: the launcher's 120 / 144 / 240 / unlimited) follows the
     // menu's limit live as well, without the engine ceiling (Killzone times its frames with the
     // guest TSC). It used to keep its startup limit: 60 in the menu stayed unlimited.
     const bool uncapped = EmulatorSettings.GetVblankFrequency() == 480;
