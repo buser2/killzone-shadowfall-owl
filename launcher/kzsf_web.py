@@ -20,6 +20,7 @@ import webbrowser
 import zipfile
 
 import kzsf_health
+import kzsf_shaders
 import kzsf_trophy_page
 import kzsf_undo
 
@@ -404,6 +405,10 @@ class Api:
         self._health = None  # the last results of Check my setup (kzsf_health.view)
         self._health_busy = False
         self._trophy_page = kzsf_trophy_page.TrophyPage()  # the Trophies page's file, read once per run
+        self._shader_export = None  # kzsf_shaders.Export of the last count (None until counted)
+        self._shader_busy = False
+        self._shader_sent = None  # the P lines of the last send, for "I sent it"
+        self._shader_sent_rl = False
 
     # -- texts and pages ----------------------------------------------------------------------
 
@@ -599,6 +604,8 @@ class Api:
                      'button': t('shortcut_create'), 'id': 'create_shortcut', 'icon': 'home'}]),
             ]},
             {'title': t('sec_maint'), 'items': [
+                {'type': 'toggle', 'key': 'shader_share', 'label': kzsf_shaders.tr(c, 'toggle'),
+                 'help': kzsf_shaders.tr(c, 'toggle_help')},
                 {'type': 'cache', 'label': t('cache_label'), 'button': t('clear_cache')},
                 {'type': 'button', 'label': t('all_options'), 'help': t('all_options_help'), 'button': t('reset_all'),
                  'id': 'reset_all', 'danger': True},
@@ -622,6 +629,7 @@ class Api:
         texts.update({k: t(k) for k in self._core.kzsf_dlc.TEXTS['en']})
         texts.update({k: t(k) for k in self._core.kzsf_trophy.TEXTS['en']})
         texts.update(kzsf_trophy_page.texts(self._core))
+        texts.update(kzsf_shaders.texts(self._core))
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
 
@@ -654,6 +662,7 @@ class Api:
         if values['game_language'] not in [l[0] for l in c.game_languages(s['game_dir'], s['update_dir'])]:
             values['game_language'] = 'auto'
         values['fov'] = c.fov_percent(s.get('fov'))
+        values['shader_share'] = s.get('shader_share') == 'yes'
         values['mouse_turn_boost'] = c.turn_boost(s.get('mouse_turn_boost'))
         return values
 
@@ -702,7 +711,7 @@ class Api:
                 'texpack': self._texpack_view,
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
                 'dlc': self._dlc(), 'trophy': self._trophy(),
-                'online': self.online_info(), 'health': self._health}
+                'online': self.online_info(), 'health': self._health, 'shader': self._shader_view()}
 
     # -- check my setup (kzsf_health.py) -------------------------------------------------------
 
@@ -731,6 +740,12 @@ class Api:
         c = self._core
         if key == 'launcher_theme' and value not in THEMES:
             value = 'vektan'
+        if key == 'shader_share':
+            self._settings['shader_share'] = 'yes' if value else 'no'
+            c.save_launcher(self._settings)
+            if value:
+                self._shader_refresh()
+            return {'values': self._values(), 'shader': self._shader_view()}
         if key == 'graphics_preset':
             value = value if value in c.GRAPHICS_PRESETS else 'custom'
             graphics, _ = c.apply_preset(value, self._settings, self._card())
@@ -1167,6 +1182,110 @@ class Api:
             c.kzsf_update.exit_for_update()
         threading.Thread(target=work, daemon=True).start()
 
+    # -- share my shader list (kzsf_shaders.py) -----------------------------------------------
+
+    def _shader_view(self):
+        """What the Home card needs: the answer given, the count (None until counted), what is running."""
+        export = self._shader_export
+        counted = export is not None and not export.error
+        return {'consent': self._settings.get('shader_share') if self._settings.get('shader_share') in ('yes', 'no') else None,
+                'count': export.pipelines if counted else None, 'stages': export.stages if counted else 0,
+                'unavailable': export is not None and bool(export.error), 'busy': self._shader_busy,
+                'parts': self._shader_parts(export) if counted and export.pipelines else None,
+                'recomplauncher': self._core.RECOMPLAUNCHER}
+
+    def _shader_parts(self, export):
+        """(this part, about how many) of a RecompLauncher send; None when one part holds it all or on GitHub."""
+        if not self._core.RECOMPLAUNCHER:
+            return None
+        if not hasattr(export, 'parts_cache'):
+            export.parts_cache = kzsf_shaders.parts_estimate(self._core, export)
+        part, parts = export.parts_cache
+        return [part, parts] if parts > 1 else None
+
+    def shader_consent(self, yes):
+        """The answer to the question the first Play asks (and the launcher settings' toggle)."""
+        self._settings['shader_share'] = 'yes' if yes else 'no'
+        self._core.save_launcher(self._settings)
+        if yes:
+            self._shader_refresh()
+        return {'shader': self._shader_view(), 'values': self._values()}
+
+    def _shader_refresh(self):
+        """Counts the new recipes in the background: the page hears 'shader'."""
+        if self._shader_busy:
+            return
+        self._shader_busy = True
+        c = self._core
+        settings = dict(self._settings)
+
+        def work():
+            try:
+                self._shader_export = kzsf_shaders.compute(c, settings)
+            except Exception as error:  # noqa: BLE001  (a broken cache must not stop the launcher)
+                print(f'Shader list: could not count: {type(error).__name__}: {error}', flush=True)
+                self._shader_export = None
+            finally:
+                self._shader_busy = False
+            self._emit('shader', self._shader_view())
+        threading.Thread(target=work, daemon=True).start()
+
+    def shader_send(self, mode):
+        """'rl' (RecompLauncher's report) or 'github': prepares the list now, in the background; the page
+        hears 'shader_sent' with what to do next."""
+        c = self._core
+        if self._shader_busy or mode not in ('rl', 'github') or (mode == 'rl' and not c.RECOMPLAUNCHER):
+            return {}
+        self._shader_busy = True
+        settings = dict(self._settings)
+
+        def work():
+            result = {}
+            try:
+                export = kzsf_shaders.compute(c, settings)
+                self._shader_export = export
+                if export.error or not export.pipelines:
+                    result = {'text': kzsf_shaders.tr(c, 'card_thanks') if not export.error
+                              else kzsf_shaders.tr(c, 'failed', error=export.error)}
+                elif mode == 'rl':
+                    part = kzsf_shaders.parts_sent(c) + 1
+                    _, count = kzsf_shaders.write_log(c, export)
+                    self._shader_sent = kzsf_shaders.p_lines_of(export, count)
+                    self._shader_sent_rl = True
+                    result = {'text': kzsf_shaders.rl_message(c, count, export.pipelines - count, part)}
+                else:
+                    path = kzsf_shaders.write_gz(c, export)
+                    self._shader_sent = kzsf_shaders.p_lines_of(export)
+                    self._shader_sent_rl = False
+                    c.kzsf_report.show_in_folder(path)
+                    webbrowser.open(kzsf_shaders.issue_url(c, export, path.name))
+                    result = {'text': kzsf_shaders.tr(c, 'github_done', n=export.pipelines)}
+            except (OSError, ValueError) as error:
+                result = {'error': kzsf_shaders.tr(c, 'failed', error=error)}
+            finally:
+                self._shader_busy = False
+            self._emit('shader_sent', {**result, 'shader': self._shader_view()})
+        threading.Thread(target=work, daemon=True).start()
+        return {'busy': True, 'shader': self._shader_view()}
+
+    def shader_mark_sent(self):
+        """"I sent it": the P lines of the last send (else all counted now) are not counted again."""
+        c = self._core
+        export = self._shader_export
+        lines = self._shader_sent if self._shader_sent is not None else (
+            kzsf_shaders.p_lines_of(export) if export is not None else [])
+        try:
+            kzsf_shaders.mark_shared(c, lines)
+            if self._shader_sent_rl and self._shader_sent is not None:
+                kzsf_shaders.add_part(c)
+        except OSError as error:
+            return {'error': kzsf_shaders.tr(c, 'failed', error=error)}
+        self._shader_sent = None
+        self._shader_sent_rl = False
+        self._shader_export = None
+        self._shader_refresh()
+        return {'text': kzsf_shaders.tr(c, 'sent_done'), 'shader': self._shader_view()}
+
     # -- playing ------------------------------------------------------------------------------
 
     def play(self, anyway=False):
@@ -1176,6 +1295,11 @@ class Api:
         ok, message, needs_update = c.check_game(self._settings['game_dir'], self._settings['update_dir'])
         if not ok:
             return {'error': f"{message}\n\n{self._t('fix_folder')}", 'page': 'home'}
+        # Once, from the window's Play: the shader list question. Not for --play, --run, --script or Big Picture.
+        if not anyway and not c.BIG_PICTURE and self._settings.get('shader_share') not in ('yes', 'no'):
+            t = kzsf_shaders.tr
+            return {'shader_ask': {'title': t(c, 'ask_title'), 'lines': [t(c, 'ask_what'), t(c, 'ask_why'), t(c, 'ask_how')],
+                                   'yes': t(c, 'ask_yes'), 'no': t(c, 'ask_no')}}
         warning = '' if anyway else kzsf_health.play_warning(c, self._settings, self._graphics, 'web')
         if warning:
             return {'health': warning}
@@ -1361,6 +1485,8 @@ class Api:
             # The software-drawn window worked: keep it that way (the GPU one stayed black, #82).
             c.save_launcher(self._settings)
         self.cache_size()
+        if self._settings.get('shader_share') == 'yes':
+            self._shader_refresh()
         if self._settings.get('check_updates', True):
             self.check_updates(quiet=True)
         if c.UPDATES_ENABLED and c.kzsf_update.failed_update(c.UPDATE_DIR):
@@ -1442,6 +1568,8 @@ def preview(path):
     core.LANG = os.environ.get('KZSF_LANG') or core.load_launcher().get('language') or core.windows_language()
     api = Api(core)
     api._health = kzsf_health.check_all(core, api._settings, api._graphics, 'web')
+    if api._settings.get('shader_share') == 'yes':
+        api._shader_export = kzsf_shaders.compute(core, api._settings)
     state = api.get_state()
     # The Trophies page's answers, read now (the preview has no window to hear events).
     state['trophy_view'] = api._trophy_page.load(core, api._settings)

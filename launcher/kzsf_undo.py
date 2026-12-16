@@ -21,7 +21,7 @@ SHOWN = 6  # changed options listed in the question
 KEPT_INI = {'menu_tab', 'show_fps', 'upscaling_from_menu', 'restart_unconfirmed'}
 KEPT_INI_PREFIXES = ('overlay_', 'cheat_')
 KEPT_LAUNCHER = {'language', 'launcher_theme', 'launcher_gpu', 'launcher_gpu_off_pending', 'check_updates',
-                 'online_nickname', 'health_seen'}
+                 'online_nickname', 'health_seen', 'shader_share'}
 # Written by the game from what the launcher passed it (environment): launcher.json says the same.
 DERIVED_INI = {'upscaler', 'frame_gen', 'output_res', 'live_resolution', 'jitter'}
 # settings.ini keys a copy from an earlier version lacks: what their absence means.

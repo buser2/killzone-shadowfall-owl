@@ -122,6 +122,10 @@ button, select, input { font: inherit; color: inherit; }
 /* -- cards and rows ------------------------------------------------------------------------ */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 18px;
   overflow: hidden; }
+.card.accent { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft), 0 6px 24px var(--accent-soft); }
+.shader-buttons { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 0 20px 18px; }
+.shader-busy { color: var(--muted); font-size: 12.5px; }
+.ask-line { color: var(--text); margin-top: 12px; line-height: 1.5; }
 .card-head { padding: 16px 20px 6px; }
 .card-title { font: 700 12px/1 var(--font); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
 .card-sub { color: var(--muted); font-size: 12.5px; margin-top: 6px; }

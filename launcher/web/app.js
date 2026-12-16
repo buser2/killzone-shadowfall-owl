@@ -78,6 +78,9 @@ function previewApi() {
     trophy_load: () => { setTimeout(() => window.kz.event('trophies', s.trophy_view), 400); },
     trophy_icons: (ids) => Object.fromEntries(ids.filter(i => s.trophy_icons && s.trophy_icons[i]).map(i => [i, s.trophy_icons[i]])),
     reset_controls: () => s, reset_all: () => s, set_language: () => s,
+    shader_consent: (yes) => { s.shader.consent = yes ? 'yes' : 'no'; s.values.shader_share = !!yes; return { shader: s.shader, values: s.values }; },
+    shader_send: () => ({ busy: true, shader: s.shader }),
+    shader_mark_sent: () => ({ text: s.texts.ss_sent_done, shader: s.shader }),
   };
   return new Proxy({}, { get: (_, name) => (...args) => Promise.resolve(answers[name] ? answers[name](...args) : null) });
 }
@@ -104,7 +107,12 @@ function shown(item) {
 async function setValue(key, value) {
   const r = await api().set(key, value);
   // A preset (or a change that makes it Custom) returns every value: redraw the page.
-  if (r && typeof r === 'object' && r.values) { S.values = r.values; renderPage(); return; }
+  if (r && typeof r === 'object' && r.values) {
+    S.values = r.values;
+    if (r.shader) S.shader = r.shader;
+    renderPage();
+    return;
+  }
   S.values[key] = r;
   if (S.pages.some(p => JSON.stringify(p).includes(`"show_if":{"key":"${key}"`))) renderPage();
 }
@@ -486,7 +494,56 @@ function homePage() {
       h('button', { onclick: () => api().open('logs') }, icon('file'), T('open_logs')),
       h('button', { onclick: () => action('bug_report') }, icon('alert'), T('bug_report')),
       h('button', { onclick: () => action('benchmark') }, icon('bolt'), T('benchmark'))));
-  return [hero, folder, dlcCard(), setupCard(), quick, h('div.page-note', T('home_hint'))];
+  return [hero, shaderCard(), folder, dlcCard(), setupCard(), quick, h('div.page-note', T('home_hint'))];
+}
+
+// Share my shader list (kzsf_shaders.py): the count of recipes the player's game built that OWL's list
+// lacks, and the two ways to send them. Only after the player said yes (the question of the first Play).
+function shaderCard() {
+  const v = S.shader;
+  if (!v || v.consent === 'no' || v.unavailable) return null;
+  // Not asked yet: the same question the first Play asks, on the Home page, so it is seen before Play.
+  if (v.consent !== 'yes') {
+    return h('section.card.accent', h('div.card-head', h('div.card-title', T('ss_ask_title'))),
+      h('div.card-help', T('ss_ask_what'), h('br'), T('ss_ask_why'), h('br'), T('ss_ask_how')),
+      h('div.shader-buttons',
+        h('button.btn.primary', { onclick: () => shaderConsent(true) }, T('ss_ask_yes')),
+        h('button.btn', { onclick: () => shaderConsent(false) }, T('ss_ask_no'))));
+  }
+  let body;
+  if (v.count == null) {
+    body = h('div.card-help', T('ss_card_counting'));
+  } else if (v.count === 0) {
+    body = h('div.card-help', T('ss_card_thanks'));
+  } else {
+    body = [h('div.card-help', fmt(T('ss_card_count'), { n: v.count }), h('br'), T('ss_card_why'),
+        v.parts ? [h('br'), fmt(T('ss_card_parts'), { part: v.parts[0], parts: v.parts[1] })] : null),
+      h('div.shader-buttons',
+        v.recomplauncher ? h('button.btn.primary', { disabled: v.busy, onclick: () => shaderSend('rl') }, T('ss_send_rl')) : null,
+        h('button.btn' + (v.recomplauncher ? '' : '.primary'), { disabled: v.busy, onclick: () => shaderSend('github') }, T('ss_send_github')),
+        h('button.btn', { disabled: v.busy, onclick: shaderSent }, T('ss_sent')),
+        v.busy ? h('span.shader-busy', T('ss_busy')) : null)];
+  }
+  return h('section.card.accent', h('div.card-head', h('div.card-title', T('ss_card_title'))), body);
+}
+
+async function shaderConsent(yes) {
+  const r = await api().shader_consent(yes);
+  if (r) { S.shader = r.shader; S.values = r.values; renderPage(); }
+}
+
+async function shaderSend(mode) {
+  const r = await api().shader_send(mode);
+  if (r && r.shader) { S.shader = r.shader; renderPage(); }
+}
+
+async function shaderSent() {
+  const r = await api().shader_mark_sent();
+  if (!r) return;
+  if (r.error) return message(r.error);
+  S.shader = r.shader;
+  renderPage();
+  toast(r.text);
 }
 
 // The add-on folders (kzsf_dlc.py) and what was found in them.
@@ -773,11 +830,12 @@ function render() {
 
 // -- actions ------------------------------------------------------------------------------------
 
-function modal(text, buttons) {
+// locked: the backdrop does not close it (only a button does).
+function modal(text, buttons, locked) {
   return new Promise(resolve => {
     const root = document.getElementById('modal-root');
     const close = (value) => { root.replaceChildren(); resolve(value); };
-    root.replaceChildren(h('div.modal-back', { onclick: (e) => { if (e.target === e.currentTarget) close(null); } },
+    root.replaceChildren(h('div.modal-back', { onclick: (e) => { if (!locked && e.target === e.currentTarget) close(null); } },
       h('div.modal', h('p', text), h('div.buttons', buttons.map(b =>
         h(`button.btn${b.primary ? '.primary' : b.danger ? '.danger' : ''}`, { onclick: () => close(b.value) }, b.label))))));
   });
@@ -865,6 +923,15 @@ async function setLanguage(code) {
 
 async function play(anyway) {
   const r = await api().play(anyway === true);
+  // The shader list question, once: both answers go on to the game.
+  if (r && r.shader_ask) {
+    const a = r.shader_ask;
+    const yes = await modal(h('div', h('div.card-title', a.title), a.lines.map(line => h('div.ask-line', line))),
+      [{ label: a.no, value: false }, { label: a.yes, value: true, primary: true }], true);
+    const done = await api().shader_consent(yes === true);
+    if (done) { S.shader = done.shader; S.values = done.values; }
+    return play(anyway);
+  }
   // Something the setup check found, shown once before the game.
   if (r && r.health) {
     const choice = await modal(r.health, [{ label: T('health_play_anyway'), value: 'play' },
@@ -904,6 +971,12 @@ window.kz = {
       case 'fsr4': ui.fsr4 = data; if (data.state === 'ready') S.fsr4_ready = true; renderPage(); break;
       case 'texpack': ui.texpack = data; renderPage(); break;
       case 'update': S.update = data; renderPage(); break;
+      case 'shader': S.shader = data; if (ui.page === 'home') renderPage(); break;
+      case 'shader_sent':
+        S.shader = data.shader;
+        renderPage();
+        if (data.error) message(data.error); else if (data.text) message(data.text);
+        break;
       case 'trophies': S.trophy_view = data; ui.trophyBusy = false; if (ui.page === 'trophies') renderPage(); loadTrophyIcons(data); break;
       case 'status': ui.status = data; renderBar(); break;
       case 'playing': S.playing = data.playing; renderBar(); if (ui.page === 'online') renderPage(); break;
