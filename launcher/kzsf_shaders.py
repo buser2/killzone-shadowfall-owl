@@ -47,6 +47,9 @@ LOG_NAME = 'owl-shader-list.log'
 LOG_BEGIN = '-----BEGIN OWL SHADER LIST-----'
 LOG_END = '-----END OWL SHADER LIST-----'
 SHARE_DIR = 'shader-share'
+# RecompLauncher's "Report to RecompLauncher" goes to RecompLauncher's team, not to OWL's developer,
+# and only its reviews reach the developer: until the review route is built (OWL 1.3), GitHub only.
+RL_ROUTE = False
 SHARED_FILE = 'shared.txt'
 ISSUE_URL = 'https://github.com/buser2/killzone-shadowfall-owl/issues/new'
 ISSUE_TEMPLATE = 'shader-list.yml'  # blank issues are off: the link must name the form
