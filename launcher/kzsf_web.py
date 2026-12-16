@@ -1268,6 +1268,23 @@ class Api:
         threading.Thread(target=work, daemon=True).start()
         return {'busy': True, 'shader': self._shader_view()}
 
+    def shader_preview(self):
+        """"See what's sent": the list as plain text, opened in the player's text editor."""
+        c = self._core
+        try:
+            export = kzsf_shaders.compute(c, dict(self._settings))
+            if export.error:
+                return {'error': kzsf_shaders.tr(c, 'failed', error=export.error)}
+            self._shader_export = export
+            path = kzsf_shaders.write_preview(c, export)
+            if os.name == 'nt':
+                os.startfile(path)  # noqa: S606  (the player's own text file, in their own folder)
+            else:
+                c.kzsf_report.show_in_folder(path)
+        except (OSError, ValueError) as error:
+            return {'error': kzsf_shaders.tr(c, 'failed', error=error)}
+        return {'shader': self._shader_view()}
+
     def shader_mark_sent(self):
         """"I sent it": the P lines of the last send (else all counted now) are not counted again."""
         c = self._core
@@ -1298,7 +1315,7 @@ class Api:
         # Once, from the window's Play: the shader list question. Not for --play, --run, --script or Big Picture.
         if not anyway and not c.BIG_PICTURE and self._settings.get('shader_share') not in ('yes', 'no'):
             t = kzsf_shaders.tr
-            return {'shader_ask': {'title': t(c, 'ask_title'), 'lines': [t(c, 'ask_what'), t(c, 'ask_why'), t(c, 'ask_how')],
+            return {'shader_ask': {'title': t(c, 'ask_title'), 'lines': [t(c, 'ask_what'), t(c, 'ask_why'), t(c, 'ask_how'), t(c, 'ask_check')],
                                    'yes': t(c, 'ask_yes'), 'no': t(c, 'ask_no')}}
         warning = '' if anyway else kzsf_health.play_warning(c, self._settings, self._graphics, 'web')
         if warning:

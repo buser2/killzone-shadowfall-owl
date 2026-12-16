@@ -80,6 +80,7 @@ function previewApi() {
     reset_controls: () => s, reset_all: () => s, set_language: () => s,
     shader_consent: (yes) => { s.shader.consent = yes ? 'yes' : 'no'; s.values.shader_share = !!yes; return { shader: s.shader, values: s.values }; },
     shader_send: () => ({ busy: true, shader: s.shader }),
+    shader_preview: () => ({ shader: s.shader }),
     shader_mark_sent: () => ({ text: s.texts.ss_sent_done, shader: s.shader }),
   };
   return new Proxy({}, { get: (_, name) => (...args) => Promise.resolve(answers[name] ? answers[name](...args) : null) });
@@ -505,7 +506,7 @@ function shaderCard() {
   // Not asked yet: the same question the first Play asks, on the Home page, so it is seen before Play.
   if (v.consent !== 'yes') {
     return h('section.card.accent', h('div.card-head', h('div.card-title', T('ss_ask_title'))),
-      h('div.card-help', T('ss_ask_what'), h('br'), T('ss_ask_why'), h('br'), T('ss_ask_how')),
+      h('div.card-help', T('ss_ask_what'), h('br'), T('ss_ask_why'), h('br'), T('ss_ask_how'), h('br'), T('ss_ask_check')),
       h('div.shader-buttons',
         h('button.btn.primary', { onclick: () => shaderConsent(true) }, T('ss_ask_yes')),
         h('button.btn', { onclick: () => shaderConsent(false) }, T('ss_ask_no'))));
@@ -521,6 +522,7 @@ function shaderCard() {
       h('div.shader-buttons',
         v.recomplauncher ? h('button.btn.primary', { disabled: v.busy, onclick: () => shaderSend('rl') }, T('ss_send_rl')) : null,
         h('button.btn' + (v.recomplauncher ? '' : '.primary'), { disabled: v.busy, onclick: () => shaderSend('github') }, T('ss_send_github')),
+        h('button.btn', { disabled: v.busy, onclick: shaderPreview }, T('ss_see')),
         h('button.btn', { disabled: v.busy, onclick: shaderSent }, T('ss_sent')),
         v.busy ? h('span.shader-busy', T('ss_busy')) : null)];
   }
@@ -534,6 +536,12 @@ async function shaderConsent(yes) {
 
 async function shaderSend(mode) {
   const r = await api().shader_send(mode);
+  if (r && r.shader) { S.shader = r.shader; renderPage(); }
+}
+
+async function shaderPreview() {
+  const r = await api().shader_preview();
+  if (r && r.error) return message(r.error);
   if (r && r.shader) { S.shader = r.shader; renderPage(); }
 }
 

@@ -24,6 +24,7 @@ import os
 from pathlib import Path
 import re
 import struct
+import textwrap
 import time
 from urllib.parse import quote
 
@@ -60,6 +61,13 @@ TEXTS = {
         'ask_why': 'Para qué: así la próxima versión de OWL los construye de antemano y todos tienen menos '
                    'tirones.',
         'ask_how': 'Cómo: OWL la prepara solo; la envías con un clic cuando quieras.',
+        'ask_check': 'Compruébalo tú: antes de enviar nada, «Ver qué se envía» abre el archivo exacto en el '
+                     'Bloc de notas.',
+        'see': 'Ver qué se envía',
+        'see_head': 'Esto es exactamente lo que OWL envía ({n} pipelines), sin comprimir. Cada línea es un ID '
+                    'de shader o los ajustes de un pipeline en hexadecimal: sin nombres, rutas, datos '
+                    'personales, archivos del juego ni capturas. El archivo enviado es esta misma lista '
+                    'comprimida (gzip).',
         'ask_yes': 'Sí, prepararla automáticamente (recomendado)', 'ask_no': 'No, gracias',
         'toggle': 'Preparar mi lista de shaders',
         'toggle_help': 'OWL prepara en segundo plano la lista de shaders que tu juego construyó y que la lista '
@@ -94,6 +102,12 @@ TEXTS = {
                     'screenshots.',
         'ask_why': 'Why: it lets the next OWL release pre-build them, so everyone gets fewer stutters.',
         'ask_how': 'How: OWL prepares it automatically; you send it with one click when you want.',
+        'ask_check': 'Check it yourself: before anything is sent, "See what\'s sent" opens the exact file in '
+                     'Notepad.',
+        'see': "See what's sent",
+        'see_head': 'This is exactly what OWL sends ({n} pipelines), uncompressed. Each line is a shader ID or '
+                    "a pipeline's settings in hex: no names, paths, personal data, game files or screenshots. "
+                    'The file that is sent is this same list, compressed (gzip).',
         'ask_yes': 'Yes, prepare it automatically (recommended)', 'ask_no': 'No thanks',
         'toggle': 'Prepare my shader list',
         'toggle_help': "OWL prepares, in the background, the list of shaders your game built that OWL's list "
@@ -475,6 +489,16 @@ def write_gz(core, export):
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"owl-shaders-{time.strftime('%Y-%m-%d_%H-%M-%S')}.gz"
     path.write_bytes(export.gz())
+    return path
+
+
+def write_preview(core, export):
+    """user/shader-share/what-is-sent.txt: the whole list as plain text, for the player to read."""
+    folder = Path(core.USER_DIR) / SHARE_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / 'what-is-sent.txt'
+    head = '\n'.join('# ' + line for line in textwrap.wrap(tr(core, 'see_head', n=export.pipelines), 96))
+    path.write_text(head + '\n\n' + export.text(), encoding='utf-8', newline='\r\n')
     return path
 
 
