@@ -1,0 +1,36 @@
+name: "Shader list: help OWL pre-build your shaders"
+description: Send the shader list your game built, so the next release has fewer stutters
+title: "Shader list: "
+labels: ["shader-list"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The launcher prepares this file for you (Home page, "Send on GitHub"). It holds shader IDs and
+        settings of the pipelines your game built, with no personal data, no game files and no
+        screenshots. Nothing is sent unless you submit this form.
+
+  - type: textarea
+    id: file
+    attributes:
+      label: Shader list file
+      description: Drag and drop here the `owl-shaders-....gz` file from the folder the launcher opened (it is also in `user\shader-share\`). Do not unpack it.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Port version
+      placeholder: OWL 1.2.0
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU vendor (optional)
+      description: Only so the developer knows which graphics cards the list came from.
+      placeholder: "NVIDIA, AMD or Intel"
+    validations:
+      required: false

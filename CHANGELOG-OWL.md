@@ -6,6 +6,13 @@ to build.
 
 ## OWL 1.2.0 (unreleased)
 
+- Launcher: **Help make OWL smoother**. The first time you press Play, the launcher asks if it may prepare a
+  list of the shader IDs your game built (no personal data, no game files, no screenshots). If you say yes,
+  the Home page shows how many shader pipelines your game has built that OWL's own list doesn't have yet, and
+  you can send them with one click, through RecompLauncher's report or on GitHub, so the next release pre-builds
+  them and everyone gets fewer stutters. Nothing is ever sent by itself. You can change your answer in
+  Advanced, Maintenance.
+
 - Launcher: a **120 FPS** frame rate limit, between 60 and 144, as in the in-game menu (Insert).
   Like 144 / 240 / unlimited it is experimental and needs a restart. A limit of 120 chosen in the
   game is no longer reset to the default when the launcher opens. Not tested in game.

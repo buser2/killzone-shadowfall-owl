@@ -31,6 +31,7 @@ import kzsf_dlc
 import kzsf_fsr4
 import kzsf_health
 import kzsf_report
+import kzsf_shaders
 import kzsf_trophy
 import kzsf_texpack
 import kzsf_undo
