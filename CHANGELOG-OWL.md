@@ -4,7 +4,7 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
-## OWL 1.2.0 (unreleased)
+## OWL 1.2.0 (2026-12-16)
 
 - Launcher: **Help make OWL smoother**. The first time you press Play, the launcher asks if it may prepare a
   list of the shader IDs your game built (no personal data, no game files, no screenshots). If you say yes,
@@ -104,7 +104,7 @@ to build.
 - The developer-only resolution census (`GOW3_RES_CENSUS`) is removed: it needed a resolution patch
   to start, so it could no longer run.
 
-## OWL 1.1.0 (unreleased)
+## OWL 1.1.0 (2026-12-14)
 
 - Cleanup of what was left from the God of War III port and never ran on Killzone: the orb and
   damage multipliers and the enemy health bar (their code was never found in Killzone), the
@@ -474,6 +474,10 @@ Tested with clang 23.1.7 and CMake 4.5.1.
   runs slower than with it off. Seen at native 4K with DLSS on two RTX cards; turn frame generation
   off until it is fixed (planned for OWL 1.3). Above 60 FPS, Killzone runs at its own frame rate:
   there is no frame rate patch to apply (the old "120 FPS patch" line was a God of War III leftover).
+- Bullet holes don't stay on walls: the impact debris shows, the lasting marks don't. Being looked into
+  for OWL 1.3.
+- EU copies (CUSA00002) may still close at the campaign start whatever the language. If yours does,
+  please send the game log (launcher Logs button).
 
 ## Before publishing
 - Commits made on this PC use the neutral identity "OWL fork <owl@localhost>".
