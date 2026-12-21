@@ -543,6 +543,8 @@ private:
     /// Collects various information from the device.
     void CollectDeviceParameters();
     void CollectPhysicalMemoryInfo();
+    /// gow3: GOW3_VRAM_LIMIT_MB=N holds device memory back so the card behaves like an N MiB one.
+    void ApplyVramLimit();
     void CollectImageFormatInfo();
     void CollectToolingInfo() const;
 
@@ -623,6 +625,8 @@ private:
     bool supports_block_texel_view{};
     u64 total_memory_budget{};
     std::vector<size_t> valid_heaps;
+    u64 vram_ballast{}; ///< gow3: bytes held back by GOW3_VRAM_LIMIT_MB (not counted as usage)
+    std::vector<vk::DeviceMemory> vram_ballast_blocks;
 };
 
 } // namespace Vulkan

@@ -197,11 +197,15 @@ Instance::Instance(const Frontend::WindowSystemInfo& window_info, s32 physical_d
 
     CreateDevice();
     CollectPhysicalMemoryInfo();
+    ApplyVramLimit();
     CollectImageFormatInfo();
     CollectToolingInfo();
 }
 
 Instance::~Instance() {
+    for (const auto block : vram_ballast_blocks) {
+        GetDevice().freeMemory(block);
+    }
     ImGui::Core::Shutdown(GetDevice());
     vmaDestroyAllocator(allocator);
 }
@@ -1040,6 +1044,49 @@ void Instance::CollectPhysicalMemoryInfo() {
         static_cast<u64>(std::max<s64>(available_memory - 8_GB, static_cast<s64>(local_memory)));
 }
 
+void Instance::ApplyVramLimit() {
+    // Test aid for 8 GB and 4 GB behavior on a bigger card: the rest of the device-local heap is
+    // allocated and left alone, and neither the usage nor the budget the texture cache sees
+    // counts it. Discrete GPUs only.
+    const char* env = std::getenv("GOW3_VRAM_LIMIT_MB");
+    const u64 limit = env ? std::strtoull(env, nullptr, 10) << 20 : 0;
+    if (limit == 0 || IsIntegrated()) {
+        return;
+    }
+    const auto props = physical_device.getMemoryProperties();
+    std::optional<u32> type;
+    u64 heap_size = 0;
+    for (u32 i = 0; i < props.memoryTypeCount; ++i) {
+        const auto& t = props.memoryTypes[i];
+        if (t.propertyFlags == vk::MemoryPropertyFlagBits::eDeviceLocal &&
+            props.memoryHeaps[t.heapIndex].size > heap_size) {
+            type = i;
+            heap_size = props.memoryHeaps[t.heapIndex].size;
+        }
+    }
+    if (!type || heap_size <= limit) {
+        std::printf("GPU: GOW3_VRAM_LIMIT_MB=%llu ignored (device memory is %llu MiB)\n",
+                    (unsigned long long)(limit >> 20), (unsigned long long)(heap_size >> 20));
+        return;
+    }
+    constexpr u64 chunk = 256_MB;
+    for (u64 held = 0; held < heap_size - limit;) {
+        const vk::MemoryAllocateInfo info = {.allocationSize = std::min(chunk, heap_size - limit - held),
+                                             .memoryTypeIndex = *type};
+        vk::DeviceMemory block;
+        if (GetDevice().allocateMemory(&info, nullptr, &block) != vk::Result::eSuccess) {
+            break;
+        }
+        vram_ballast_blocks.push_back(block);
+        held += info.allocationSize;
+        vram_ballast = held;
+    }
+    total_memory_budget -= std::min(total_memory_budget, vram_ballast);
+    std::printf("GPU: GOW3_VRAM_LIMIT_MB=%llu: %llu MiB of device memory held back (budget %llu MiB)\n",
+                (unsigned long long)(limit >> 20), (unsigned long long)(vram_ballast >> 20),
+                (unsigned long long)(total_memory_budget >> 20));
+}
+
 void Instance::CollectImageFormatInfo() {
     // Check for block texel view support using basic image format info.
     const vk::PhysicalDeviceImageFormatInfo2 block_texel_view_info{
@@ -1108,7 +1155,7 @@ u64 Instance::GetDeviceMemoryUsage() const {
     for (const size_t heap : valid_heaps) {
         total_usage += memory_budget_props.heapUsage[heap];
     }
-    return total_usage;
+    return total_usage - std::min(total_usage, vram_ballast);
 }
 
 u64 Instance::GetDeviceMemoryBudgetNow() const {
@@ -1122,7 +1169,7 @@ u64 Instance::GetDeviceMemoryBudgetNow() const {
     for (const size_t heap : valid_heaps) {
         total_budget += memory_budget_props.heapBudget[heap];
     }
-    return total_budget;
+    return total_budget - std::min(total_budget, vram_ballast);
 }
 
 vk::FormatFeatureFlags2 Instance::GetFormatFeatureFlags(vk::Format format) const {

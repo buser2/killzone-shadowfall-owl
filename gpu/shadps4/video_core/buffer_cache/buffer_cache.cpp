@@ -101,12 +101,44 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
             .value();
     // gow3: on 8 GB GPUs higher render resolutions ran out of device memory (the arena blocks
     // are never released): later blocks then live in system memory, slower but no crash.
-    arena_fallback_type_index =
-        FindMemoryType(instance.GetMemoryProperties(), vk::MemoryPropertyFlagBits::eHostVisible,
-                       reqs.memoryTypeBits & ~(1u << arena_memory_type_index));
+    // The fallback must really be system memory: a host-visible type of a device-local heap (the
+    // BAR window on AMD and NVIDIA) comes out of the same video memory and fails together with it.
+    {
+        const auto& memory_props = instance.GetMemoryProperties();
+        u32 candidates = reqs.memoryTypeBits & ~(1u << arena_memory_type_index);
+        while (candidates && !arena_fallback_type_index) {
+            const auto type = FindMemoryType(
+                memory_props, vk::MemoryPropertyFlagBits::eHostVisible, candidates);
+            if (!type) {
+                break;
+            }
+            if (memory_props.memoryHeaps[memory_props.memoryTypes[*type].heapIndex].flags &
+                vk::MemoryHeapFlagBits::eDeviceLocal) {
+                candidates &= ~(1u << *type);
+            } else {
+                arena_fallback_type_index = type;
+            }
+        }
+    }
     std::printf("GPU: buffer arena blocks of %u KiB, %s\n", block_size >> 10,
                 arena_fallback_type_index ? "system memory fallback available"
                                           : "no system memory fallback");
+    {
+        // gow3: memory types of the arena (issue #18: the fallback allocation failed as well).
+        const auto& memory_props = instance.GetMemoryProperties();
+        std::printf("GPU: buffer arena memory types: device %u (flags 0x%x, heap %u), fallback ",
+                    arena_memory_type_index,
+                    u32(memory_props.memoryTypes[arena_memory_type_index].propertyFlags),
+                    memory_props.memoryTypes[arena_memory_type_index].heapIndex);
+        if (arena_fallback_type_index) {
+            std::printf("%u (flags 0x%x, heap %u)", *arena_fallback_type_index,
+                        u32(memory_props.memoryTypes[*arena_fallback_type_index].propertyFlags),
+                        memory_props.memoryTypes[*arena_fallback_type_index].heapIndex);
+        } else {
+            std::printf("none");
+        }
+        std::printf(", usable types 0x%x\n", reqs.memoryTypeBits);
+    }
 
     const u64 bda_pagetable_size =
         (blocks_per_arena_page * num_arena_pages) * sizeof(vk::DeviceAddress);
@@ -586,10 +618,13 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
     }
     if (result != vk::Result::eSuccess) {
         std::printf("GPU: buffer arena allocation of %llu KiB failed (%s; %llu MiB device, %llu "
-                    "MiB system so far)\n",
+                    "MiB system so far; memory type %u; process device usage %llu MiB of "
+                    "%llu MiB budget)\n",
                     (unsigned long long)(alloc_info.allocationSize >> 10),
                     vk::to_string(result).c_str(), (unsigned long long)(resident_device_bytes >> 20),
-                    (unsigned long long)(resident_fallback_bytes >> 20));
+                    (unsigned long long)(resident_fallback_bytes >> 20), alloc_info.memoryTypeIndex,
+                    (unsigned long long)(instance.GetDeviceMemoryUsage() >> 20),
+                    (unsigned long long)(instance.GetDeviceMemoryBudgetNow() >> 20));
         std::fflush(stdout);
     }
     Vulkan::Check(result);
