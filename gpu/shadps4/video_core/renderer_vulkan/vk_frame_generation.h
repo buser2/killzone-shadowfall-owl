@@ -156,6 +156,7 @@ private:
     u64 last_generated_sequence = 0;
     bool reset = true;
     int last_provider = 0;
+    u32 last_dlss_count = 0; ///< generated frames per game frame at the last DLSS evaluation
     bool last_hudless = false;
     std::chrono::steady_clock::time_point last_generate{};
 

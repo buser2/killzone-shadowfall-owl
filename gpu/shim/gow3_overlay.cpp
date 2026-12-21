@@ -819,16 +819,38 @@ void UpscalingSection() {
     } else {
         InfoRow("Upscaler", "Off (1080p): choose FSR or DLSS in the launcher");
     }
-    const bool dlssg = s.dlssg_max_multiplier.load() >= 1;
+    const bool dlssg = s.dlssg_max_multiplier.load() >= 2;
     const char* const fg_labels[] = {"Off", "FSR 3.1", "DLSS"};
     const int fg_values[] = {Gow3Settings::FrameGenOff, Gow3Settings::FrameGenFsr3, Gow3Settings::FrameGenDlss};
     const int before = s.frame_gen;
     ChoiceRow("Frame generation", s.frame_gen, fg_labels, fg_values, dlssg ? 3 : 2,
               s.startup_frame_gen == Gow3Settings::FrameGenOff
-                  ? "Turning it on needs a restart. Doubles the frames shown; best above 60 FPS."
-                  : "Switches at once. Doubles the frames shown; best above 60 FPS.");
+                  ? "Turning it on needs a restart. Doubles the frames shown; best above 60 FPS. "
+                    "The frame rate limit counts the frames shown. HDR output is off with it."
+                  : "Switches at once. Doubles the frames shown; best above 60 FPS. The frame rate "
+                    "limit counts the frames shown. HDR output is off with it.");
     if (s.frame_gen != before) {
         s.upscaling_from_menu = true;
+    }
+    if (s.frame_gen == Gow3Settings::FrameGenDlss && dlssg) {
+        // DLSS multi frame generation (GeForce RTX 50) makes up to three frames per game frame;
+        // RTX 40 makes one. Only the GPU's own choices are offered; with one the row is greyed.
+        const int most = std::clamp(s.dlssg_max_multiplier.load(), 2, 4);
+        static const char* const multiplier_labels[] = {"2x", "3x", "4x"};
+        static const int multiplier_values[] = {2, 3, 4};
+        const int multiplier_before = s.frame_gen_multiplier;
+        ImGui::BeginDisabled(most <= 2);
+        ChoiceRow("Frames generated", s.frame_gen_multiplier, multiplier_labels, multiplier_values,
+                  most - 1,
+                  most > 2 ? "How many frames are shown per game frame: 2x makes one, 3x two, 4x "
+                             "three. More is smoother but adds a little delay; the frame rate limit "
+                             "counts the frames shown. Switches at once."
+                           : "Only 2x on this card: 3x and 4x (DLSS multi frame generation) need a "
+                             "GeForce RTX 50.");
+        ImGui::EndDisabled();
+        if (s.frame_gen_multiplier != multiplier_before) {
+            s.upscaling_from_menu = true;
+        }
     }
     if (const char* problem = s.frame_gen_problem.load()) {
         InfoRow("", problem);
@@ -878,7 +900,7 @@ void ImageTab() {
             CheckRow("HDR output", s.hdr_output,
                      "Sends the game's picture to an HDR display (HDR10): white at the paper white "
                      "level below, deeper blacks than Windows' own SDR-in-HDR. Turn HDR on in "
-                     "Windows display settings first. Frame generation is off with HDR.");
+                     "Windows display settings first. While frame generation is on, HDR output is off.");
             ImGui::BeginDisabled(!s.hdr_output);
             SliderRow("HDR paper white", s.hdr_paper_white, 80, 500, "%d nits",
                       "Brightness of white text and the sky's ordinary brightness: raise it in a bright room.");
@@ -1033,7 +1055,10 @@ void PerformanceTab() {
     if (BeginRows("##live")) {
         static const char* const fps_labels[] = {"30", "60", "120", "144", "240", "Unlimited"};
         ChoiceRow("Frame rate limit", s.fps_limit, fps_labels, G::FpsLimits.data(), int(G::FpsLimits.size()),
-                  "Caps the frame rate.");
+                  s.frame_gen != Gow3Settings::FrameGenOff
+                      ? "Caps the frames shown, generated ones included: the game itself runs at "
+                        "half of it with 2x frame generation (a third with 3x, a quarter with 4x)."
+                      : "Caps the frame rate.");
         // gow3: a vblank-paced session (launcher 30 / 60) cannot go above 60 live.
         static const bool vblank_paced = [] {
             const char* v = std::getenv("GOW3_VBLANK_HZ");

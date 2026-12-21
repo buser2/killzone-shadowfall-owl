@@ -37,6 +37,9 @@ FrameGenerator::FrameGenerator(const Instance& instance_, Scheduler& scheduler_)
     auto& settings = Gow3Settings::Get();
     const int dlss_max = DlssMaxCount();
     settings.dlssg_max_multiplier = dlss_max + 1;
+    // The choice (launcher, ini, menu) never goes past what this card can make.
+    settings.frame_gen_multiplier =
+        std::clamp(settings.frame_gen_multiplier.load(), 2, std::max(2, dlss_max + 1));
     if (settings.frame_gen == Gow3Settings::FrameGenDlss && dlss_max < 1) {
         const Dlss* dlss = Dlss::Get();
         std::printf("Frame generation: DLSS Frame Generation unavailable (%s); using FSR 3.1\n",
@@ -70,8 +73,8 @@ u32 FrameGenerator::GeneratedCount() const {
     if (settings.frame_gen != Gow3Settings::FrameGenDlss) {
         return settings.frame_gen == Gow3Settings::FrameGenOff ? 0 : 1;
     }
-    return u32(std::clamp(settings.frame_gen_multiplier.load() - 1, 1,
-                          std::min<int>(DlssMaxCount(), int(MaxGenerated))));
+    return u32(std::max(1, std::clamp(settings.frame_gen_multiplier.load() - 1, 1,
+                                      std::min<int>(DlssMaxCount(), int(MaxGenerated)))));
 }
 
 void FrameGenerator::CreatePipeline() {
@@ -742,6 +745,11 @@ u32 FrameGenerator::GenerateDlss(vk::CommandBuffer cmdbuf, const Slot& slot, vk:
                              u32 h) {
         return Dlss::Resource{image, view, format, vk::ImageAspectFlagBits::eColor, w, h};
     };
+    // A new multiplier from the menu: the motion history starts again.
+    if (count != last_dlss_count) {
+        last_dlss_count = count;
+        reset = true;
+    }
     for (u32 index = 1; index <= count; ++index) {
         const bool ok = dlss->EvaluateFrameGen(
             cmdbuf, {
