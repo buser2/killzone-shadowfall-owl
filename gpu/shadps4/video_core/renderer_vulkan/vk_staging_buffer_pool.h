@@ -74,6 +74,7 @@ private:
     StagingBufferRef RequestLarge(u64 size, VideoCore::MemoryType type, bool deferred);
 
     void TrimRing(Ring& ring, u64 keep, u64 idle_frames);
+    void RefreshHostMemory();
     void TrimLarge(std::vector<LargeBuffer>& cache, u64 idle_frames);
 
     void PublishStats() const;
@@ -86,6 +87,9 @@ private:
     u64 keep_device_blocks = 0; ///< gow3: same for the device-local ring
     std::array<std::vector<LargeBuffer>, NUM_TYPES> large_caches;
     u64 frame = 0;
+    u64 low_threshold_mb = 0; ///< gow3: free commit (MiB) under which the host rings stop growing
+    bool host_low = false;
+    bool host_low_logged = false;
 };
 
 } // namespace Vulkan

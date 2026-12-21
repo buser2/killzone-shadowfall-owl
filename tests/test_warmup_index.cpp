@@ -35,6 +35,27 @@ static void Put32(std::vector<u8>& out, u32 value) {
     }
 }
 
+static void RecipeClasses() {
+    using namespace Vulkan::Warmup;
+    Check(ClassifyRecipe(true, false, false) == RecipeUse::Write, "no attributes: written anywhere");
+    Check(ClassifyRecipe(true, true, true) == RecipeUse::Write, "attributes, dynamic input: written");
+    Check(ClassifyRecipe(true, true, false) == RecipeUse::NeedsVertexLayout,
+          "attributes without dynamic input: skipped");
+    Check(ClassifyRecipe(false, true, true) == RecipeUse::MissingStage, "missing stage: skipped");
+    Check(ClassifyRecipe(false, false, false) == RecipeUse::MissingStage, "missing stage wins");
+}
+
+static void MemoryRules() {
+    using namespace Vulkan::Warmup;
+    Check(IsLowCommit(11999) && !IsLowCommit(12000), "low commit threshold");
+    Check(KeepPipeline(38000, 19000), "plenty of memory: keep");
+    Check(!KeepPipeline(38000, 2000), "RAM short: do not keep");
+    Check(!KeepPipeline(13000, 40000), "commit short: do not keep");
+    Check(ThreadsForRam(30000, 6) == 6 && ThreadsForRam(8000, 6) == 2 && ThreadsForRam(8000, 1) == 1 &&
+              ThreadsForRam(3000, 6) == 1,
+          "threads follow the free RAM");
+}
+
 static void TopUpStamps() {
     using Vulkan::Warmup::IsTopUp;
     const std::string now = "list 00000000000000aa binary 8 game 01.81\n";
@@ -202,6 +223,8 @@ static void GameData(const std::filesystem::path& ship, const std::filesystem::p
 
 int main(int argc, char** argv) {
     TopUpStamps();
+    MemoryRules();
+    RecipeClasses();
     BuiltData();
     if (argc > 1) {
         if (argc < 4) {

@@ -11,6 +11,10 @@ void runtime_restart(void) { abort(); }
 #include <pthread.h>
 #include <stdatomic.h>
 #include <time.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+#endif
 
 typedef int (ABI *Register)(GuestCallback);
 typedef int (ABI *RegisterCxa)(void (ABI *)(void *), void *, void *);
@@ -202,6 +206,37 @@ static void direct_memory(void) {
     assert(*(uint64_t *)x==0); /* released allocation does not leak previous data */
     assert(release(a,length)==0); /* release also unmaps owned mapping */
 }
+#ifdef _WIN32
+/* The section is charged to the system commit, not to the process's private bytes. */
+static int64_t system_commit_mib(void) {
+    MEMORYSTATUSEX m={.dwLength=sizeof m};
+    assert(GlobalMemoryStatusEx(&m));
+    return (int64_t)((m.ullTotalPageFile-m.ullAvailPageFile)>>20);
+}
+/* Guest memory charge: the section is SEC_COMMIT (all of it at once) or committed as allocated. */
+static void commit_charge(int lazy) {
+    Allocate alloc=GET(Allocate,"rTXw65xmLIA#libkernel");
+    Map map=GET(Map,"L-Q3LEjIbgA#libkernel");
+    Unmap unmap=GET(Unmap,"cQke9UuBQOk#libkernel");
+    Release release=GET(Release,"MBuItvba6z8#libkernel");
+    int64_t before=system_commit_mib();
+    int64_t a=-1,b=-1; void *x=NULL;
+    const uint64_t big=UINT64_C(64)<<20;
+    assert(alloc(0,UINT64_C(4608)<<20,big,16384,0,&a)==0);
+    assert(map(&x,big,3,0,a,0)==0);
+    memset(x,0xa5,big);
+    int64_t grown=system_commit_mib()-before; setvbuf(stdout,NULL,_IONBF,0);
+    printf("commit charge after a 64 MiB allocation: +%lld MiB (%s)\n",(long long)grown,lazy ? "on demand" : "all at once");
+    /* other programs move the system number by some hundred MiB */
+    if (lazy) assert(grown<2500); else assert(grown>=5000);
+    /* freed pages read as zero when reused, committed or not */
+    assert(unmap(x,big)==0 && release(a,big)==0);
+    assert(alloc(0,UINT64_C(4608)<<20,big,16384,0,&b)==0 && b==a);
+    x=NULL; assert(map(&x,big,3,0,b,0)==0);
+    for (uint64_t i=0;i<big;i+=4096) assert(((unsigned char *)x)[i]==0);
+    assert(unmap(x,big)==0 && release(b,big)==0);
+}
+#endif
 static void memory_primitives(void) {
     typedef void *(ABI *Set)(void *,int,size_t);
     typedef void *(ABI *Copy)(void *,const void *,size_t);
@@ -372,6 +407,11 @@ int main(int argc,char **argv) {
     if (argc>1 && !strcmp(argv[1],"--rwlock-concurrency")) { rw_concurrency(); return 0; }
     if (argc>1 && !strcmp(argv[1],"--rwlock-cross-thread")) { rw_cross_thread(); return 0; }
     if (argc>1 && !strcmp(argv[1],"--rwlock-timeouts")) { rw_timeouts(); return 0; }
+    if (argc>1 && !strcmp(argv[1],"--direct-memory")) { direct_memory(); puts("PASS: direct memory"); return 0; }
+#ifdef _WIN32
+    if (argc>1 && !strcmp(argv[1],"--lazy-commit")) { _putenv("GOW3_LAZY_COMMIT=1"); commit_charge(1); direct_memory(); puts("PASS: lazy commit"); return 0; }
+    if (argc>1 && !strcmp(argv[1],"--eager-commit")) { _putenv("GOW3_LAZY_COMMIT=0"); commit_charge(0); direct_memory(); puts("PASS: eager commit"); return 0; }
+#endif
     libc_support(); posix_mutexes(); wall_time(); exit_handlers(); guards(); mutexes(); direct_memory(); memory_primitives();
     rw_lifecycle(); rw_concurrency(); rw_timeouts();
     puts("PASS: callback lifecycle, guard ABI, mutex errors, shared direct memory, memory primitives, resolver scope");

@@ -393,6 +393,10 @@ target_include_directories(lighting-test-knob-test PRIVATE shadps4)
 add_executable(amd-paths-test EXCLUDE_FROM_ALL ../tests/test_amd_paths.cpp)
 target_compile_options(amd-paths-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 target_include_directories(amd-paths-test PRIVATE shadps4)
+add_executable(host-memory-test EXCLUDE_FROM_ALL ../tests/test_host_memory.cpp
+    shadps4/video_core/renderer_vulkan/vk_host_memory.cpp)
+target_compile_options(host-memory-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+target_include_directories(host-memory-test PRIVATE shadps4)
 add_executable(no-msaa-test EXCLUDE_FROM_ALL ../tests/test_no_msaa.cpp
     shadps4/video_core/amdgpu/pixel_format.cpp)
 target_compile_options(no-msaa-test PRIVATE -UNDEBUG)

@@ -6,6 +6,34 @@ to build.
 
 ## OWL 1.3 (unreleased)
 
+- Game: **the pipeline warm-up no longer eats the memory the game needs afterwards** (issue #5: GTX 1070, 16 GB
+  RAM, "cannot create 5632 MiB of guest memory (error 1450)" right after the shader build). The warm-up kept
+  every pipeline it built alive in the driver: with the shipped list (10,216 pipelines) that was up to 28 GiB
+  of commit on the test PC (private bytes; the "peak process memory" line only shows the working set). Now it
+  reads free commit and RAM while it works: pipelines it builds when little is free only fill the driver's
+  pipeline cache (the game builds them from it in milliseconds when it needs them) and are not kept; threads
+  go down with free RAM; on a PC with under 12 GB of free commit at the start there is no seed and no
+  preload ("Warm-up: low memory mode", shaders compile when needed, never a crash). A PC with plenty of
+  memory keeps what it kept before, until 14 GB of commit are left. game.log shows "Warm-up memory ..." per phase.
+  `GOW3_WARMUP_MEMORY=off|low` and `GOW3_WARMUP_KEEP=all|none` override (tests).
+- Game, low memory (issue #5, error 1450): **when Windows has little free memory, the game now commits its
+  guest memory as it allocates it** instead of all 5632 MiB at start. Windows charged the whole pool to RAM +
+  page file at once, whether the game used it or not (Killzone maps only 288 of the 1024 MiB flexible
+  span). With less than 6 GiB of free commit beyond the pool, or when Windows refuses the section twice, the
+  game creates it as a reserve section and commits each range as the game allocates it (game.log says "guest
+  memory is committed as the game allocates it" and counts every 512 MiB). If a later commit is refused, the
+  game gets a normal "out of memory" answer for that allocation, with the numbers in errors.log, instead of
+  failing before the title. PCs with room are unchanged (all at once, as before). `GOW3_LAZY_COMMIT=1` or `0`
+  forces it. Measured: a 64 MiB allocation charges +86 MiB of commit on demand, +5654 MiB all at once;
+  `GOW3_TEST_POOL_FAIL` is now 1 = retry works, 2 = falls back to commit on demand, 3 = clean exit 21.
+- Game, low memory: **the host staging buffers stop growing when Windows has under 2 GiB of free commit.** The
+  upload rings added a 16 MiB block whenever the GPU still held the others (1.9 GiB in the chapter 2 level
+  load) and gave them back after 50 s idle. Below the threshold the ring now waits for its oldest block and
+  trims after 2 s with 64 MiB kept; game.log says "Low free memory". PCs with room are unchanged.
+  `GOW3_HOST_LOW_MB=N` sets the threshold (0 off, 100000 forces it for testing).
+- Tools: `tools\commit_limit.py` (emulates a smaller Windows commit limit to test 16 GB / 8 GB PCs) and
+  `tools\ram_trace.ps1` (logs commit, working set and peaks of the game's processes every few seconds).
+
 - Game: **frame generation shows its generated frames again when HDR output is on** (reports: RTX 4080 SUPER,
   RTX 5080, issue #11). With DLSS or FSR 3.1 frame generation on, nothing was generated and the Pacing line
   showed as many presents as game frames: the frame generator was skipped whenever HDR output was on,
