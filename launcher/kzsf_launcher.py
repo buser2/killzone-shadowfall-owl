@@ -339,8 +339,14 @@ TEXTS = {
         'reset_all_confirm': '¿Volver todas las opciones gráficas, avanzadas y de controles a los valores por defecto?',
         'language': 'Idioma',
         'game_ended': 'El juego se cerró con un error (código {code}).\n\n¿Abrir la carpeta de logs para ver qué pasó?',
-        'hint_memory': 'Windows no pudo reservar la memoria del juego. Agrandá el archivo de paginación '
-                       '(o dejalo administrado por Windows) y cerrá otros programas pesados.',
+        'hint_memory': 'Windows no pudo darle al juego la memoria suficiente (error 1450). Activá el archivo de '
+                       'paginación administrado automáticamente, cerrá otros programas y probá de nuevo.\n\n'
+                       'Paso a paso, solo con clics: Configuración > Sistema > Acerca de > Configuración avanzada '
+                       'del sistema > pestaña Opciones avanzadas > Rendimiento: Configuración > pestaña Opciones '
+                       'avanzadas > Memoria virtual: Cambiar > marcá «Administrar automáticamente el tamaño del '
+                       'archivo de paginación para todas las unidades» > Aceptar y reiniciá el PC. Dejá también '
+                       'algo de espacio libre en la unidad C:.',
+        'open_logs_q': '¿Abrir la carpeta de logs para ver qué pasó?',
         'hint_vram': 'La placa de video se quedó sin memoria (VRAM). Bajá la resolución, desactivá '
                      'la generación de frames y usá un escalador en modo Rendimiento.',
         'hint_device_lost': 'El driver de video reinició la GPU (dispositivo perdido). Actualizá el driver; '
@@ -625,8 +631,13 @@ TEXTS = {
         'reset_all_confirm': 'Set every graphics, advanced and control option back to its default?',
         'language': 'Language',
         'game_ended': 'The game closed with an error (code {code}).\n\nOpen the logs folder to see what happened?',
-        'hint_memory': 'Windows could not reserve the game memory. Enlarge the page file (or let '
-                       'Windows manage it) and close other heavy programs.',
+        'hint_memory': 'Windows could not give the game enough memory (error 1450). Turn on Windows\' '
+                       'automatically managed page file, close other programs, then try again.\n\n'
+                       'Step by step, clicks only: Settings > System > About > Advanced system settings > '
+                       'Advanced tab > Performance: Settings > Advanced tab > Virtual memory: Change > tick '
+                       '"Automatically manage paging file size for all drives" > OK and restart the PC. Also '
+                       'leave some free space on drive C:.',
+        'open_logs_q': 'Open the logs folder to see what happened?',
         'hint_vram': 'The graphics card ran out of memory (VRAM). Lower the resolution, turn off frame '
                      'generation and use an upscaler in Performance mode.',
         'hint_device_lost': 'The graphics driver reset the GPU (device lost). Update the driver; if it '
@@ -693,6 +704,8 @@ def crash_hint(run_dir):
 def game_ended_text(code, run_dir):
     """The crash message with a hint at its likely cause."""
     hint = crash_hint(run_dir) if run_dir else ''
+    if code == 21 and hint == tr('hint_memory'):  # the game's own clean stop (runtime_memory.c): no "error code" wording
+        return hint + '\n\n' + tr('open_logs_q')
     return tr('game_ended', code=code) + (f'\n\n{hint}' if hint else '')
 
 

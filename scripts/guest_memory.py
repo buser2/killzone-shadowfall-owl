@@ -6,9 +6,12 @@ On Windows the pool is one SEC_COMMIT section of GOW3_DMEM_MB plus the 1 GiB fle
 charged in full at start. The 4K patch asks for about 11 GiB of direct memory: on a 16 GB PC
 with a small system managed page file the start then depends on Windows growing the page file
 in time, and the game closes ("cannot create ... MiB of guest memory (error 1450)") when it
-does not. The page file may grow, so the commit free before the start says little; the
-installed RAM is compared instead.
+does not. The installed RAM is compared (memory_warning), and, since the 1450 also happens with
+the default pool (issue #5, GTX 1070 PC), the commit still free (RAM + page file, as Windows
+counts it) and the free space of the drive the page file grows on (commit_problem). Both only
+warn: the page file may still grow in time, so Play is never blocked.
 """
+import os
 import sys
 
 DMEM_RETAIL_MB = 5056  # runtime_memory.c pool_size_bytes default
@@ -32,8 +35,8 @@ def pool_mb(dmem_mb):
     return mb + FLEX_SPAN_MB
 
 
-def physical_memory_mb():
-    """The installed RAM (GlobalMemoryStatusEx ullTotalPhys), or None off Windows."""
+def memory_status():
+    """GlobalMemoryStatusEx in MiB: {'ram', 'commit_limit', 'commit_free'}, or None off Windows."""
     if sys.platform != 'win32':
         return None
     import ctypes
@@ -48,7 +51,51 @@ def physical_memory_mb():
     status = MemoryStatus(dwLength=ctypes.sizeof(MemoryStatus))
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
         return None
-    return status.ullTotalPhys >> 20
+    # ullTotalPageFile / ullAvailPageFile are the commit limit and what is left of it (RAM + page file).
+    return {'ram': status.ullTotalPhys >> 20, 'commit_limit': status.ullTotalPageFile >> 20,
+            'commit_free': status.ullAvailPageFile >> 20}
+
+
+def physical_memory_mb():
+    """The installed RAM (GlobalMemoryStatusEx ullTotalPhys), or None off Windows."""
+    status = memory_status()
+    return status['ram'] if status else None
+
+
+def system_drive_free_mb():
+    """Free space of the Windows drive (where the page file normally lives), or None."""
+    import shutil
+    try:
+        return shutil.disk_usage(os.environ.get('SystemDrive', 'C:') + '\\').free >> 20
+    except OSError:
+        return None
+
+
+def commit_problem(dmem_mb, commit_free_mb, drive_free_mb, stream_memory='cached'):
+    """None when the pool and the probe's headroom fit in the free commit; else (kind, numbers):
+    kind 'drive' when the Windows drive has less free space than the shortfall (the page file cannot
+    grow enough), else 'pagefile'. Numbers: needed, free, short (MiB) and drive (MiB or None)."""
+    if commit_free_mb is None:
+        return None
+    needed = pool_mb(dmem_mb) + HEADROOM_MB.get(stream_memory, HEADROOM_MB['cached'])
+    if needed <= commit_free_mb:
+        return None
+    short = needed - commit_free_mb
+    kind = 'drive' if drive_free_mb is not None and drive_free_mb < short else 'pagefile'
+    return kind, {'needed': needed, 'free': commit_free_mb, 'short': short, 'drive': drive_free_mb}
+
+
+def commit_warning(dmem_mb, commit_free_mb, drive_free_mb, stream_memory='cached'):
+    """The console text for commit_problem, or None."""
+    problem = commit_problem(dmem_mb, commit_free_mb, drive_free_mb, stream_memory)
+    if not problem:
+        return None
+    kind, n = problem
+    cause = (f'the Windows drive has only {n["drive"]} MiB free, so the page file cannot grow enough'
+             if kind == 'drive' else 'the page file may be too small')
+    return (f'Memory: the game needs about {n["needed"]} MiB of Windows virtual memory (RAM + page file) and '
+            f'{n["free"]} MiB is free; {cause}. The game may close at start (error 1450): turn on the '
+            f'automatically managed page file, free space on the Windows drive and close other programs.')
 
 
 def memory_warning(dmem_mb, physical_mb, stream_memory='cached'):

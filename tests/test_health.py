@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(ROOT / 'launcher'))
 import dlc_scan  # noqa: E402
+import guest_memory  # noqa: E402
 import hook_scan  # noqa: E402
 import kzsf_health as health  # noqa: E402
 import kzsf_launcher as core  # noqa: E402
@@ -23,6 +24,8 @@ SPEECH = 'assets_description.defaultsp_defaultsp_speech.core'
 PATCH_LUMP = 'localcachepink/lumps/english/assets_description.x.core.patch'
 DiskUsage = namedtuple('DiskUsage', 'total used free')
 VULKAN_13 = (1 << 22) | (3 << 12) | 280
+PLENTY = {'ram': 32000, 'commit_limit': 60000, 'commit_free': 40000}
+LOW_COMMIT = {'ram': 16000, 'commit_limit': 20000, 'commit_free': 6000}
 
 
 def write(path, content=b'0123456789'):
@@ -62,7 +65,9 @@ class HealthTests(unittest.TestCase):
                         mock.patch.object(dlc_scan, 'read_sfo', fake_sfo),
                         mock.patch.object(core, 'missing_streams', self.missing_streams),
                         mock.patch.object(core, 'save_launcher', lambda s: self.saved.append(dict(s))),
-                        mock.patch.object(health, 'MANIFEST', manifest)):
+                        mock.patch.object(health, 'MANIFEST', manifest),
+                        mock.patch.object(guest_memory, 'memory_status', return_value=PLENTY),
+                        mock.patch.object(guest_memory, 'system_drive_free_mb', return_value=200000)):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.make_game()
@@ -310,6 +315,48 @@ class HealthTests(unittest.TestCase):
         for free, status in ((1, 'problem'), (5, 'warn'), (50, 'ok')):
             with mock.patch.object(health.shutil, 'disk_usage', return_value=DiskUsage(0, 0, free << 30)):
                 self.assertEqual(self.run_one(health.check_disk).status, status, free)
+
+    def test_memory_check(self):
+        result = self.run_one(health.check_memory)
+        self.assertEqual(result.status, 'ok')
+        with mock.patch.object(guest_memory, 'memory_status', return_value=LOW_COMMIT):
+            result = self.run_one(health.check_memory)
+            self.assertEqual((result.status, result.id), ('warn', 'memory'))
+            self.assertIn('error 1450', result.detail)
+            self.assertIn('Automatically manage paging file size for all drives', result.fix)
+            with mock.patch.object(guest_memory, 'system_drive_free_mb', return_value=500):
+                result = self.run_one(health.check_memory)
+                self.assertIn('Windows drive has only 0.5 GB free', result.detail)
+            with mock.patch.object(core, 'LANG', 'es'):
+                self.assertIn('1450', self.run_one(health.check_memory).detail)
+        with mock.patch.object(guest_memory, 'memory_status', return_value=None):
+            self.assertIsNone(self.run_one(health.check_memory))
+
+    def test_memory_is_in_the_setup_check_but_never_a_problem(self):
+        self.assertIn(health.check_memory, health.CHECKS)
+        self.assertNotIn(health.check_memory, health.PROBLEM_CHECKS)
+
+    def test_play_warns_about_low_commit_once_and_does_not_block(self):
+        settings = {'game_dir': str(self.game), 'update_dir': ''}
+        with mock.patch.object(health, 'gpu_info', return_value=gpu()), \
+                mock.patch.object(guest_memory, 'memory_status', return_value=LOW_COMMIT):
+            text = health.play_warning(core, settings, {}, 'web')
+            self.assertIn('Windows virtual memory', text)
+            self.assertEqual(health.play_warning(core, settings, {}, 'web'), '')
+
+    def test_memory_error_message_for_exit_21(self):
+        run = self.root / 'run'
+        write(run / 'errors.log', b'Runtime: cannot create 5632 MiB of guest memory (error 1450); is the page file '
+                                  b'large enough?\n')
+        for lang, words in (('en', 'automatically managed page file'), ('es', 'archivo de paginaci')):
+            with mock.patch.object(core, 'LANG', lang):
+                text = core.game_ended_text(21, run)
+                self.assertIn(words, text)
+                self.assertIn('1450', text)
+                self.assertNotIn('code 21', text)
+                self.assertNotIn('digo 21', text)
+        with mock.patch.object(core, 'LANG', 'en'):  # another code keeps the usual heading
+            self.assertIn('(code 3)', core.game_ended_text(3, run))
 
     # -- graphics card ------------------------------------------------------------------------
 

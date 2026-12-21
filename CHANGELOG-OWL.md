@@ -42,6 +42,18 @@ to build.
   from the game code itself (`tools/make_hook_table.py` writes `launcher/data/hook_signatures.json`; a test
   fails when it is out of date). Tested on the US copy only: no other region's eboot.bin was available.
 - Check my setup lists several lines in one item now (the item text keeps its line breaks).
+- Game, **"cannot create 5632 MiB of guest memory (error 1450)"** (issue #5, GTX 1070 PC: the game closed right after
+  the shader warm-up and the launcher said "code 3"). Windows refuses the game's memory when RAM + page file
+  (the "commit") are too small at that moment. Four small changes, none of which can create memory a PC lacks:
+  the game now **waits 2 s and asks once more** (Windows may be growing the page file; game.log says it retried);
+  if it still fails it **flushes the logs and ends with exit code 21** (before, the teardown crashed in ntdll and
+  showed as code 3); the launcher then **explains it in plain words with click-only steps** (turn on the
+  automatically managed page file, close other programs); and **game.log starts with a `Memory:` line** (RAM,
+  commit limit and free commit, page file size, pool needed) so the next report has the facts. Testing switch:
+  `GOW3_TEST_POOL_FAIL=n` makes the first n attempts fail (1 shows the retry, 2 the clean exit).
+- Launcher, Check my setup and before PLAY: a new **Windows virtual memory** item compares the free commit (RAM +
+  page file) with what the game needs, and the free space of the Windows drive when the page file would have to
+  grow. It is a warning only: PLAY always works.
 
 ## OWL 1.2.1 (2026-12-20)
 

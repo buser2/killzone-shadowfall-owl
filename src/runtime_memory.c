@@ -243,16 +243,47 @@ static int host_protect(uintptr_t address, uint64_t size, int prot) {
 /* Released pages read as zero when reused, like the memfd's punched holes. */
 static void host_discard(uint64_t phys, uint64_t size) { memset(backing_base+phys,0,size); }
 /* Direct memory occupies [0,POOL_SIZE) of the section, flexible memory [POOL_SIZE,+FLEX_SPAN). */
+/* One line in game.log with what Windows can give: a failure of the section below (error 1450,
+ * issue #5) then comes with the facts that explain it. The commit limit is RAM + page file. */
+static void log_memory_status(uint64_t bytes) {
+    MEMORYSTATUSEX m={.dwLength=sizeof m};
+    if (!GlobalMemoryStatusEx(&m)) return;
+    uint64_t ram=m.ullTotalPhys>>20, limit=m.ullTotalPageFile>>20;
+    printf("Memory: RAM %" PRIu64 " MiB (%" PRIu64 " free), commit limit %" PRIu64 " MiB (%" PRIu64 " free), page file about %" PRIu64 " MiB; the guest pool needs %" PRIu64 " MiB\n",
+           ram,(uint64_t)(m.ullAvailPhys>>20),limit,(uint64_t)(m.ullAvailPageFile>>20),limit>ram?limit-ram:0,bytes>>20);
+    fflush(stdout);
+}
+/* GOW3_TEST_POOL_FAIL=n (testing only): the first n attempts to create the section fail with
+ * error 1450 without asking Windows; 1 shows the retry working, 2 or more the clean exit 21. */
+static HANDLE create_section(uint64_t bytes) {
+    static int forced=-1;
+    if (forced<0) { const char *env=getenv("GOW3_TEST_POOL_FAIL"); forced=env ? atoi(env) : 0; }
+    if (forced>0) { --forced; SetLastError(ERROR_NO_SYSTEM_RESOURCES); return NULL; }
+    return CreateFileMapping2(INVALID_HANDLE_VALUE,NULL,FILE_MAP_ALL_ACCESS,PAGE_EXECUTE_READWRITE,SEC_COMMIT,bytes,NULL,NULL,0);
+}
 static int pool(void) {
     if (backing_base) return 0;
     runtime_memory_reserve();
     uint64_t bytes=POOL_SIZE+FLEX_SPAN;
-    section=CreateFileMapping2(INVALID_HANDLE_VALUE,NULL,FILE_MAP_ALL_ACCESS,PAGE_EXECUTE_READWRITE,SEC_COMMIT,bytes,NULL,NULL,0);
+    log_memory_status(bytes);
+    section=create_section(bytes);
     if (!section) {
-        /* SpartanPort b6b35ac: a clear exit (21) the launcher explains, instead of a later crash. */
+        /* Windows may be growing the page file in the background: wait and ask once more. */
+        printf("Runtime: cannot create %" PRIu64 " MiB of guest memory (error %lu); trying again in 2 s\n",bytes>>20,GetLastError());
+        fflush(stdout);
+        Sleep(2000);
+        section=create_section(bytes);
+        if (section) { puts("Runtime: guest memory created on the second try"); fflush(stdout); }
+    }
+    if (!section) {
+        /* SpartanPort b6b35ac: a clear exit (21) the launcher explains, instead of a later crash.
+         * _exit: exit() runs the teardown while GPU threads are drawing, which crashed in ntdll
+         * and showed as code 3 (issue #5). The logs are flushed first. */
         fprintf(stderr,"Runtime: cannot create %" PRIu64 " MiB of guest memory (error %lu); is the page file large enough?\n",bytes>>20,GetLastError());
+        log_memory_status(bytes);
+        fflush(stdout);
         fflush(stderr);
-        exit(21);
+        _exit(21);
     }
     backing_base=MapViewOfFile3(section,GetCurrentProcess(),NULL,0,bytes,0,PAGE_READWRITE,NULL,0);
     return backing_base ? 0 : -1;

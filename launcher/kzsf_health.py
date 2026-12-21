@@ -229,6 +229,21 @@ TEXTS = {
                     '10 GB.',
         'disk_full': 'Quedan solo {free} libres en la unidad de OWL: la caché y las partidas pueden fallar.',
         'disk_fix': 'Libera espacio en esa unidad o mueve OWL a otra.',
+        'memory_title': 'Memoria virtual de Windows',
+        'memory_ok': 'Hay {free} GB libres de memoria virtual (RAM + archivo de paginación): suficiente.',
+        'memory_low': 'Solo hay {free} GB libres de memoria virtual de Windows (RAM + archivo de paginación) y el '
+                      'juego necesita unos {need} GB. Puede cerrarse al arrancar (error 1450).',
+        'memory_drive': 'Solo hay {free} GB libres de memoria virtual de Windows (RAM + archivo de paginación), el '
+                        'juego necesita unos {need} GB y la unidad de Windows tiene solo {drive} GB libres, así que '
+                        'Windows no puede agrandar el archivo de paginación. Puede cerrarse al arrancar (error 1450).',
+        'memory_fix': 'Cierra otros programas. Si sigue igual: Configuración > Sistema > Acerca de > Configuración '
+                      'avanzada del sistema > Opciones avanzadas > Rendimiento: Configuración > Opciones avanzadas > '
+                      'Memoria virtual: Cambiar, marca «Administrar automáticamente el tamaño del archivo de '
+                      'paginación para todas las unidades» y reinicia el PC.',
+        'memory_drive_fix': 'Libera espacio en la unidad de Windows (normalmente C:) y cierra otros programas. '
+                            'Luego deja que Windows administre el archivo de paginación (Configuración > Sistema > '
+                            'Acerca de > Configuración avanzada del sistema > Opciones avanzadas > Rendimiento: '
+                            'Configuración > Opciones avanzadas > Memoria virtual: Cambiar).',
 
         'webview_title': 'Ventana del launcher',
         'webview_ok': 'Edge WebView2 {ver}.',
@@ -412,6 +427,19 @@ TEXTS = {
         'disk_low': '{free} free on the OWL drive; the shader cache can grow to about 10 GB.',
         'disk_full': 'Only {free} free on the OWL drive: the cache and your saves can fail.',
         'disk_fix': 'Free up space on that drive or move OWL to another one.',
+        'memory_title': 'Windows virtual memory',
+        'memory_ok': '{free} GB of virtual memory (RAM + page file) free: enough.',
+        'memory_low': 'Only {free} GB of Windows virtual memory (RAM + page file) is free and the game needs about '
+                      '{need} GB. It may close at start (error 1450).',
+        'memory_drive': 'Only {free} GB of Windows virtual memory (RAM + page file) is free, the game needs about '
+                        '{need} GB, and the Windows drive has only {drive} GB free, so Windows cannot grow the page '
+                        'file. It may close at start (error 1450).',
+        'memory_fix': 'Close other programs. If it stays the same: Settings > System > About > Advanced system '
+                      'settings > Advanced > Performance Settings > Advanced > Virtual memory > Change, tick '
+                      '"Automatically manage paging file size for all drives" and restart the PC.',
+        'memory_drive_fix': 'Free up space on the Windows drive (usually C:) and close other programs. Then let '
+                            'Windows manage the page file (Settings > System > About > Advanced system settings > '
+                            'Advanced > Performance Settings > Advanced > Virtual memory > Change).',
 
         'webview_title': 'Launcher window',
         'webview_ok': 'Edge WebView2 {ver}.',
@@ -785,6 +813,28 @@ def check_disk(ctx):
     return ctx.check('disk', OK, ctx.t('disk_ok', free=text))
 
 
+def check_memory(ctx):
+    """Free commit (RAM + page file) against the guest memory pool: a warning, never a problem (the
+    page file may still grow in time). Issue #5: error 1450 on a PC with the default pool."""
+    import guest_memory
+    status = guest_memory.memory_status()
+    if not status:
+        return None
+    env = os.environ
+    dmem, stream = env.get('GOW3_DMEM_MB'), env.get('GOW3_STREAM_MEMORY', 'cached')
+    drive = guest_memory.system_drive_free_mb()
+    problem = guest_memory.commit_problem(dmem, status['commit_free'], drive, stream)
+    free_gb = round(status['commit_free'] / 1024, 1)
+    if not problem:
+        return ctx.check('memory', OK, ctx.t('memory_ok', free=free_gb))
+    kind, n = problem
+    need_gb = round(n['needed'] / 1024, 1)
+    if kind == 'drive':
+        return ctx.check('memory', WARN, ctx.t('memory_drive', free=free_gb, need=need_gb,
+                                               drive=round(n['drive'] / 1024, 1)), ctx.t('memory_drive_fix'))
+    return ctx.check('memory', WARN, ctx.t('memory_low', free=free_gb, need=need_gb), ctx.t('memory_fix'))
+
+
 # ---------------------------------------------------------------------------------------------
 # Graphics card (Vulkan, through ctypes: no extra dependency).
 
@@ -1093,9 +1143,11 @@ def check_cpu(ctx):
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_path_length, check_names,
-          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_webview, check_layers, check_cpu)
+          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_memory, check_webview, check_layers, check_cpu)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
+# play_warning also runs this one: its warning (never a problem) is shown before PLAY, once, and PLAY still works.
+PLAY_CHECKS = PROBLEM_CHECKS + (check_memory,)
 
 
 def run_checks(context, checks=CHECKS):
@@ -1159,8 +1211,8 @@ def play_warning(core, settings, graphics, ui):
     """The text to show before the game starts, or '': only for problems not shown before (each is
     remembered in launcher.json until it goes away). Never stops PLAY from working."""
     try:
-        results = run_checks(Context(core, settings, graphics, ui), PROBLEM_CHECKS)
-        problems = [r for r in results if r.status == PROBLEM]
+        results = run_checks(Context(core, settings, graphics, ui), PLAY_CHECKS)
+        problems = [r for r in results if r.status == PROBLEM or (r.id == 'memory' and r.status == WARN)]
         keys = sorted(f"{r.id}|{settings.get('game_dir', '')}" for r in problems)
         seen = settings.get('health_seen') or []
         if keys != seen:

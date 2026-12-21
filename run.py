@@ -282,6 +282,11 @@ def main():
         if warning := guest_memory.memory_warning(env.get('GOW3_DMEM_MB'), guest_memory.physical_memory_mb(),
                                                   env.get('GOW3_STREAM_MEMORY', 'cached')):
             print(warning, flush=True)
+        # Also what Windows still allows to commit (RAM + page file): issue #5, the 1450 with the default pool.
+        if (status := guest_memory.memory_status()) and (warning := guest_memory.commit_warning(
+                env.get('GOW3_DMEM_MB'), status['commit_free'], guest_memory.system_drive_free_mb(),
+                env.get('GOW3_STREAM_MEMORY', 'cached'))):
+            print(warning, flush=True)
 
         # The in-game restart starts this script again once this process is gone.
         # GPU caches (shaders, pipelines) beside the saves; read before main(), so set here.
