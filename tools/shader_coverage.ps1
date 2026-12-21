@@ -51,7 +51,9 @@ using System; using System.Runtime.InteropServices;
 public class OwlWin { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e); }
+  [DllImport("user32.dll")] public static extern void keybd_event(byte b, byte s, uint f, UIntPtr e);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); }
 "@
 $pad = Join-Path $GameDir 'coverage-pad.txt'
 function Shot($name) {
@@ -85,9 +87,17 @@ function Park-Mouse {
 # a press meant for it would then start the prologue.
 function Campaign-Page-Up {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $window = (Get-Process KillzoneShadowFall -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$GameDir\*" }).MainWindowHandle
+    if (-not $window) { return $false }
+    $r = New-Object OwlWin+RECT
+    [void][OwlWin]::GetWindowRect($window, [ref]$r)
+    $w = $r.Right - $r.Left
+    if ($w -lt 800) { return $false }
+    # Positions measured in a 1920-wide window; scaled to the window actually there.
+    $k = $w / 1920.0
+    $x0 = [int]($r.Left + 570 * $k); $y0 = [int]($r.Top + 440 * $k)
     $bmp = New-Object System.Drawing.Bitmap 300, 30
-    [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(($b.Left + 1530), ($b.Top + 930), 0, 0, $bmp.Size)
+    [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($x0, $y0, 0, 0, $bmp.Size)
     $teal = 0
     for ($x = 0; $x -lt 300; $x += 4) { for ($y = 0; $y -lt 30; $y += 3) { $c = $bmp.GetPixel($x, $y); if ($c.G -gt 140 -and $c.B -gt 140 -and $c.R -lt 150) { $teal++ } } }
     $bmp.Dispose()
