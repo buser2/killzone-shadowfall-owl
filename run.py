@@ -168,9 +168,11 @@ def main():
     # FSR / DLSS reach the output. No resolution patch: it shrank the UI and movies too.
     render_res = env.get('GOW3_RENDER_RES', '')
     if render_res and render_res != '1920x1080':
+        graphics = dict(graphics, render_resolution='native')
         print(f"Graphics: scene at {render_res}, output {env['GOW3_OUTPUT_RES']} by the upscaler", flush=True)
     elif env['GOW3_OUTPUT_RES'] != '1920x1080':
         env.pop('GOW3_RENDER_RES', None)
+        graphics = dict(graphics, render_resolution='native')
         print(f"Graphics: output {env['GOW3_OUTPUT_RES']} by the port (game at 1080p)", flush=True)
     else:
         env.pop('GOW3_RENDER_RES', None)
@@ -252,6 +254,8 @@ def main():
         env.setdefault('GOW3_READBACK_LINEAR', '1')
         if profile:
             names = selected_patches(profile[1], profile[2], env.get('GOW3_PATCHES', ''), env.get('GOW3_PATCHES_ONLY') == '1')
+            # Render resolution 720p: the game's own 720p patch (the other classic sizes are retired).
+            names = graphics_options.patch_names(names, graphics)
             # A 3D scene above 1080p (ultrawide, GOW3_RENDER_RES): the smallest "Scene memory" patch
             # for its pixels (~430 MiB of video pool per extra 1080p, tools/make_kzsf_res_patches.py).
             if (memory := scene_memory_patch(env.get('GOW3_RENDER_RES', ''))):
