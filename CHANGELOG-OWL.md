@@ -16,6 +16,24 @@ to build.
   preload ("Warm-up: low memory mode", shaders compile when needed, never a crash). A PC with plenty of
   memory keeps what it kept before, until 14 GB of commit are left. game.log shows "Warm-up memory ..." per phase.
   `GOW3_WARMUP_MEMORY=off|low` and `GOW3_WARMUP_KEEP=all|none` override (tests).
+- Game, low memory (issue #5, error 1450): **when Windows has little free memory, the game now commits its
+  guest memory as it allocates it** instead of all 5632 MiB at start. Windows charged the whole pool to RAM +
+  page file at once, whether the game used it or not (Killzone maps only 288 of the 1024 MiB flexible
+  span). With less than 6 GiB of free commit beyond the pool, or when Windows refuses the section twice, the
+  game creates it as a reserve section and commits each range as the game allocates it (game.log says "guest
+  memory is committed as the game allocates it" and counts every 512 MiB). If a later commit is refused, the
+  game gets a normal "out of memory" answer for that allocation, with the numbers in errors.log, instead of
+  failing before the title. PCs with room are unchanged (all at once, as before). `GOW3_LAZY_COMMIT=1` or `0`
+  forces it. Measured: a 64 MiB allocation charges +86 MiB of commit on demand, +5654 MiB all at once;
+  `GOW3_TEST_POOL_FAIL` is now 1 = retry works, 2 = falls back to commit on demand, 3 = clean exit 21.
+- Game, low memory: **the host staging buffers stop growing when Windows has under 2 GiB of free commit.** The
+  upload rings added a 16 MiB block whenever the GPU still held the others (1.9 GiB in the chapter 2 level
+  load) and gave them back after 50 s idle. Below the threshold the ring now waits for its oldest block and
+  trims after 2 s with 64 MiB kept; game.log says "Low free memory". PCs with room are unchanged.
+  `GOW3_HOST_LOW_MB=N` sets the threshold (0 off, 100000 forces it for testing).
+- Tools: `tools\commit_limit.py` (emulates a smaller Windows commit limit to test 16 GB / 8 GB PCs) and
+  `tools\ram_trace.ps1` (logs commit, working set and peaks of the game's processes every few seconds).
+
 - Game: **frame generation shows its generated frames again when HDR output is on** (reports: RTX 4080 SUPER,
   RTX 5080, issue #11). With DLSS or FSR 3.1 frame generation on, nothing was generated and the Pacing line
   showed as many presents as game frames: the frame generator was skipped whenever HDR output was on,
@@ -82,6 +100,14 @@ to build.
   every level without waiting for players (`tools/shader_coverage.ps1`, `GOW3_FLY_ROUTE`, `GOW3_FLY_RECORD`,
   `scripts/shader_cache_export.py`; see `docs/shader-coverage.md`). `scripts/shader_list_import.py` can now
   drop recipes whose shaders are not in the game files and extend `warmup/ship-locations.tsv`.
+- Render resolution **720p** is back for low-end graphics cards (a GTX 980M player ran out of video memory
+  in The Divide). It is the game's own 1280 x 720 patch (Lesca's, the only classic resolution patch kept):
+  launcher Display > Render resolution > 720p. The game draws at 1280 x 720, so it needs less video memory
+  and is softer; frame generation is off with it. The bigger classic sizes stay retired (HUD counters,
+  zoomed videos), and a saved "Classic" method still becomes DLSS.
+  Story videos and the Chapter 2 cutscene fill the whole picture at 720p (the game sized them from the
+  1280 x 720 render size but projected them with the fixed 1920 x 1080 menu matrix, so they covered only the
+  top left two thirds; the port now stretches that one draw). The in-game Render resolution row shows 1280 x 720.
 
 ## OWL 1.2.1 (2026-12-20)
 

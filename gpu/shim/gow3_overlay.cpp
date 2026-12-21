@@ -1106,9 +1106,14 @@ void PerformanceTab() {
             }
             InfoRow("Render resolution", text);
         } else {
-        // The classic game resolution patch is retired (run.py never applies it): sizes above
-        // 1080p go through the launcher (output resolution + FSR / DLSS quality).
-        InfoRow("Render resolution", "1920 x 1080 (higher: launcher > Graphics)");
+        // The 720p patch (run.py sets GOW3_GAME_720P) is the only classic game resolution left:
+        // sizes above 1080p go through the launcher (output resolution + FSR / DLSS quality).
+        const char* game_720p = std::getenv("GOW3_GAME_720P");
+        if (game_720p && game_720p[0] == '1') {
+            InfoRow("Render resolution", "1280 x 720 (low-end GPUs; change it in the launcher)");
+        } else {
+            InfoRow("Render resolution", "1920 x 1080 (higher: launcher > Graphics)");
+        }
         }
         }
         CheckRow("Game reads GPU data without waiting", s.stale_readback,

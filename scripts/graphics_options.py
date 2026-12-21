@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 RESOLUTIONS = ('native', '480p', '720p', '1440p', '1800p', '4K')
+RESOLUTION_PREFIX = 'Resolution Patch'
 DEFAULTS = {'render_resolution': 'native', 'deferred_readback': '1',
             'stale_readback': '1', 'async_shaders': '1'}
 
@@ -80,6 +81,15 @@ def prepare(config, state_path):
         state = {'last_good': options, 'attempt': False}
     Path(state_path).write_text(json.dumps(state, indent=2), encoding='utf-8')
     return options, reverted
+
+
+def patch_names(names, options):
+    """The launcher's patch list plus the game's own 720p patch when `options` choose 720p (the only
+    classic resolution patch kept, for low-end GPUs; the larger ones broke the HUD and videos)."""
+    names = [n for n in names if not n.startswith(RESOLUTION_PREFIX)]
+    if options['render_resolution'] == '720p':
+        names.append(f'{RESOLUTION_PREFIX} - 720p')
+    return names
 
 
 def restrict_to_available(names, available):
