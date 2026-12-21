@@ -44,6 +44,10 @@ WEB_TEXTS = {
         'sec_launcher': 'Launcher', 'sec_maint': 'Mantenimiento', 'sec_player': 'Jugador', 'sec_game': 'Juego',
         'sec_mouse': 'Mouse', 'sec_prompts': 'Interfaz', 'sec_pad': 'Mando', 'sec_pad_extra': 'Ajustes del mando',
         'sec_aiming': 'Puntería',
+        'sec_compat': 'Compatibilidad',
+        'overlays_off': 'Desactivar overlays',
+        'overlays_off_help': 'Solo para el juego: apaga las capas de Vulkan de otros programas (ReShade, RivaTuner, '
+                             'grabadores). Actívalo si la pantalla se queda negra o el juego se cierra.',
         'launcher_browser': 'Abrir este launcher en mi navegador',
         'launcher_browser_help': 'Úsalo si la ventana del launcher se queda negra. Es la misma página, abierta en tu '
                                  'navegador. Se aplica al abrir OWL de nuevo; al cerrar la pestaña, el launcher se cierra.',
@@ -177,6 +181,11 @@ WEB_TEXTS = {
         'sec_upscaling_sub': 'FSR, DLSS and quality modes', 'sec_image': 'Image quality',
         'sec_effects': 'Effects', 'sec_shaders': 'Shaders', 'sec_perf': 'Performance',
         'sec_launcher': 'Launcher', 'sec_maint': 'Maintenance', 'sec_player': 'Player', 'sec_game': 'Game',
+        'sec_compat': 'Compatibility',
+        'overlays_off': 'Turn off overlays',
+        'overlays_off_help': 'For the game only: turns off other programs\' Vulkan layers (ReShade, RivaTuner, '
+                             'recorders). Turn it on if the screen stays black or the game closes.',
+
         'launcher_browser': 'Open this launcher in my web browser',
         'launcher_browser_help': 'Use it if the launcher window stays black. It is the same page, opened in your web '
                                  'browser. It applies the next time you open OWL; closing the tab closes the launcher.',
@@ -511,6 +520,9 @@ class Api:
             ]},
             {'title': t('sec_effects'), 'help': t('effects_help'), 'grid': True, 'items': [
                 toggle(k, k) for k in ('motion_blur', 'depth_of_field', 'bloom', 'film_grain', 'camera_shake')]},
+            {'title': t('sec_compat'), 'items': [
+                toggle('overlays_off', 'overlays_off', 'overlays_off_help'),
+            ]},
         ]}
 
         buttons = {name: label for name, label, _, _ in c.BUTTONS}
@@ -655,7 +667,7 @@ class Api:
                     'mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
-                    'check_updates', 'game_language', 'menu_combo', 'graphics_preset',
+                    'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
                     'launcher_browser'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'

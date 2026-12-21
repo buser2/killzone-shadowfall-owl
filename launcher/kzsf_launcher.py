@@ -1072,7 +1072,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
-                     'graphics_preset': 'custom', 'launcher_browser': False}
+                     'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False}
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
 DISCORD_ID = '1580939961455218822'  # Buser's Discord application (OWL)
@@ -1587,6 +1587,9 @@ def game_env(settings, graphics, needs_update):
         'GOW3_DISCORD_DETAILS': DISCORD_DETAILS,
         'GOW3_DISCORD_IMAGE': DISCORD_IMAGE,
         'GOW3_SMART_PENDING': '1' if settings.get('smart_pending', True) else '0',
+        # "Turn off overlays" (Graphics): the Vulkan loader skips every implicit layer for the game only
+        # (ReShade, RivaTuner and recorder hooks), e.g. the black screen on Intel Arc with a ReShade layer.
+        **({'VK_LOADER_LAYERS_DISABLE': '~implicit~'} if settings.get('overlays_off') else {}),
 
         # Precompile: every cached pipeline built before the game, on all but two cores.
         'GOW3_PRECOMPILE': os.environ.get(

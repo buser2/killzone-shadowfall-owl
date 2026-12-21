@@ -27,7 +27,7 @@ DERIVED_INI = {'upscaler', 'frame_gen', 'output_res', 'live_resolution', 'jitter
 # settings.ini keys a copy from an earlier version lacks: what their absence means.
 INI_IMPLICIT = {'key_map': '', 'pad_map': '', 'light_strip': 'game', 'light_strip_color': '200,30,20'}
 # Keys launcher.json only has once the player touched them.
-LAUNCHER_IMPLICIT = {'frame_gen': 'off', 'ultrawide': 'off', 'dlc_dirs': []}
+LAUNCHER_IMPLICIT = {'frame_gen': 'off', 'ultrawide': 'off', 'dlc_dirs': [], 'overlays_off': False}
 
 
 TEXTS = {

@@ -37,9 +37,10 @@ DRIVER_URLS = {0x10de: 'https://www.nvidia.com/drivers/', 0x1002: 'https://www.a
                0x8086: 'https://www.intel.com/content/www/us/en/download-center/home.html'}
 WEBVIEW2_URL = 'https://developer.microsoft.com/microsoft-edge/webview2/'
 # Vulkan layers other programs add to every game; these are the ones worth closing when it misbehaves.
-# ReShade is not among them: the port supports it.
+# ReShade is not among them: the port supports it (RESHADE_LAYER below only adds a hint).
 SUSPECT_LAYERS = (('rtss', 'RivaTuner / MSI Afterburner'), ('overwolf', 'Overwolf'), ('mirillis', 'Mirillis Action!'),
                   ('bandicam', 'Bandicam'), ('bdcam', 'Bandicam'), ('fraps', 'Fraps'))
+RESHADE_LAYER = 'reshade'
 # Vulkan extensions vk_instance.cpp cannot run without.
 REQUIRED_EXTENSIONS = ('VK_KHR_swapchain', 'VK_KHR_push_descriptor', 'VK_EXT_vertex_attribute_divisor',
                        'VK_EXT_robustness2')
@@ -185,13 +186,19 @@ TEXTS = {
 
         'webview_title': 'Ventana del launcher',
         'webview_ok': 'Edge WebView2 {ver}.',
-        'webview_missing': 'Falta Edge WebView2, por eso el launcher no puede abrir su ventana. El juego funciona igual.',
+        'webview_missing': 'Falta Edge WebView2, así que el launcher se abre en tu navegador (la misma página). El '
+                           'juego funciona igual.',
         'webview_missing_fix': 'Instala «Edge WebView2 Runtime» de Microsoft y vuelve a abrir OWL.',
 
         'layers_title': 'Overlays y grabadores',
         'layers_none': 'Ningún programa conocido por dar problemas añade capas a Vulkan.',
         'layers_found': 'Estos programas se meten dentro del juego: {names}. A veces causan cierres o pantalla negra.',
-        'layers_fix': 'Si el juego se cierra o se ve negro, ciérralos (o desactiva su overlay) y prueba de nuevo.',
+        'layers_fix': 'Si el juego se cierra o se ve negro, ciérralos (o desactiva su overlay) y prueba de nuevo. '
+                      'También puedes activar «Desactivar overlays» en Gráficos, Compatibilidad: apaga esas capas '
+                      'solo para el juego.',
+        'layers_reshade': 'La capa de Vulkan de ReShade está registrada. El port la admite; si no usas ReShade y la '
+                          'pantalla se queda negra (por ejemplo en Intel Arc), activa «Desactivar overlays» en '
+                          'Gráficos, Compatibilidad.',
 
         'cpu_title': 'Procesador',
         'cpu_hybrid': 'Procesador híbrido (núcleos de rendimiento y de eficiencia). Windows reparte el juego solo; '
@@ -319,14 +326,20 @@ TEXTS = {
 
         'webview_title': 'Launcher window',
         'webview_ok': 'Edge WebView2 {ver}.',
-        'webview_missing': 'Edge WebView2 is missing, so the launcher cannot open its window. The game works the same.',
+        'webview_missing': 'Edge WebView2 is missing, so the launcher opens in your web browser (the same page). The '
+                           'game works the same.',
         'webview_missing_fix': 'Install Microsoft\'s "Edge WebView2 Runtime" and open OWL again.',
 
         'layers_title': 'Overlays and recorders',
         'layers_none': 'No program known to cause trouble adds Vulkan layers.',
         'layers_found': 'These programs load inside the game: {names}. They sometimes cause crashes or a black '
                         'screen.',
-        'layers_fix': 'If the game closes or stays black, close them (or turn their overlay off) and try again.',
+        'layers_fix': 'If the game closes or stays black, close them (or turn their overlay off) and try again. You '
+                      'can also turn on "Turn off overlays" in Graphics, Compatibility: it switches those layers off '
+                      'for the game only.',
+        'layers_reshade': 'ReShade\'s Vulkan layer is registered. The port supports it; if you do not use ReShade and '
+                          'the screen stays black (for example on Intel Arc), turn on "Turn off overlays" in '
+                          'Graphics, Compatibility.',
 
         'cpu_title': 'Processor',
         'cpu_hybrid': 'Hybrid processor (performance and efficiency cores). Windows schedules the game by itself; if '
@@ -850,10 +863,14 @@ def suspect_layers(paths):
 def check_layers(ctx):
     if os.name != 'nt':
         return None
-    names = suspect_layers(implicit_layers())
+    paths = implicit_layers()
+    names = suspect_layers(paths)
     if names:
         return ctx.check('layers', WARN, ctx.t('layers_found', names=', '.join(names)), ctx.t('layers_fix'))
+    if any(RESHADE_LAYER in path.lower() for path in paths):
+        return ctx.check('layers', OK, ctx.t('layers_none'), ctx.t('layers_reshade'))
     return ctx.check('layers', OK, ctx.t('layers_none'))
+
 
 
 def is_hybrid_cpu():
