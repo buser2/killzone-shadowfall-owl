@@ -4,6 +4,29 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## OWL 1.3 (unreleased)
+
+- Game: **frame generation shows its generated frames again when HDR output is on** (reports: RTX 4080 SUPER,
+  RTX 5080, issue #11). With DLSS or FSR 3.1 frame generation on, nothing was generated and the Pacing line
+  showed as many presents as game frames: the frame generator was skipped whenever HDR output was on,
+  because generated frames are SDR, and nothing said so. Now frame generation wins: HDR output is switched
+  off while it is on (game.log says "HDR output is off while frame generation is on", the Insert menu and the
+  launcher say it too) and comes back when frame generation is turned off. Real HDR together with frame
+  generation is a later piece of work. Measured on an RTX 4090, chapter 2, 144 Hz display: presents are
+  exactly 2.00 per game frame with DLSS and with FSR 3.1 frame generation.
+- Game: **the frame rate limit now counts the frames you see** while frame generation is on. A limit of 120
+  with 2x frame generation runs the game at 60 and shows 120; a limit of 60 runs the game at 30 (with 3x
+  or 4x, a third or a quarter). Before, the limit counted game frames, so a 60 limit with frame generation
+  silently showed up to 120 FPS and a display-capped limit added jitter. With no limit, the display's
+  refresh rate is the cap (a little under it, for the display's own timing). The Pacing line in game.log now
+  ends each frame-generation window with "(N shown per game frame)".
+- Launcher and Insert menu: **Frames generated** (2x / 3x / 4x) next to Frame generation, for DLSS. Only a
+  GeForce RTX 50 (DLSS multi frame generation) offers more than 2x; on any other card the row shows 2x and
+  is greyed. Not tested above 2x: no RTX 50 card was available. Changing it in the Insert menu applies at
+  once and is kept by the launcher.
+- Game: the Insert menu's Frame generation list offered "DLSS" on cards that cannot generate frames (its
+  check on the card's limit was off by one); it now offers it only where DLSS frame generation is available.
+
 ## OWL 1.2.1 (2026-12-20)
 
 - Launcher: **a backup for PCs where the launcher window stays black** (Edge WebView2 problems; reported on an
