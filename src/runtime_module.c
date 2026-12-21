@@ -8,6 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #define ERR(n) ((int32_t)(UINT32_C(0x80020000)|(n)))
 #define MAX_MODULES 8
@@ -93,10 +96,56 @@ static Module *from_handle(int32_t handle) {
     return handle>=HANDLE_BASE && index<module_count ? &modules[index] : NULL;
 }
 
+/* Copies a guest C string into out without trusting the pointer: a guest that passes a bad
+ * address (a failed call's -1 used as a pointer) must not fault inside the C runtime while the
+ * binding prints it. Returns 0 when the pointer is NULL or not readable (out then holds ""), else
+ * 1 with out NUL-terminated (a string longer than size-1 is cut). Windows asks the OS page by
+ * page; other hosts have no equivalent here and trust non-NULL pointers. */
+static int guest_string(const char *p,char *out,size_t size) {
+    out[0]=0;
+    if (!p) return 0;
+#ifdef _WIN32
+    size_t i=0;
+    while (i<size-1) {
+        MEMORY_BASIC_INFORMATION mbi;
+        uintptr_t at=(uintptr_t)p+i;
+        if (!VirtualQuery((const void *)at,&mbi,sizeof(mbi)) || mbi.State!=MEM_COMMIT ||
+            (mbi.Protect&(PAGE_NOACCESS|PAGE_GUARD)) ||
+            !(mbi.Protect&(PAGE_READONLY|PAGE_READWRITE|PAGE_WRITECOPY|PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY))) {
+            out[i]=0; return 0;
+        }
+        uintptr_t end=(uintptr_t)mbi.BaseAddress+mbi.RegionSize;
+        for (; at<end && i<size-1; ++at,++i) {
+            out[i]=*(const char *)at;
+            if (!out[i]) return 1;
+        }
+    }
+    out[i]=0;
+    return 1;
+#else
+    strncpy(out,p,size-1); out[size-1]=0;
+    return 1;
+#endif
+}
+/* The one-line diagnostic for a bad guest pointer; stdout goes to game.log, stderr to errors.log. */
+static void report_bad_pointer(const char *call,const char *what,const void *pointer,const void *caller) {
+    unsigned long long from=(unsigned long long)((uintptr_t)caller-runtime_image_start);
+    printf("Runtime: %s called with an unreadable %s pointer 0x%llx from guest address 0x%llx\n",
+           call,what,(unsigned long long)(uintptr_t)pointer,from);
+    fprintf(stderr,"Runtime: %s called with an unreadable %s pointer 0x%llx from guest address 0x%llx\n",
+            call,what,(unsigned long long)(uintptr_t)pointer,from);
+    fflush(stdout);
+}
+
 static ABI int32_t load_start_module(const char *path,uint64_t args,const void *argp,uint32_t flags,
                                      const void *options,int32_t *result) {
     (void)args; (void)argp; (void)options;
-    if (!path) return ERR(14);
+    char name[512];
+    if (!guest_string(path,name,sizeof name)) {
+        report_bad_pointer("sceKernelLoadStartModule","path",path,__builtin_return_address(0));
+        return ERR(14); /* EFAULT */
+    }
+    path=name; /* the checked copy: find_module and the log lines below read this, not guest memory */
     if (flags) { fprintf(stderr,"STOP: sceKernelLoadStartModule flags 0x%x\n",flags); exit(21); }
     pthread_mutex_lock(&lock);
     Module *m=find_module(path);
@@ -125,7 +174,13 @@ static ABI int32_t stop_unload_module(int32_t handle,uint64_t args,const void *a
 static ABI int32_t module_dlsym(int32_t handle,const char *symbol,void **address) {
     Module *m=from_handle(handle);
     if (!m) return ERR(3);
-    if (!symbol || !address) return ERR(22);
+    char name[256];
+    if (!address) return ERR(22);
+    if (!guest_string(symbol,name,sizeof name)) {
+        if (symbol) { report_bad_pointer("sceKernelDlsym","symbol name",symbol,__builtin_return_address(0)); return ERR(14); }
+        return ERR(22);
+    }
+    symbol=name;
     char nid[12];
     symbol_nid(symbol,nid);
     const RuntimeDynamicExport *e=find_export(m,nid);

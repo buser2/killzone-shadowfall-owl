@@ -101,6 +101,25 @@ StagingBufferRef StagingBufferPool::RequestFromRing(Ring& ring, u64 size, u64 al
         }
     }
 
+    if (!best && type == MemoryType::DeviceLocal && !ring.blocks.empty() && instance.CanReportMemoryUsage() &&
+        instance.GetDeviceMemoryUsage() >= instance.GetTotalMemoryBudget() / 4 * 3) {
+        // gow3 (issue #18, 8 GB cards): this ring grew by a 16 MiB block whenever the GPU still
+        // held the others, 122 blocks (1.9 GiB) in the level load of chapter 2, and nothing is
+        // trimmed while submissions are slow, so the device filled up and the next allocation
+        // failed. Close to the budget it waits for the block the GPU finished with first.
+        size_t oldest = 0;
+        for (size_t i = 1; i < ring.blocks.size(); ++i) {
+            if (ring.blocks[i].buffer->LastTick() < ring.blocks[oldest].buffer->LastTick()) {
+                oldest = i;
+            }
+        }
+        if (const auto offset = ring.blocks[oldest].buffer->Reserve(size, alignment, true)) {
+            ring.current = oldest;
+            best = &ring.blocks[oldest];
+            best_offset = *offset;
+        }
+    }
+
     if (!best) {
         best = &ring.blocks.emplace_back(Block{
             .buffer =
