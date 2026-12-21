@@ -263,6 +263,9 @@ def main():
             names = graphics_options.restrict_to_available(names, patches.available_patches(profile[1], profile[2]))
             env['GOW3_PATCHES'] = ';'.join(names)
             env['GOW3_PATCHES_ONLY'] = '1'
+            # The port stretches the story videos for the 720p patch (gpu rasterizer MovieNeedsStretch).
+            env['GOW3_GAME_720P'] = '1' if f'{graphics_options.RESOLUTION_PREFIX} - 720p' in names else '0'
+            derived.append('GOW3_GAME_720P')
         (out / 'patch_status.json').unlink(missing_ok=True)
         run_script('patches.py', '--out', out, '--extra', env.get('GOW3_PATCHES', ''), '--game-dir', game,
                    '--patches-dir', env.get('GOW3_PATCHES_DIR', data / 'patches'),

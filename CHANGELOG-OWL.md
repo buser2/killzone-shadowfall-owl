@@ -77,6 +77,9 @@ to build.
   launcher Display > Render resolution > 720p. The game draws at 1280 x 720, so it needs less video memory
   and is softer; frame generation is off with it. The bigger classic sizes stay retired (HUD counters,
   zoomed videos), and a saved "Classic" method still becomes DLSS.
+  Story videos and the Chapter 2 cutscene fill the whole picture at 720p (the game sized them from the
+  1280 x 720 render size but projected them with the fixed 1920 x 1080 menu matrix, so they covered only the
+  top left two thirds; the port now stretches that one draw). The in-game Render resolution row shows 1280 x 720.
 
 ## OWL 1.2.1 (2026-12-20)
 
