@@ -16,6 +16,11 @@ to build.
   failing before the title. PCs with room are unchanged (all at once, as before). `GOW3_LAZY_COMMIT=1` or `0`
   forces it. Measured: a 64 MiB allocation charges +86 MiB of commit on demand, +5654 MiB all at once;
   `GOW3_TEST_POOL_FAIL` is now 1 = retry works, 2 = falls back to commit on demand, 3 = clean exit 21.
+- Game, low memory: **the host staging buffers stop growing when Windows has under 2 GiB of free commit.** The
+  upload rings added a 16 MiB block whenever the GPU still held the others (1.9 GiB in the chapter 2 level
+  load) and gave them back after 50 s idle. Below the threshold the ring now waits for its oldest block and
+  trims after 2 s with 64 MiB kept; game.log says "Low free memory". PCs with room are unchanged.
+  `GOW3_HOST_LOW_MB=N` sets the threshold (0 off, 100000 forces it for testing).
 - Tools: `tools\commit_limit.py` (emulates a smaller Windows commit limit to test 16 GB / 8 GB PCs) and
   `tools\ram_trace.ps1` (logs commit, working set and peaks of the game's processes every few seconds).
 
