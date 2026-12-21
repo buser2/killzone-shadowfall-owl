@@ -24,6 +24,8 @@ import webbrowser
 from struct import error as struct_error
 from typing import NamedTuple
 
+import kzsf_vram
+
 OK, WARN, PROBLEM = 'ok', 'warn', 'problem'
 SEVERITY = {PROBLEM: 0, WARN: 1, OK: 2}
 MANIFEST = Path(__file__).resolve().parent / 'data' / 'kz_files_0181.tsv.gz'
@@ -32,9 +34,10 @@ MAX_PATH = 260
 GB = 1 << 30
 CACHE_SIZE = 10 * GB        # the shader cache and prepared image at their largest
 DISK_MINIMUM = 2 * GB
-MIN_VRAM_MB = 3800          # "4 GB" cards report a little less
-BIG_OUTPUT_VRAM_MB = 7500   # 1800p and 4K want 8 GB
-PACK_VRAM_MB = {'balanced': 7500, 'best': 12000}  # as kzsf_texpack.suggested_preset
+# The limits are in launcher/data/vram_tiers.json (kzsf_vram), one table for the greyed-out options too.
+MIN_VRAM_MB = kzsf_vram.load_table()['warn_below_mb']  # "4 GB" cards report a little less
+BIG_OUTPUT_VRAM_MB = kzsf_vram.limit('render_resolution', '4K').get('min_mb', 7500)  # 1800p and 4K want 8 GB
+PACK_VRAM_MB = {k: kzsf_vram.pack_min_mb(k) for k in ('balanced', 'best') if kzsf_vram.pack_min_mb(k)}
 DRIVER_URLS = {0x10de: 'https://www.nvidia.com/drivers/', 0x1002: 'https://www.amd.com/support',
                0x8086: 'https://www.intel.com/content/www/us/en/download-center/home.html'}
 WEBVIEW2_URL = 'https://developer.microsoft.com/microsoft-edge/webview2/'
@@ -203,6 +206,15 @@ TEXTS = {
 
         'vram_title': 'Memoria de video',
         'vram_ok': '{gb} GB: suficiente para los ajustes elegidos.',
+        'vram_tier': '{gb} GB{chosen} (nivel {tier}). {limits}',
+        'vram_tier_chosen': ', presupuesto elegido por ti',
+        'vram_tier_greyed': 'Las opciones que piden más memoria están en gris en Gráficos.',
+        'vram_tier_override': 'Tienes «Sé lo que hago» activado: nada está en gris.',
+        'vram_tier_free': 'Nada está en gris.',
+        'vram_shared': '{name}: memoria compartida con el sistema (hasta {gb} GB para video); no se sabe cuánta es de video, así que nada se pone en gris.',
+        'vram_shared_fix': 'Si sabes cuánta memoria de video quieres usar, elige un presupuesto en Gráficos.',
+        'vram_options': '{gb} GB, y estas opciones piden más: {names}.',
+        'vram_options_fix': 'Elige otras en Gráficos (ahí están en gris), o sube el presupuesto de memoria de video.',
         'vram_low': '{gb} GB: menos de los 4 GB que el juego necesita como mínimo.',
         'vram_preset': '{gb} GB, y el ajuste «{preset}» está pensado para más (para tu tarjeta: «{auto}»).',
         'vram_resolution': '{gb} GB, y la resolución de salida {res} pide unos 8 GB.',
@@ -402,6 +414,15 @@ TEXTS = {
 
         'vram_title': 'Video memory',
         'vram_ok': '{gb} GB: enough for the chosen settings.',
+        'vram_tier': '{gb} GB{chosen} (tier {tier}). {limits}',
+        'vram_tier_chosen': ', budget chosen by you',
+        'vram_tier_greyed': 'Options that need more memory are greyed out under Graphics.',
+        'vram_tier_override': '"I know what I\'m doing" is on: nothing is greyed out.',
+        'vram_tier_free': 'Nothing is greyed out.',
+        'vram_shared': '{name}: memory shared with the system (up to {gb} GB for video); the video part cannot be known, so nothing is greyed out.',
+        'vram_shared_fix': 'If you know how much video memory you want to use, pick a budget under Graphics.',
+        'vram_options': '{gb} GB, and these options want more: {names}.',
+        'vram_options_fix': 'Pick others under Graphics (they are greyed out there), or raise the video memory budget.',
         'vram_low': '{gb} GB: less than the 4 GB the game needs at least.',
         'vram_preset': '{gb} GB, and the "{preset}" preset is meant for more (for your card: "{auto}").',
         'vram_resolution': '{gb} GB, and the {res} output resolution wants about 8 GB.',
@@ -850,9 +871,37 @@ def driver_text(vendor, version):
     return api_text(version)
 
 
+def device_budget(vk, handle, memory, available):
+    """Bytes of device-local memory this program may use now (VK_EXT_memory_budget: the heaps' budget
+    after the desktop's and other programs' share), the sum over the device-local heaps; 0 when the
+    driver does not report it. `memory` is the VkPhysicalDeviceMemoryProperties already read."""
+    if not available:
+        return 0
+    try:
+        u32, pointer = ctypes.c_uint32, ctypes.c_void_p
+        # VkPhysicalDeviceMemoryBudgetPropertiesEXT: sType, pNext, heapBudget[16], heapUsage[16] (u64)
+        budget = ctypes.create_string_buffer(16 + 16 * 8 * 2)
+        u32.from_buffer(budget, 0).value = 1000237000
+        # VkPhysicalDeviceMemoryProperties2: sType, pNext, VkPhysicalDeviceMemoryProperties (520 bytes)
+        props = ctypes.create_string_buffer(16 + 520 + 8)
+        u32.from_buffer(props, 0).value = 1000059006
+        pointer.from_buffer(props, 8).value = ctypes.addressof(budget)
+        vk.vkGetPhysicalDeviceMemoryProperties2.argtypes = [pointer, pointer]
+        vk.vkGetPhysicalDeviceMemoryProperties2.restype = None
+        vk.vkGetPhysicalDeviceMemoryProperties2(handle, props)
+        total = 0
+        for i in range(min(u32.from_buffer(memory, 260).value, 16)):
+            if u32.from_buffer(memory, 264 + 16 * i + 8).value & 1:  # DEVICE_LOCAL
+                total += ctypes.c_uint64.from_buffer(budget, 16 + 8 * i).value
+        return total
+    except (AttributeError, OSError, ValueError):
+        return 0
+
+
 def query_vulkan():
     """{'error': '' | 'no_loader' | 'no_driver', 'devices': [{name, type, api, vendor, driver, vram_mb,
-    missing}]}. Runs in the probe process: loading drivers and layers can crash."""
+    budget_mb, missing}]}. vram_mb is the biggest device-local heap, budget_mb the device-local budget now
+    (VK_EXT_memory_budget, 0 without it). Runs in the probe process: loading drivers and layers can crash."""
     try:
         vk = ctypes.WinDLL('vulkan-1.dll') if os.name == 'nt' else ctypes.CDLL('libvulkan.so.1')
     except OSError:
@@ -907,12 +956,32 @@ def query_vulkan():
             vk.vkEnumerateDeviceExtensionProperties(handle, None, ctypes.byref(amount), table)
             extensions = {table.raw[260 * i:260 * i + 256].split(b'\0')[0].decode('ascii', 'replace')
                           for i in range(amount.value)}
+            budget = device_budget(vk, handle, memory, 'VK_EXT_memory_budget' in extensions)
             devices.append({'name': name, 'type': kind, 'api': api, 'vendor': vendor, 'driver': driver,
-                            'vram_mb': vram >> 20,
+                            'vram_mb': vram >> 20, 'budget_mb': budget >> 20,
                             'missing': [e for e in REQUIRED_EXTENSIONS if e not in extensions]})
     finally:
         vk.vkDestroyInstance(instance, None)
-    return {'error': '', 'devices': devices}
+    return {'error': '', 'devices': fake_devices(devices)}
+
+
+def fake_devices(devices):
+    """KZSF_FAKE_GPU='name|type|MB|budget MB' (type 2 discrete, 1 integrated; budget optional; several cards
+    separated by ';'): pretend this PC has these cards, to see the launcher's video memory options on a card that
+    is not here (tests, screenshots). Unset: the real cards."""
+    text = os.environ.get('KZSF_FAKE_GPU', '').strip()
+    if not text:
+        return devices
+    fake = []
+    for entry in text.split(';'):
+        try:
+            name, kind, mb, *rest = [part.strip() for part in entry.split('|')]
+            fake.append({'name': name, 'type': int(kind), 'api': (1 << 22) | (3 << 12) | 280, 'vendor': 0x10de,
+                         'driver': 0, 'vram_mb': int(mb), 'budget_mb': int(rest[0]) if rest and rest[0] else 0,
+                         'missing': []})
+        except ValueError:
+            return devices
+    return fake
 
 
 def probe_main(args):
@@ -956,8 +1025,15 @@ def gpu_info(core, fresh=False):
 
 
 def prefetch(core):
-    """Asks in the background, so PLAY does not wait for it."""
-    threading.Thread(target=gpu_info, args=(core,), daemon=True).start()
+    """Asks in the background, so PLAY does not wait for it. The thread (join it to wait for the answer)."""
+    thread = threading.Thread(target=gpu_info, args=(core,), daemon=True)
+    thread.start()
+    return thread
+
+
+def probe_result():
+    """The probe's answer if it already came, else None (never waits)."""
+    return _probe_result
 
 
 def game_gpu(devices):
@@ -1010,17 +1086,28 @@ def active_texture_pack(core):
     return name, next((k for k, v in core.kzsf_texpack.PACK_NAMES.items() if v == name), '')
 
 
+def chosen_vram_options(ctx):
+    """[(group, value)] of the video memory limited options the player has chosen."""
+    chosen = [('render_resolution', ctx.graphics.get('render_resolution', 'native')),
+              ('res_method', ctx.settings.get('res_method', 'upscale')),
+              ('frame_gen', ctx.settings.get('frame_gen', 'off'))]
+    if ctx.settings.get('frame_gen') == 'dlss':
+        chosen.append(('frame_gen_multiplier', str(ctx.settings.get('frame_gen_multiplier', '2'))))
+    return chosen
+
+
 def check_vram(ctx):
     core = ctx.core
-    device = game_gpu(ctx.gpu().get('devices', []))
-    if device is not None:
-        if device['type'] != 2:  # integrated: shared memory, the graphics card check speaks
-            return None
-        name, mb = device['name'], device['vram_mb']
-    else:
-        name, mb = core.graphics_card()
-    if not mb:
+    devices = ctx.gpu().get('devices', [])
+    info = kzsf_vram.detect(devices, core.graphics_card())
+    mb, source = kzsf_vram.budget_mb(ctx.graphics.get('vram_budget', 'auto'), info)
+    if mb is None:
+        if info['kind'] == 'integrated':  # shared memory (Steam Deck, laptop APU): only a warning, nothing greyed out
+            return ctx.check('vram', WARN, ctx.t('vram_shared', name=info['name'] or '?',
+                                                 gb=kzsf_vram.gb_text(info['shared_mb'] or 8192)),
+                             ctx.t('vram_shared_fix'))
         return None
+    name = info['name']
     gb = round(mb / 1024)
     if mb < MIN_VRAM_MB:
         return ctx.check('vram', WARN, ctx.t('vram_low', gb=gb), ctx.t('vram_low_fix'))
@@ -1038,6 +1125,24 @@ def check_vram(ctx):
     resolution = ctx.graphics.get('render_resolution')
     if resolution in ('1800p', '4K') and mb < BIG_OUTPUT_VRAM_MB and ctx.settings.get('ultrawide', 'off') == 'off':
         return ctx.check('vram', WARN, ctx.t('vram_resolution', gb=gb, res=resolution), ctx.t('vram_resolution_fix'))
+    # The other greyed-out options (resolution below 1800p, upscaler, frame generation) the player kept.
+    table = kzsf_vram.load_table()
+    names = []
+    for group, value in chosen_vram_options(ctx):
+        state = kzsf_vram.option_state(group, value, mb, source, core.LANG, False, table)
+        if state['off']:
+            names.append(f"{value} ({state['short']})")
+    if names:
+        return ctx.check('vram', WARN, ctx.t('vram_options', gb=gb, names=', '.join(names)), ctx.t('vram_options_fix'))
+    tier = kzsf_vram.summary(info, ctx.graphics.get('vram_budget', 'auto'), core.LANG)['tier']
+    if tier:
+        override = bool(ctx.settings.get('vram_override'))
+        limits = ctx.t('vram_tier_override' if override else 'vram_tier_greyed' if any(
+            kzsf_vram.option_state(g, v, mb, source, core.LANG, False, table)['off']
+            for g, entries in table['options'].items() for v in entries) else 'vram_tier_free')
+        return ctx.check('vram', OK, ctx.t('vram_tier', gb=kzsf_vram.gb_text(mb),
+                                           chosen=ctx.t('vram_tier_chosen') if source == 'chosen' else '', tier=tier,
+                                           limits=limits))
     return ctx.check('vram', OK, ctx.t('vram_ok', gb=gb))
 
 

@@ -111,6 +111,8 @@ async function setValue(key, value) {
   if (r && typeof r === 'object' && r.values) {
     S.values = r.values;
     if (r.shader) S.shader = r.shader;
+    if (r.pages) S.pages = r.pages;      // the video memory budget changes which options are greyed out
+    if (r.vram) S.vram = r.vram;
     renderPage();
     return;
   }
@@ -135,7 +137,16 @@ function selectControl(item) {
   const sel = h('select', { disabled: !!item.disabled, onchange: () => {
     const opt = item.options[sel.selectedIndex];
     setValue(item.key, opt[0]);
-  } }, item.options.map(([v, label]) => h('option', { selected: String(S.values[item.key]) === String(v) }, label)));
+  } }, item.options.map(([v, label, st]) => {
+    // st (video memory, kzsf_vram.option_state): off = greyed out, warn = tight / unlocked; why = the reason.
+    st = st || {};
+    const cls = st.off ? 'vram-off' : st.warn ? 'vram-warn' : '';
+    return h('option', { selected: String(S.values[item.key]) === String(v), disabled: !!st.off, title: st.why || '',
+                         class: cls }, st.short ? `${label} (${st.short})` : label);
+  }));
+  // The reason of the chosen option, also when it is the greyed one (a setting saved before the card was measured).
+  const chosen = item.options.find(o => String(o[0]) === String(S.values[item.key]));
+  sel.title = (chosen && chosen[2] && chosen[2].why) || '';
   return h('div.select', sel);
 }
 
@@ -228,7 +239,8 @@ function row(item) {
       return h('div.row.wide', h('div', h('div.row-label', item.label), helpText(item.help)), h('div.control', control));
   }
   if (item.type === 'toggle') wide = true;
-  return h(`div.row${wide ? '.wide' : ''}`, h('div', h('div.row-label', item.label), helpText(item.help)), h('div.control', control));
+  return h(`div.row${wide ? '.wide' : ''}`, h('div', h('div.row-label', item.label), helpText(item.help),
+    item.vram_note ? h('div.vram-note', item.vram_note) : null), h('div.control', control));
 }
 
 function card(section) {

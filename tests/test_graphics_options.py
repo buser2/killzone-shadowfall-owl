@@ -21,7 +21,7 @@ class GraphicsOptionsTest(unittest.TestCase):
         options, reverted = g.prepare(self.ini, self.state)
         self.assertFalse(reverted)
         self.assertEqual(options, {'render_resolution': 'native', 'deferred_readback': '1', 'stale_readback': '1',
-                                   'async_shaders': '1'})
+                                   'async_shaders': '1', 'vram_budget': 'auto'})
 
     def test_corrupt_state_file_preserves_current_settings(self):
         self.ini.write_text('render_resolution=1440p\ndeferred_readback=0\n', encoding='utf-8')
@@ -76,6 +76,15 @@ class GraphicsOptionsTest(unittest.TestCase):
     def test_environment(self):
         env = g.environment(g.startup_options({'stale_readback': '0'}))
         self.assertEqual(env, {'GOW3_DEFERRED_READBACK': '1', 'GOW3_STALE_READBACK': '0', 'GOW3_ASYNC_SHADERS': '1'})
+
+    def test_video_memory_budget_reaches_the_environment(self):
+        # 'auto' sets nothing; a number is MB (a plain 4 / '4 GB' is GB); anything else is auto.
+        self.assertNotIn('GOW3_VRAM_BUDGET_MB', g.environment(g.startup_options({})))
+        for text, expected in (('4096', '4096'), ('4', '4096'), ('4 GB', '4096'), ('6144', '6144'), ('0', 'auto'),
+                               ('lots', 'auto'), ('-3', 'auto'), ('999999', 'auto'), ('', 'auto')):
+            options = g.startup_options({'vram_budget': text})
+            self.assertEqual(options['vram_budget'], expected, text)
+            self.assertEqual(g.environment(options).get('GOW3_VRAM_BUDGET_MB', 'auto'), expected, text)
 
 
 if __name__ == '__main__':

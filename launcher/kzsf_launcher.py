@@ -36,6 +36,7 @@ import kzsf_trophy
 import kzsf_texpack
 import kzsf_undo
 import kzsf_update
+import kzsf_vram
 
 WINDOWS = sys.platform == 'win32'
 if WINDOWS:
@@ -1074,6 +1075,9 @@ GRAPHICS_DEFAULTS = {
     'cheat_chapters': '0',
     'hdr_output': '0', 'hdr_paper_white': '200', 'reflex': '0', 'smaa': '0',
     'frame_pacer': '1', 'fast_loading': '1', 'present_mode': 'auto',
+    # Video memory budget: 'auto' or MB (2048 / 3072 / 4096 / 6144 / 8192). run.py passes a number to the
+    # game as GOW3_VRAM_BUDGET_MB; the game does not read it yet, today it only drives the launcher's advice.
+    'vram_budget': 'auto',
 }
 # The swapchain's present mode (vk_swapchain.cpp); 'auto' follows vsync and frame generation.
 PRESENT_MODES = ('auto', 'fifo', 'mailbox', 'immediate')
@@ -1092,7 +1096,8 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
-                     'frame_gen_multiplier': '2'}
+                     'frame_gen_multiplier': '2',
+                     'vram_override': False}  # "I know what I'm doing": greyed-out video memory limits unlocked
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
 DISCORD_ID = '1580939961455218822'  # Buser's Discord application (OWL)
@@ -1186,8 +1191,8 @@ def auto_preset(card=None):
     upper = name.upper()
     method = ('native' if is_radeon_rdna12(name) else 'dlss' if 'RTX' in upper else
               'fsr4' if re.search(r'RX\s*9\d{3}', upper) else 'upscale')
-    preset = ('ultra' if mb >= 16000 else 'high' if mb >= 10000 else 'medium' if mb >= 6000 else
-              'low' if mb else 'medium')
+    # The limits are in launcher/data/vram_tiers.json (kzsf_vram), the same table that greys out options.
+    preset = kzsf_vram.preset_for(mb) if mb else 'medium'
     return preset, method
 
 
@@ -1501,6 +1506,7 @@ def load_graphics():
         values['frames_queued'] = '1'
     if values['reflex'] not in ('0', '1', '2'):
         values['reflex'] = '0'
+    values['vram_budget'] = kzsf_vram.normalize_budget(values['vram_budget'])
     try:  # the in-game menu's range, in the launcher slider's steps
         values['hdr_paper_white'] = str(min(500, max(80, round(int(values['hdr_paper_white']) / 10) * 10)))
     except ValueError:

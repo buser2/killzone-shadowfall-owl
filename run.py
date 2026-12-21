@@ -177,6 +177,9 @@ def main():
     else:
         env.pop('GOW3_RENDER_RES', None)
     env.update(graphics_options.environment(graphics))
+    if graphics.get('vram_budget', 'auto') != 'auto':
+        print(f"Graphics: video memory budget {graphics['vram_budget']} MB passed as GOW3_VRAM_BUDGET_MB "
+              '(this build of the game does not read it yet: no effect on memory use)', flush=True)
     if not env.get('GOW3_FSR411_DIR') and not (PORT / 'fsr4_411').is_dir() and (data / 'fsr4_411').is_dir():
         env['GOW3_FSR411_DIR'] = str(data / 'fsr4_411')
 
