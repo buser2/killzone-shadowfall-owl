@@ -447,5 +447,47 @@ class PageTests(unittest.TestCase):
         self.assertEqual(self.greyed(self.item(events[0][1], 'render_resolution')), [])
 
 
+class WarmupTests(unittest.TestCase):
+    """The launcher's note on the game's shader warm-up rule (free commit 12000 / 14000 MiB, free RAM 2500)."""
+
+    def test_edges(self):
+        for free, mode in ((0, 'skip'), (11999, 'skip'), (12000, 'light'), (13999, 'light'), (14000, 'light'),
+                           (14001, 'keep'), (60000, 'keep')):
+            self.assertEqual(health.warmup_mode(free), mode, free)
+
+    def test_little_free_ram_is_light_even_with_commit_to_spare(self):
+        self.assertEqual(health.warmup_mode(40000, 2500), 'light')
+        self.assertEqual(health.warmup_mode(40000, 2501), 'keep')
+        self.assertEqual(health.warmup_mode(11000, 99999), 'skip')
+
+    def with_memory(self, commit_free, ram_free=16000, lang='en'):
+        status = {'ram': 32000, 'commit_limit': 60000, 'commit_free': commit_free, 'ram_free': ram_free}
+        return mock.patch.multiple('guest_memory', memory_status=lambda: status), mock.patch.object(core, 'LANG', lang)
+
+    def test_note_and_check_text(self):
+        import guest_memory  # noqa: F401
+        for lang, word in (('en', 'warm-up'), ('es', 'precompilación')):
+            for free, mode in ((11999, 'skip'), (12000, 'light'), (14001, None)):
+                a, b = self.with_memory(free, lang=lang)
+                with a, b:
+                    note = health.warmup_note(core)
+                    ctx = health.Context(core, {'game_dir': ''}, {}, 'web', {'error': '', 'devices': []})
+                    result = health.check_warmup(ctx)
+                if mode is None:
+                    self.assertEqual(note, '')       # fine: nothing is shown
+                    self.assertIsNone(result)
+                else:
+                    self.assertIn(word, note)
+                    self.assertIn(str(round(free / 1024, 1)), note)
+                    self.assertEqual(result.status, 'warn')
+                    self.assertNotIn('\n', note)
+                    self.assertNotIn('will be smooth', note.lower())  # no promise of smoothness
+
+    def test_no_memory_reading_shows_nothing(self):
+        with mock.patch('guest_memory.memory_status', return_value=None):
+            self.assertEqual(health.warmup_note(core), '')
+            self.assertIsNone(health.warmup_state(core))
+
+
 if __name__ == '__main__':
     unittest.main()

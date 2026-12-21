@@ -803,8 +803,10 @@ function renderBar() {
   let dot = g.level;
   if (ui.status && ui.status.text) { text = ui.status.text; dot = ui.status.busy ? 'busy' : 'ok'; }
   else if (S.playing) { text = T('preparing'); dot = 'busy'; }
+  // Free memory is low: the game's shader warm-up will run lighter or not at all (a snapshot, no promise).
   bar.replaceChildren(
-    h('div.status', h(`span.dot.${dot}`), h('span', text)),
+    h('div.status-col', h('div.status', h(`span.dot.${dot}`), h('span', text)),
+      S.warmup ? h('div.warmup-note', { title: S.warmup }, S.warmup) : null),
     h('button.play', { disabled: S.playing || !g.ok || (ui.status && ui.status.busy), onclick: play },
       S.playing ? T('playing') : T('play')));
 }

@@ -241,6 +241,14 @@ TEXTS = {
                     '10 GB.',
         'disk_full': 'Quedan solo {free} libres en la unidad de OWL: la caché y las partidas pueden fallar.',
         'disk_fix': 'Libera espacio en esa unidad o mueve OWL a otra.',
+        'warmup_title': 'Precompilación de shaders',
+        'warmup_skip': 'Ahora hay poca memoria libre ({free} GB). La precompilación de shaders se omitirá, así que el juego puede '
+                       'dar más tirones la primera vez que pases por cada zona. No impide que el juego funcione. Cerrar otros '
+                       'programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar.)',
+        'warmup_light': 'Ahora hay algo poca memoria libre ({free} GB). La precompilación de shaders será más ligera, así que el '
+                        'juego puede dar más tirones la primera vez que pases por algunas zonas. No impide que el juego '
+                        'funcione. Cerrar otros programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar.)',
+        'warmup_fix': 'Cierra otros programas (navegador, otros juegos) antes de jugar.',
         'memory_title': 'Memoria virtual de Windows',
         'memory_ok': 'Hay {free} GB libres de memoria virtual (RAM + archivo de paginación): suficiente.',
         'memory_low': 'Solo hay {free} GB libres de memoria virtual de Windows (RAM + archivo de paginación) y el '
@@ -448,6 +456,14 @@ TEXTS = {
         'disk_low': '{free} free on the OWL drive; the shader cache can grow to about 10 GB.',
         'disk_full': 'Only {free} free on the OWL drive: the cache and your saves can fail.',
         'disk_fix': 'Free up space on that drive or move OWL to another one.',
+        'warmup_title': 'Shader warm-up',
+        'warmup_skip': 'Free memory is low right now ({free} GB). The shader warm-up will be skipped, so the game may stutter '
+                       'more the first time through each area. It will not stop the game from running. Closing other '
+                       'programs helps. (A snapshot: the game checks again when it starts.)',
+        'warmup_light': 'Free memory is a little low right now ({free} GB). The shader warm-up will run lighter, so the game '
+                        'may stutter more the first time through some areas. It will not stop the game from running. '
+                        'Closing other programs helps. (A snapshot: the game checks again when it starts.)',
+        'warmup_fix': 'Close other programs (browser, other games) before playing.',
         'memory_title': 'Windows virtual memory',
         'memory_ok': '{free} GB of virtual memory (RAM + page file) free: enough.',
         'memory_low': 'Only {free} GB of Windows virtual memory (RAM + page file) is free and the game needs about '
@@ -832,6 +848,50 @@ def check_disk(ctx):
     if free < CACHE_SIZE and free + sum(core.folder_size(p) for p in core.cache_paths()) < CACHE_SIZE:
         return ctx.check('disk', WARN, ctx.t('disk_low', free=text), ctx.t('disk_fix'), 'open_folder')
     return ctx.check('disk', OK, ctx.t('disk_ok', free=text))
+
+
+# The shader warm-up's rule in the game (gpu/shadps4 .../vk_warmup_files.h LowCommitMiB / KeepCommitMiB /
+# KeepRamMiB), read once at game start from the whole system's free commit (RAM + page file - what is committed):
+# under 12000 MiB no warm-up, 12000..14000 the warm-up fills the driver cache but keeps nothing alive, above
+# 14000 (and more than 2500 MiB of free RAM) the old behaviour. Keep these numbers in step with the game.
+WARMUP_SKIP_MB, WARMUP_KEEP_MB, WARMUP_KEEP_RAM_MB = 12000, 14000, 2500
+
+
+def warmup_mode(commit_free, ram_free=None):
+    """'skip' | 'light' | 'keep': what the game's shader warm-up will do with this much free commit (MiB).
+    ram_free None (not known): only the commit counts."""
+    if commit_free < WARMUP_SKIP_MB:
+        return 'skip'
+    if commit_free > WARMUP_KEEP_MB and (ram_free is None or ram_free > WARMUP_KEEP_RAM_MB):
+        return 'keep'
+    return 'light'
+
+
+def warmup_state(core):
+    """(mode, free GB) now, or None when the memory cannot be read (not Windows). A snapshot: the game checks
+    again when it starts."""
+    import guest_memory
+    status = guest_memory.memory_status()
+    if not status:
+        return None
+    return warmup_mode(status['commit_free'], status.get('ram_free')), round(status['commit_free'] / 1024, 1)
+
+
+def warmup_note(core):
+    """The text for the launcher page near Play: '' when the memory is fine or unknown."""
+    state = warmup_state(core)
+    if not state or state[0] == 'keep':
+        return ''
+    return tr(core, 'warmup_' + state[0], free=state[1])
+
+
+def check_warmup(ctx):
+    """Free memory low enough that the game's shader warm-up runs lighter or not at all. Nothing when fine.
+    No promise about smoothness, and it never stops the game."""
+    state = warmup_state(ctx.core)
+    if not state or state[0] == 'keep':
+        return None
+    return ctx.check('warmup', WARN, ctx.t('warmup_' + state[0], free=state[1]), ctx.t('warmup_fix'))
 
 
 def check_memory(ctx):
@@ -1248,7 +1308,7 @@ def check_cpu(ctx):
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_path_length, check_names,
-          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_memory, check_webview, check_layers, check_cpu)
+          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_memory, check_warmup, check_webview, check_layers, check_cpu)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
 # play_warning also runs this one: its warning (never a problem) is shown before PLAY, once, and PLAY still works.

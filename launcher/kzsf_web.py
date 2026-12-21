@@ -816,6 +816,7 @@ class Api:
                 'texpack': self._texpack_view,
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
                 'dlc': self._dlc(), 'trophy': self._trophy(), 'vram': self._vram_view(),
+                'warmup': kzsf_health.warmup_note(c),
                 'online': self.online_info(), 'health': self._health, 'shader': self._shader_view()}
 
     # -- check my setup (kzsf_health.py) -------------------------------------------------------
