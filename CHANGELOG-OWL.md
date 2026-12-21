@@ -6,6 +6,19 @@ to build.
 
 ## OWL 1.3 (unreleased)
 
+- Game, low memory (issue #5, error 1450): **when Windows has little free memory, the game now commits its
+  guest memory as it allocates it** instead of all 5632 MiB at start. Windows charged the whole pool to RAM +
+  page file at once, whether the game used it or not (Killzone maps only 288 of the 1024 MiB flexible
+  span). With less than 6 GiB of free commit beyond the pool, or when Windows refuses the section twice, the
+  game creates it as a reserve section and commits each range as the game allocates it (game.log says "guest
+  memory is committed as the game allocates it" and counts every 512 MiB). If a later commit is refused, the
+  game gets a normal "out of memory" answer for that allocation, with the numbers in errors.log, instead of
+  failing before the title. PCs with room are unchanged (all at once, as before). `GOW3_LAZY_COMMIT=1` or `0`
+  forces it. Measured: a 64 MiB allocation charges +86 MiB of commit on demand, +5654 MiB all at once;
+  `GOW3_TEST_POOL_FAIL` is now 1 = retry works, 2 = falls back to commit on demand, 3 = clean exit 21.
+- Tools: `tools\commit_limit.py` (emulates a smaller Windows commit limit to test 16 GB / 8 GB PCs) and
+  `tools\ram_trace.ps1` (logs commit, working set and peaks of the game's processes every few seconds).
+
 - Game: **frame generation shows its generated frames again when HDR output is on** (reports: RTX 4080 SUPER,
   RTX 5080, issue #11). With DLSS or FSR 3.1 frame generation on, nothing was generated and the Pacing line
   showed as many presents as game frames: the frame generator was skipped whenever HDR output was on,
