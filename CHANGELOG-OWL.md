@@ -72,6 +72,11 @@ to build.
   every level without waiting for players (`tools/shader_coverage.ps1`, `GOW3_FLY_ROUTE`, `GOW3_FLY_RECORD`,
   `scripts/shader_cache_export.py`; see `docs/shader-coverage.md`). `scripts/shader_list_import.py` can now
   drop recipes whose shaders are not in the game files and extend `warmup/ship-locations.tsv`.
+- Render resolution **720p** is back for low-end graphics cards (a GTX 980M player ran out of video memory
+  in The Divide). It is the game's own 1280 x 720 patch (Lesca's, the only classic resolution patch kept):
+  launcher Display > Render resolution > 720p. The game draws at 1280 x 720, so it needs less video memory
+  and is softer; frame generation is off with it. The bigger classic sizes stay retired (HUD counters,
+  zoomed videos), and a saved "Classic" method still becomes DLSS.
 
 ## OWL 1.2.1 (2026-12-20)
 

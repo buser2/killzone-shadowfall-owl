@@ -65,6 +65,14 @@ class GraphicsOptionsTest(unittest.TestCase):
                          ['Skip Any Video With X Button'])
         self.assertEqual(g.restrict_to_available([], available), [])
 
+    def test_720p_patch_only(self):
+        # 720p is the one classic resolution patch that is kept; the larger sizes never select one.
+        base = ['Skip Any Video With X Button', 'Resolution Patch - 4K']
+        self.assertEqual(g.patch_names(base, {'render_resolution': '720p'}),
+                         ['Skip Any Video With X Button', 'Resolution Patch - 720p'])
+        for size in ('native', '480p', '1440p', '1800p', '4K'):
+            self.assertEqual(g.patch_names(base, {'render_resolution': size}), ['Skip Any Video With X Button'])
+
     def test_environment(self):
         env = g.environment(g.startup_options({'stale_readback': '0'}))
         self.assertEqual(env, {'GOW3_DEFERRED_READBACK': '1', 'GOW3_STALE_READBACK': '0', 'GOW3_ASYNC_SHADERS': '1'})
