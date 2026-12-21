@@ -312,6 +312,8 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
                                        .hw_stage = hw_stage,
                                        .sw_stage = Shader::SwStage(v.sw_stage),
                                        .spec = v.spec};
+        // A recipe from a player's list has no SPIR-V hash recorded (0): nothing to compare with.
+        const bool compare = check && v.spv_hash != 0;
         guard.Begin(name);
         Rebuilt rebuilt{v, {}};
         Warmup::BuildStatus status{};
@@ -325,7 +327,7 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
             }
             const auto& spv = rebuilt.output.spv;
             same = XXH3_64bits(spv.data(), spv.size() * sizeof(u32)) == v.spv_hash;
-            if (same || !check) {
+            if (same || !compare) {
                 break;
             }
         }
@@ -347,7 +349,7 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
         case Warmup::BuildStatus::Built:
             break;
         }
-        if (!check) {
+        if (!compare) {
             ++counts.unchecked;
         } else if (!same) {
             ++counts.differs;
@@ -377,7 +379,7 @@ void BuildAll(const std::vector<Warmup::Variant>& variants,
 
 std::string Describe(const Counts& c) {
     return fmt::format("identical {}, identical with another descriptor guess {}, spec mismatch "
-                       "{}, SPIR-V differs {}, not checked (other GPU or build) {}, faulted {}, no "
+                       "{}, SPIR-V differs {}, not checked (no recorded hash, other GPU or build) {}, faulted {}, no "
                        "game code {}, motion {}, tessellation {}, crashed before {}",
                        c.identical, c.guessed, c.spec, c.differs, c.unchecked, c.faulted,
                        c.no_code, c.motion, c.tessellation, c.crashed);

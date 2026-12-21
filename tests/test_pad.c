@@ -349,6 +349,29 @@ int main(void) {
     pump();
     data=read_pad();
     CHECK(data.buttons==0 && data.touch_count==0);
+    /* GOW3_FLY_ROUTE: the free camera switches itself on (the F9 toggle), follows the segments, and off. */
+    {
+        char route[1100];
+        snprintf(route,sizeof(route),"%s.route",path);
+        FILE *f=fopen(route,"w");
+        CHECK(f);
+        fputs("# a comment\n0.3 0 0 1 0.5 0 9\nnot a segment\n0.3 1 0 0 0 -0.25\n",f);
+        fclose(f);
+        setenv("GOW3_FLY_ROUTE",route,1);
+        setenv("GOW3_FLY_DELAY","0",1);
+        float move[3], look[4], speed;
+        unsigned keys;
+        CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==0 && (keys&1));
+        CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==1 && !keys);
+        CHECK(move[2]==1 && move[0]==0 && look[2]==0.5f && speed==9);
+        usleep(350000);
+        CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==1);
+        CHECK(move[0]==1 && move[2]==0 && look[3]==-0.25f && speed==6);
+        usleep(350000);
+        CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==0 && (keys&1));
+        CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==0 && !keys);
+        unlink(route);
+    }
     SDL_CloseJoystick(joystick);
     if (gamepad) SDL_CloseGamepad(gamepad);
     gamepad=NULL;

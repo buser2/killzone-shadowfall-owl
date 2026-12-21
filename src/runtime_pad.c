@@ -886,6 +886,61 @@ static void sample_host(PadData *d) {
 
 void runtime_pad_free_camera(int active) { __atomic_store_n(&free_camera,active!=0,__ATOMIC_RELAXED); }
 
+/* GOW3_FLY_ROUTE=<file>: a scripted free-camera flight for unattended runs (shader coverage, tools/
+ * shader_coverage.ps1). One segment per line: "seconds right up forward yaw_rate pitch_rate [speed]"
+ * (move amounts -1..1 as on the sticks, rates in rad/s, speed in game units per second, default 6;
+ * '#' starts a comment). GOW3_FLY_DELAY seconds (default 8) after the first camera update the free
+ * camera switches on by itself (the F9 toggle), flies the route relative to where the player stands,
+ * and switches off again; game.log gets "Fly route: started" and "Fly route: finished". It does
+ * not need the window to have the keyboard focus. */
+typedef struct { float seconds, move[3], yaw_rate, pitch_rate, speed; } FlySegment;
+static int fly_route(float move[3], float look[4], float *speed, unsigned *keys) {
+    static FlySegment *route; static size_t count;
+    static float total; static int state; /* 0 unread, 1 waiting, 2 flying, 3 done, -1 off */
+    static uint64_t t0;
+    if (state<0 || state==3) return 0;
+    if (state==0) {
+        const char *path=getenv("GOW3_FLY_ROUTE");
+        FILE *f=path && *path ? fopen(path,"r") : NULL;
+        if (!f) { state=-1; if (path && *path) printf("Fly route: cannot read %s\n",path); return 0; }
+        char line[256]; size_t cap=0;
+        while (fgets(line,sizeof(line),f)) {
+            char *hash=strchr(line,'#'); if (hash) *hash=0;
+            FlySegment g={0,{0,0,0},0,0,6.0f};
+            const int n=sscanf(line,"%f %f %f %f %f %f %f",&g.seconds,&g.move[0],&g.move[1],&g.move[2],&g.yaw_rate,&g.pitch_rate,&g.speed);
+            if (n<6 || !(g.seconds>0) || g.seconds>600) continue;
+            if (count==cap && !(route=realloc(route,(cap=cap ? cap*2 : 64)*sizeof(*route)))) { count=0; break; }
+            route[count++]=g; total+=g.seconds;
+        }
+        fclose(f);
+        if (!count) { state=-1; puts("Fly route: no segments in the file"); return 0; }
+        const char *delay=getenv("GOW3_FLY_DELAY");
+        const double wait=delay && *delay ? atof(delay) : 8.0;
+        t0=now_us()+(uint64_t)(wait*1e6);
+        state=1;
+        printf("Fly route: %zu segments, %.0f s; starts %.0f s after the first camera update\n",count,total,wait);
+    }
+    const uint64_t now=now_us();
+    if (state==1) {
+        if (now<t0) return 0;
+        *keys|=1; state=2; t0=now;
+        puts("Fly route: started");
+        return 0;
+    }
+    float t=(float)(now-t0)/1e6f;
+    if (t>=total) {
+        *keys|=1; state=3;
+        puts("Fly route: finished");
+        return 0;
+    }
+    size_t i=0;
+    while (i+1<count && t>=route[i].seconds) { t-=route[i].seconds; ++i; }
+    memcpy(move,route[i].move,3*sizeof(float));
+    look[2]=route[i].yaw_rate; look[3]=route[i].pitch_rate;
+    *speed=route[i].speed;
+    return 1;
+}
+
 /* Keyboard: WASD move, Q/E down/up, arrows look, Shift faster, Ctrl slower. Mouse: look (the
  * menu's sensitivity and invert). Gamepad: left stick moves, right stick looks, L1/R1 down/up,
  * R2 faster, L2 slower. */
@@ -893,6 +948,8 @@ int runtime_pad_free_camera_input(float move[3], float look[4], float *speed, un
     static int f9_was_down, f10_was_down, f8_was_down;
     memset(move,0,3*sizeof(float)); memset(look,0,4*sizeof(float));
     *speed=4.0f; *keys=0;
+    if (fly_route(move,look,speed,keys)) return 1;
+    if (*keys) return 0; /* the route's own toggle */
     if (!SDL_WasInit(SDL_INIT_VIDEO)) return 0;
     const bool *k=SDL_GetKeyboardState(NULL);
     const int f9=k[SDL_SCANCODE_F9], f10=k[SDL_SCANCODE_F10], f8=k[SDL_SCANCODE_F8];
