@@ -4,7 +4,7 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
-## OWL 1.2.1 (unreleased)
+## OWL 1.2.1 (2026-12-20)
 
 - Launcher: **a backup for PCs where the launcher window stays black** (Edge WebView2 problems; reported on an
   RTX 5090 PC on Windows build 26300). The same launcher page now opens in your web browser, served by a small
@@ -20,6 +20,20 @@ to build.
   starts with `VK_LOADER_LAYERS_DISABLE=~implicit~`, which switches off implicit Vulkan layers such as
   ReShade, RivaTuner and recorder hooks (the black screen on Intel Arc with a leftover ReShade layer). Check my
   setup now mentions it when it finds those layers.
+
+- Game: a clearer error when the game is handed an unreadable module path. `sceKernelLoadStartModule` and
+  `sceKernelDlsym` now check the text pointer the game passes before reading it. A pointer that cannot be read
+  logs "Runtime: sceKernelLoadStartModule called with an unreadable path pointer ..." (game.log and errors.log,
+  with the address in the game it came from) and the call fails with an error code, instead of the game
+  closing in the C library (the "error 3" at launch that a RecompLauncher user reported). This is a
+  diagnostic: it does not find out why the game passed a bad pointer, the next log will.
+- Game: fewer "out of graphics memory" crashes on 8 GB cards while a level loads (issue #18, RX 9060 XT).
+  The graphics-memory staging buffers used for texture copies grew without limit during a level load (1.9 GB
+  on the test PC); near the memory budget they now wait for the oldest one and reuse it. Tested on an RTX 4090
+  with the graphics memory capped to a simulated 8 GB card (new test switch `GOW3_VRAM_LIMIT_MB`): chapter 2
+  loads with 5000 and 4400 MiB, where it crashed before. Not yet tested on a real AMD or 8 GB card. A card
+  with 4 GB or less (issue #9) still runs out. The log line for a failed graphics allocation now names the
+  memory type, and the "system memory" fallback of the buffer arena only counts when it really is system memory.
 
 ## OWL 1.2.0 (2026-12-16)
 
