@@ -37,6 +37,7 @@
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
 #include "video_core/renderer_vulkan/vk_warmup_build.h"
 #include "video_core/renderer_vulkan/vk_warmup_files.h"
+#include "video_core/renderer_vulkan/vk_warmup_memory.h"
 
 extern "C" int runtime_file_translate(const char* guest, char* out, size_t size);
 
@@ -140,7 +141,11 @@ std::map<CodeKey, std::vector<u32>> LoadCode(const Warmup::ShaderIndex& index,
         }
     };
     {
-        std::jthread second{read};
+        // One thread reads when RAM is short: each holds a whole decompressed game file.
+        std::optional<std::jthread> second;
+        if (Warmup::ThreadsForMemory(2) > 1) {
+            second.emplace(read);
+        }
         read();
     }
     files_read = u32(files.size());
@@ -532,6 +537,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     }
     // Opens the cache and writes its GPU profile; a cache of another GPU is cleared here.
     CheckCacheProfile();
+    Warmup::LogMemory("at the start");
     auto& db = Storage::DataBase::Instance();
     if (!db.IsOpened() || !db.ConcurrentReads()) {
         std::printf("Shader warm-up: needs the cache as loose files\n");
@@ -674,6 +680,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                 topup ? " (top-up)" : "");
     std::fflush(stdout);
 
+    Warmup::LogMemory("after reading the game files");
     const auto built = Clock::now();
     Counts counts;
     u32 written = 0;
@@ -698,6 +705,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                  });
     }
 
+    Warmup::LogMemory("after building the shaders");
     // The pipeline keys whose stages are all there.
     u32 existing = 0, no_stage = 0, no_layout = 0, unreadable = 0;
     std::unordered_set<std::string> have_pipelines;
@@ -777,6 +785,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                     clashes, existing);
     }
     std::fflush(stdout);
+    Warmup::LogMemory("after the seed");
     return true;
 }
 

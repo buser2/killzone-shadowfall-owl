@@ -33,6 +33,7 @@
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
+#include "video_core/renderer_vulkan/vk_warmup_memory.h"
 
 namespace Serialization {
 /* You should increment versions below once corresponding serialization scheme is changed. */
@@ -475,6 +476,10 @@ vk::ResultValue<vk::UniquePipeline> CreateCachedGraphicsPipeline(
 // order on the calling thread (program_cache and its permutation checks are not thread-safe);
 // only the pipeline objects, the slow part, are built here. The runtime compiler builds
 // pipelines on worker threads the same way (vk_pipeline_cache.cpp).
+// gow3: which preloaded pipelines stay alive (memory; vk_warmup_memory.h).
+static Warmup::KeepGate g_warmup_gate;
+static std::atomic<u32> g_warmup_filled{0};
+
 struct PipelineCache::WarmupPool {
     explicit WarmupPool(u32 count, bool low_priority = false) {
         for (u32 i = 0; i < count; ++i) {
@@ -741,6 +746,12 @@ bool PipelineCache::LoadComputePipeline(Serialization::Archive& ar) {
             auto pipeline = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap,
                                                               profile, *pipeline_cache, key, *info,
                                                               module, sdata, true);
+            if (!g_warmup_gate.Keep()) {
+                // Built for the driver's pipeline cache only (memory: see Warmup::KeepGate).
+                pipeline.reset();
+                ++g_warmup_filled;
+                return true;
+            }
             std::scoped_lock lock{warmup_results_mutex};
             warmup_compute.emplace_back(key, std::move(pipeline));
             return true;
@@ -834,6 +845,11 @@ bool PipelineCache::LoadGraphicsPipeline(Serialization::Archive& ar) {
             auto pipeline = std::make_unique<GraphicsPipeline>(
                 instance, scheduler, desc_heap, profile, key, *pipeline_cache, infos,
                 runtime_infos, fetch, modules, sdata, true);
+            if (!g_warmup_gate.Keep()) {
+                pipeline.reset();
+                ++g_warmup_filled;
+                return true;
+            }
             std::scoped_lock lock{warmup_results_mutex};
             warmup_graphics.emplace_back(key, std::move(pipeline));
             return true;
@@ -1014,7 +1030,8 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
     const u32 expected =
         u32(Storage::DataBase::Instance().CountBlobs(Storage::BlobType::PipelineKey));
     const auto started = std::chrono::steady_clock::now();
-    const u32 warmup_threads = WarmupPool::Threads();
+    const u32 warmup_threads =
+        WarmupPool::Threads() ? Warmup::ThreadsForMemory(WarmupPool::Threads()) : 0;
     std::unique_ptr<WarmupPool> pool;
     if (warmup_threads) {
         pool = std::make_unique<WarmupPool>(warmup_threads);
@@ -1127,6 +1144,12 @@ void PipelineCache::WarmUp(const std::function<void(u32, u32, const char*)>& pro
                 num_pipelines, num_total_pipelines,
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count(),
                 warmup_threads, memory.PeakWorkingSetSize / 1048576.0);
+    if (g_warmup_filled) {
+        std::printf("Pipeline warm-up: %u pipelines were built into the driver's cache only (memory "
+                    "limits), %u kept ready\n",
+                    g_warmup_filled.load(), num_pipelines - g_warmup_filled.load());
+    }
+    Warmup::LogMemory("after the pipeline preload");
     LOG_INFO(Render, "Preloaded {} pipelines", num_pipelines);
     ReportPipelineBinaryCache();
     // Each session saves a motion pipeline again under a new permutation: older copies go.

@@ -6,6 +6,16 @@ to build.
 
 ## OWL 1.3 (unreleased)
 
+- Game: **the pipeline warm-up no longer eats the memory the game needs afterwards** (issue #5: GTX 1070, 16 GB
+  RAM, "cannot create 5632 MiB of guest memory (error 1450)" right after the shader build). The warm-up kept
+  every pipeline it built alive in the driver: with the shipped list (10,216 pipelines) that was up to 28 GiB
+  of commit on the test PC (private bytes; the "peak process memory" line only shows the working set). Now it
+  reads free commit and RAM while it works: pipelines it builds when little is free only fill the driver's
+  pipeline cache (the game builds them from it in milliseconds when it needs them) and are not kept; threads
+  go down with free RAM; on a PC with under 12 GB of free commit at the start there is no seed and no
+  preload ("Warm-up: low memory mode", shaders compile when needed, never a crash). A PC with plenty of
+  memory keeps what it kept before, until 14 GB of commit are left. game.log shows "Warm-up memory ..." per phase.
+  `GOW3_WARMUP_MEMORY=off|low` and `GOW3_WARMUP_KEEP=all|none` override (tests).
 - Game: **frame generation shows its generated frames again when HDR output is on** (reports: RTX 4080 SUPER,
   RTX 5080, issue #11). With DLSS or FSR 3.1 frame generation on, nothing was generated and the Pacing line
   showed as many presents as game frames: the frame generator was skipped whenever HDR output was on,

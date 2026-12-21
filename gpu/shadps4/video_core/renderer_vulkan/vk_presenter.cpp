@@ -20,6 +20,7 @@
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
 #include "video_core/renderer_vulkan/vk_presenter.h"
 #include "video_core/renderer_vulkan/vk_warmup_inbox.h"
+#include "video_core/renderer_vulkan/vk_warmup_memory.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/texture_cache/image.h"
 
@@ -362,6 +363,17 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
     // gow3: first-run shader warm-up (GOW3_WARMUP_VERIFY / GOW3_WARMUP_SEED, vk_warmup.cpp).
     // What it seeded is built right away by the blocking warm-up below.
     bool seeded = false;
+    // gow3: a PC with too little free commit for the game's guest memory after a warm-up: no
+    // warm-up, no seed; pipelines compile when they are needed (GOW3_WARMUP_MEMORY=off: old way).
+    if (Warmup::LowMemory()) {
+        const auto m = Warmup::CurrentMemoryUse();
+        std::printf("Warm-up: low memory mode, only %llu MiB of commit free (%llu MiB needed): no "
+                    "shader seed and no pipeline preload, shaders compile when needed\n",
+                    static_cast<unsigned long long>(m.free_commit_mib),
+                    static_cast<unsigned long long>(Warmup::LowCommitMiB));
+        rasterizer->GetPipelineCache().StartOnDemand();
+        return;
+    }
     if (PipelineCache::ShaderWarmupRequested()) {
         Gow3Overlay::SetLoading(true, 0, 0);
         PresentLoadingFrame();

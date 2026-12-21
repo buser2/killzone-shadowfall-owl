@@ -252,6 +252,18 @@ RecipeUse ClassifyRecipe(bool all_stages_available, bool has_vertex_attributes,
                                                           : RecipeUse::Write;
 }
 
+bool IsLowCommit(u64 free_commit_mib) {
+    return free_commit_mib < LowCommitMiB;
+}
+
+bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib) {
+    return free_commit_mib > KeepCommitMiB && free_ram_mib > KeepRamMiB;
+}
+
+u32 ThreadsForRam(u64 free_ram_mib, u32 wanted) {
+    return free_ram_mib < 6000 ? 1u : free_ram_mib < 10000 ? std::min(wanted, 2u) : wanted;
+}
+
 bool IsTopUp(std::string_view old_stamp, std::string_view stamp) {
     const auto tail = [](std::string_view text) {
         const auto at = text.find(" binary ");
