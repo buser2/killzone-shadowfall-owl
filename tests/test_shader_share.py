@@ -245,7 +245,7 @@ class LogTests(Fixture):
         self.many(2)
         url = ss.issue_url(core, self.export(), 'owl-shaders-x.gz')
         self.assertTrue(url.startswith('https://github.com/buser2/killzone-shadowfall-owl/issues/new?'))
-        self.assertIn('title=Shader%20list%20%28OWL%201.2.1%2C%202%20pipelines%29', url)
+        self.assertIn('title=Shader%20list%20%28OWL%201.3.0%2C%202%20pipelines%29', url)
         self.assertIn('body=', url)
 
 

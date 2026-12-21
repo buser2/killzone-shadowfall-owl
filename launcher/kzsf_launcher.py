@@ -47,7 +47,7 @@ PORT_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).r
 sys.path.insert(0, str(PORT_DIR / 'scripts'))
 
 VERSION = '0.8.1'  # Lesca's port this fork is based on
-OWL_VERSION = '1.2.1'
+OWL_VERSION = '1.3.0'
 OWL_AUTHOR = 'Buser'  # the OWL launcher and fork
 # RecompLauncher (recomplauncher.json) starts OWL with RECOMPLAUNCHER=1 and installs OWL's releases
 # itself, so OWL must not check for or apply updates then.
