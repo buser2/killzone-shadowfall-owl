@@ -21,13 +21,14 @@ SHOWN = 6  # changed options listed in the question
 KEPT_INI = {'menu_tab', 'show_fps', 'upscaling_from_menu', 'restart_unconfirmed'}
 KEPT_INI_PREFIXES = ('overlay_', 'cheat_')
 KEPT_LAUNCHER = {'language', 'launcher_theme', 'launcher_gpu', 'launcher_gpu_off_pending', 'check_updates',
-                 'online_nickname', 'health_seen', 'shader_share'}
+                 'online_nickname', 'health_seen', 'shader_share', 'launcher_browser', 'launcher_quick_closes'}
 # Written by the game from what the launcher passed it (environment): launcher.json says the same.
 DERIVED_INI = {'upscaler', 'frame_gen', 'output_res', 'live_resolution', 'jitter'}
 # settings.ini keys a copy from an earlier version lacks: what their absence means.
 INI_IMPLICIT = {'key_map': '', 'pad_map': '', 'light_strip': 'game', 'light_strip_color': '200,30,20'}
 # Keys launcher.json only has once the player touched them.
 LAUNCHER_IMPLICIT = {'frame_gen': 'off', 'ultrawide': 'off', 'dlc_dirs': []}
+
 
 TEXTS = {
     'es': {

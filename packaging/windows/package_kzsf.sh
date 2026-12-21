@@ -37,7 +37,7 @@ done
 out/pyenv/Scripts/python.exe -m PyInstaller --noconfirm --clean --log-level WARN --windowed --copy-metadata pillow \
     --name "$name" --icon "$(cygpath -w "$PWD/launcher/kzsf.ico")" --distpath out/kzsf-pyi-dist \
     --workpath out/kzsf-pyi-work --specpath out/kzsf-pyi-work --paths "$(cygpath -w "$PWD/scripts")" "${hidden[@]}" \
-    --add-data "$(cygpath -w "$PWD/launcher/web");web" --add-data "$(cygpath -w "$PWD/launcher/data");data" --hidden-import kzsf_web --hidden-import kzsf_health --hidden-import kzsf_trophy_page --hidden-import kzsf_undo \
+    --add-data "$(cygpath -w "$PWD/launcher/web");web" --add-data "$(cygpath -w "$PWD/launcher/data");data" --hidden-import kzsf_web --hidden-import kzsf_browser --hidden-import kzsf_health --hidden-import kzsf_trophy_page --hidden-import kzsf_undo \
     "$(cygpath -w "$PWD/launcher/kzsf_launcher.py")"
 
 dest="out/kzsf-stage/$name"
@@ -89,6 +89,8 @@ cp warmup/variants.list.gz warmup/ship-locations.tsv "$dest/warmup/"
 # The game patches (the memory ones come from tools/make_kzsf_res_patches.py): our own file, no game data.
 cp patches/Killzone_Shadow_Fall.xml "$dest/patches/"
 cp packaging/windows/LEEME-README.txt "$dest/LEEME - README.txt"
+# The launcher page in the player's web browser, for PCs where its own window stays black (kzsf_browser.py).
+cp "packaging/windows/OWL launcher in browser.bat" "$dest/"
 # FSR 4: the fixed and faster passes (tools/fsr4_optimize.sh: no data race in pass 11 at 1080p,
 # post passes ~3.5x faster), built here from AMD's MIT-licensed model (FireBurn/Q2RTX build) with
 # spirv-cross and glslang; players cannot build them. The launcher downloads the original files

@@ -16,10 +16,13 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 import zipfile
 
+import kzsf_browser
 import kzsf_health
+
 import kzsf_shaders
 import kzsf_trophy_page
 import kzsf_undo
@@ -41,6 +44,9 @@ WEB_TEXTS = {
         'sec_launcher': 'Launcher', 'sec_maint': 'Mantenimiento', 'sec_player': 'Jugador', 'sec_game': 'Juego',
         'sec_mouse': 'Mouse', 'sec_prompts': 'Interfaz', 'sec_pad': 'Mando', 'sec_pad_extra': 'Ajustes del mando',
         'sec_aiming': 'Puntería',
+        'launcher_browser': 'Abrir este launcher en mi navegador',
+        'launcher_browser_help': 'Úsalo si la ventana del launcher se queda negra. Es la misma página, abierta en tu '
+                                 'navegador. Se aplica al abrir OWL de nuevo; al cerrar la pestaña, el launcher se cierra.',
         'sub_kbm': 'Teclado y mouse', 'sub_pad': 'Mando',
         'grp_face': 'Botones', 'grp_shoulders': 'Gatillos y sticks', 'grp_menu': 'Menú y touchpad',
         'grp_dpad': 'Cruceta · adrenalina, eco táctico, modo de disparo',
@@ -171,6 +177,9 @@ WEB_TEXTS = {
         'sec_upscaling_sub': 'FSR, DLSS and quality modes', 'sec_image': 'Image quality',
         'sec_effects': 'Effects', 'sec_shaders': 'Shaders', 'sec_perf': 'Performance',
         'sec_launcher': 'Launcher', 'sec_maint': 'Maintenance', 'sec_player': 'Player', 'sec_game': 'Game',
+        'launcher_browser': 'Open this launcher in my web browser',
+        'launcher_browser_help': 'Use it if the launcher window stays black. It is the same page, opened in your web '
+                                 'browser. It applies the next time you open OWL; closing the tab closes the launcher.',
         'sec_mouse': 'Mouse', 'sec_prompts': 'Interface', 'sec_pad': 'Controller',
         'sec_pad_extra': 'Controller settings', 'sec_aiming': 'Aiming',
         'sub_kbm': 'Keyboard and mouse', 'sub_pad': 'Controller',
@@ -409,6 +418,8 @@ class Api:
         self._shader_busy = False
         self._shader_sent = None  # the P lines of the last send, for "I sent it"
         self._shader_sent_rl = False
+        self._ready_at = None  # when the page drew itself (time.monotonic)
+        self._touched = False  # the player used the page (a call beyond opening it)
 
     # -- texts and pages ----------------------------------------------------------------------
 
@@ -594,6 +605,7 @@ class Api:
             ]},
             {'title': t('sec_launcher'), 'items': [
                 toggle('discord_rpc', 'discord_rpc', 'discord_rpc_help'),
+                toggle('launcher_browser', 'launcher_browser', 'launcher_browser_help'),
                 {'type': 'button', 'label': t('reshade'), 'id': 'open_bin', 'button': t('open_bin'), 'icon': 'folder',
                  'help': t('reshade_help') + ' ' + t('reshade_found' if any(
                      (c.PORT_DIR / 'bin' / n).is_file() for n in ('ReShade.ini', 'ReShade64.dll', 'dxgi.dll'))
@@ -643,7 +655,8 @@ class Api:
                     'mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
-                    'check_updates', 'game_language', 'menu_combo', 'graphics_preset'):
+                    'check_updates', 'game_language', 'menu_combo', 'graphics_preset',
+                    'launcher_browser'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
         values['ultrawide'] = s.get('ultrawide') if s.get('ultrawide') in c.ULTRAWIDE else 'off'
@@ -859,6 +872,10 @@ class Api:
         # this API from a plain Python thread, which .NET makes multi-threaded (MTA); there the shell dialog
         # can hang for good on some PCs (shell extensions such as cloud drives), freezing the launcher
         # (issue #2). So the dialog gets its own STA thread.
+        if hasattr(self._window, 'push'):  # a web browser: Windows' own dialogs (kzsf_browser.py)
+            return self._window.create_file_dialog(*args, **kwargs)
+        import webview
+        args = (getattr(webview.FileDialog, args[0].upper()),) + args[1:]
         if os.name != 'nt':
             return self._window.create_file_dialog(*args, **kwargs)
         import ctypes
@@ -880,10 +897,9 @@ class Api:
         return box.get('result')
 
     def _ask_folder(self, current):
-        import webview
         if current and not Path(current).is_dir():
             current = ''  # a folder on a removed drive or a deleted folder
-        result = self._file_dialog(webview.FileDialog.FOLDER, directory=current or '')
+        result = self._file_dialog('folder', directory=current or '')
         return Path(result[0] if isinstance(result, (list, tuple)) else result) if result else None
 
     def choose_game(self):
@@ -915,9 +931,8 @@ class Api:
         return result
 
     def choose_trophy_key_file(self):
-        import webview
         c = self._core
-        picked = self._file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
+        picked = self._file_dialog('open', allow_multiple=False,
                                    file_types=('Text files (*.txt)', 'All files (*.*)'))
         path = picked[0] if isinstance(picked, (list, tuple)) and picked else picked
         if not path:
@@ -1432,20 +1447,19 @@ class Api:
         return self.online_info()
 
     def online_choose_connection(self):
-        import webview
-        result = self._file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
-                                                 file_types=('Host connection (*.zip)', 'All files (*.*)'))
+        result = self._file_dialog('open', allow_multiple=False,
+                                   file_types=('Host connection (*.zip)', 'All files (*.*)'))
         if result:
             self._connection = str(result[0] if isinstance(result, (list, tuple)) else result)
         return self.online_info()
 
     def online_save_connection(self):
         import shutil
-        import webview
         online = self._online
         if not online or not online.room or not online.room.get('archive'):
             return {}
-        result = self._file_dialog(webview.FileDialog.SAVE, save_filename='Host-connection.zip')
+        result = self._file_dialog('save', save_filename='Host-connection.zip')
+
         if not result:
             return {}
         target = Path(result[0] if isinstance(result, (list, tuple)) else result)
@@ -1487,7 +1501,9 @@ class Api:
     # -- page events --------------------------------------------------------------------------
 
     def _emit(self, kind, data):
-        if self._window is not None:
+        if hasattr(self._window, 'push'):  # the page in a web browser (kzsf_browser.py)
+            self._window.push(kind, data)
+        elif self._window is not None:
             try:
                 self._window.evaluate_js(f'window.kz && window.kz.event({json.dumps(kind)}, {json.dumps(data)})')
             except Exception:  # noqa: BLE001  (window closing)
@@ -1496,6 +1512,7 @@ class Api:
     def ready(self):
         """The page has drawn itself: background work that answers with events."""
         c = self._core
+        self._ready_at = time.monotonic()
         self._shown.set()
         kzsf_health.prefetch(c)
         if self._settings.pop('launcher_gpu_off_pending', None):
@@ -1510,14 +1527,16 @@ class Api:
             self._emit('message', {'text': c.tr('update_previous_failed'), 'level': 'warn'})
 
 
-def page_html(state=None):
-    """index.html with its style and script inline (one page, no local web server). With a state:
-    the preview, which answers its own calls."""
+def page_html(state=None, shim=''):
+    """index.html with its style and script inline. With a state: the preview, which answers its
+    own calls. With a shim: the page for a web browser (kzsf_browser.py), whose calls go to a local
+    server."""
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
     style = (WEB_DIR / 'style.css').read_text(encoding='utf-8')
     script = (WEB_DIR / 'app.js').read_text(encoding='utf-8')
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
+    script = shim + script
     return html.replace('/*STYLE*/', style).replace('/*SCRIPT*/', script)
 
 
@@ -1535,7 +1554,8 @@ def dark_title_bar(window):
 
 
 def run(core):
-    """Shows the launcher; False when this window cannot be used."""
+    """Shows the launcher window. True: it ran; False: this window cannot be used; 'browser': the
+    page never drew itself with the GPU already off, so the browser version is next."""
     if not available():
         return False
     import webview
@@ -1557,25 +1577,125 @@ def run(core):
     api._window = window
     window.events.shown += lambda: dark_title_bar(window)
     icon = core.PORT_DIR / 'launcher' / 'kzsf.ico'
-    blank, closed = threading.Event(), threading.Event()
+    blank, closed, to_browser = threading.Event(), threading.Event(), threading.Event()
     window.events.closed += closed.set
+    track_use(api)
 
     def watchdog():
-        # A page that never drew itself: next time without the GPU.
-        if (not api._shown.wait(25) and not closed.is_set() and
-                launcher.get('launcher_gpu') is not False):
-            blank.set()
-            settings = core.load_launcher()
-            settings['launcher_gpu'] = False
-            settings['launcher_gpu_off_pending'] = True
-            core.save_launcher(settings)
+        # A page that never drew itself: next time without the GPU. With the GPU already off, the
+        # window cannot be used on this PC: the browser version opens now (kzsf_browser.py).
+        if not api._shown.wait(25) and not closed.is_set():
+            if launcher.get('launcher_gpu') is not False:
+                blank.set()
+                settings = core.load_launcher()
+                settings['launcher_gpu'] = False
+                settings['launcher_gpu_off_pending'] = True
+                core.save_launcher(settings)
+            else:
+                print('Launcher: the window never drew its page, with GPU drawing already off')
+                to_browser.set()
             window.destroy()
     threading.Thread(target=watchdog, daemon=True).start()
     webview.start(gui='edgechromium', debug=bool(os.environ.get('KZSF_WEB_DEBUG')),
                   private_mode=True, icon=str(icon) if icon.is_file() else None)
     if api._online:  # a room this window opened ends with it
         api._online.close()
+    if to_browser.is_set():
+        return 'browser'
+    if not blank.is_set():
+        note_quick_close(core, api)
     return not blank.is_set()
+
+
+# What the player can still do when the window shows a black page that runs (the page cannot see
+# that): a window that is closed within seconds of opening, twice in a row, with nothing clicked, is
+# taken as one, and the next start offers the browser version.
+QUICK_CLOSE_SECONDS = 12
+
+
+def track_use(api):
+    """Marks api._touched when the player does anything with the page beyond opening it."""
+    def wrap(method):
+        def call(*args, **kwargs):
+            api._touched = True
+            return method(*args, **kwargs)
+        call.__name__ = method.__name__
+        call.__doc__ = method.__doc__
+        return call
+    for name in dir(api):
+        if not name.startswith('_') and name not in kzsf_browser.AUTOMATIC_CALLS and callable(getattr(api, name)):
+            setattr(api, name, wrap(getattr(api, name)))
+
+
+def note_quick_close(core, api):
+    """After the window closed: counts a close within QUICK_CLOSE_SECONDS of the page opening with
+    nothing used (a game started also counts as used); anything else resets the count."""
+    quick = (api._ready_at is not None and not api._touched and
+             time.monotonic() - api._ready_at < QUICK_CLOSE_SECONDS)
+    settings = core.load_launcher()
+    count = int(settings.get('launcher_quick_closes') or 0)
+    if quick:
+        print('Launcher: window closed within seconds, nothing used')
+    if (count + 1 if quick else 0) != count:
+        settings['launcher_quick_closes'] = count + 1 if quick else 0
+        core.save_launcher(settings)
+
+
+def ask_browser_version(core, settings):
+    """After two quick closes in a row: offer the browser version. True: open it (and keep it)."""
+    if int(settings.get('launcher_quick_closes') or 0) < 2:
+        return False
+    import ctypes
+    settings['launcher_quick_closes'] = 0
+    yes = ctypes.windll.user32.MessageBoxW(None, kzsf_browser.text(core, 'ask'), 'Killzone Shadow Fall OWL',
+                                           0x24) == 6  # MB_YESNO | MB_ICONQUESTION, IDYES
+    if yes:
+        settings['launcher_browser'] = True
+    core.save_launcher(settings)
+    return yes
+
+
+def run_browser(core):
+    """Shows the launcher page in the player's web browser (kzsf_browser.py). False if that fails."""
+    try:
+        answer = kzsf_browser.run(core, Api, page_html)
+    except Exception:  # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        return False
+    print(f"Launcher in browser: closed after {answer['seconds']:.0f} s"
+          f"{'' if answer['interacted'] else ', page not used'}")
+    return True
+
+
+def show(core):
+    """The launcher, in its window or, where the window cannot be used, in the web browser. False
+    when neither could open (UNAVAILABLE_REASON or the caller's text says why)."""
+    global UNAVAILABLE_REASON
+    ui = os.environ.get('KZSF_LAUNCHER_UI', '').strip().lower()
+    settings = core.load_launcher()
+    # KZSF_LAUNCHER_UI=browser (the "OWL launcher in browser" .bat) or "launcher_browser" in
+    # user/launcher.json; "tk" was Lesca's classic window, whose players' .bat now lands here.
+    if ui in ('browser', 'tk', 'classic') or (ui != 'window' and (settings.get('launcher_browser') or
+                                                                 ask_browser_version(core, settings))):
+        print('Launcher: the page opens in the web browser')
+        return run_browser(core)
+    try:
+        result = run(core)
+    except Exception as error:  # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        UNAVAILABLE_REASON = f'{type(error).__name__}: {error}'
+        result = False
+    if result == 'browser':
+        return run_browser(core)
+    if result is False and UNAVAILABLE_REASON:
+        print(f'Launcher window not available: {UNAVAILABLE_REASON}')
+        print('Launcher: trying the web browser instead')
+        if run_browser(core):
+            return True
+    return bool(result)
+
 
 
 def preview(path):

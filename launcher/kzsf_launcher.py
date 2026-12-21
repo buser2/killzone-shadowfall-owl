@@ -1072,7 +1072,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
-                     'graphics_preset': 'custom'}
+                     'graphics_preset': 'custom', 'launcher_browser': False}
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
 DISCORD_ID = '1580939961455218822'  # Buser's Discord application (OWL)
@@ -1587,6 +1587,7 @@ def game_env(settings, graphics, needs_update):
         'GOW3_DISCORD_DETAILS': DISCORD_DETAILS,
         'GOW3_DISCORD_IMAGE': DISCORD_IMAGE,
         'GOW3_SMART_PENDING': '1' if settings.get('smart_pending', True) else '0',
+
         # Precompile: every cached pipeline built before the game, on all but two cores.
         'GOW3_PRECOMPILE': os.environ.get(
             'GOW3_PRECOMPILE', '1' if settings.get('precompile', True) else '0'),
@@ -1817,7 +1818,7 @@ def main():
         sys.exit(1)
     try:
         import kzsf_web
-        if kzsf_web.run(sys.modules[__name__]):
+        if kzsf_web.show(sys.modules[__name__]):
             return
         reason = getattr(kzsf_web, 'UNAVAILABLE_REASON', '') or tr('webview_blank')
     except Exception as error:  # noqa: BLE001
