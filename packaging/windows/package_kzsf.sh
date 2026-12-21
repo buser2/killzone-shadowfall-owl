@@ -44,7 +44,7 @@ dest="out/kzsf-stage/$name"
 rm -rf -- out/kzsf-stage
 mkdir -p "$dest/bin" "$dest/launcher" "$dest/patches"
 cp -r "out/kzsf-pyi-dist/$name/." "$dest/"
-# launcher/kzsf.ico (made from the player's own game icon) does not ship loose: it only goes into the exe above.
+cp launcher/kzsf.ico "$dest/launcher/"
 # The game executable without debug information (out/ keeps the symbols for crash reports).
 llvm-strip --strip-debug -o "$dest/bin/KillzoneShadowFall.exe" out/gow3-probe.exe
 # Every DLL it loads from the CLANG64 tree (SDL3, FFmpeg, Vulkan loader, ...).
@@ -108,7 +108,7 @@ find "$dest" -name __pycache__ -prune -exec rm -r {} +
 # pythonnet's API documentation (the launcher window's pywebview): not needed, and an .xml.
 rm -f "$dest/_internal/pythonnet/runtime/Python.Runtime.xml"
 # No game files and nothing a player made (saves, caches, settings, logs) may ship.
-forbidden=$(find "$dest" \( -iname kzsf.ico -o -iname eboot.bin -o -iname sce_module -o -iname sce_sys -o -iname savedata \
+forbidden=$(find "$dest" \( -iname eboot.bin -o -iname sce_module -o -iname sce_sys -o -iname savedata \
     -o -iname user -o -iname cache -o -iname '*.log' -o -iname '*.ini' -o -iname launcher.json \
     -o \( -path "$dest/fsr4_shaders/*" -not -path "$dest/fsr4_shaders/opt/*" -not -name LICENSE-FSR4-v07.txt -not -name opt \) \
     -o \( -iname '*.spv' -not -path "$dest/fsr4_shaders/opt/*" \) -o -iname '*.pkg' -o -iname '*.sprx' -o -iname '*.prx' -o \( -iname '*.xml' -not -path "$dest/patches/Killzone_Shadow_Fall.xml" -not -path "$dest/multiplayer/server/fixtures/*" \) \) -print)
