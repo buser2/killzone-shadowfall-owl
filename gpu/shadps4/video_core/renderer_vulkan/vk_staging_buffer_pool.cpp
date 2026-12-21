@@ -4,6 +4,7 @@
 #include "gow3_toggles.h"
 #include <algorithm>
 #include <bit>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -51,6 +52,11 @@ StagingBufferPool::StagingBufferPool(const Instance& instance_, Scheduler& sched
     const char* device_env = std::getenv("GOW3_STAGING_DEVICE_KEEP_MB");
     keep_device_blocks = (device_env ? std::strtoull(device_env, nullptr, 10) : 64) * 1_MB / BLOCK_SIZE;
     low_threshold_mb = HostMemory::LowThresholdMb(std::getenv("GOW3_HOST_LOW_MB"));
+    if (instance.GetUserVramBudget() != 0) {
+        std::printf("Staging: device ring capped at %llu MiB (video memory budget %llu MiB)\n",
+                    (unsigned long long)(MaxDeviceBlocks() * BLOCK_SIZE >> 20),
+                    (unsigned long long)(instance.GetUserVramBudget() >> 20));
+    }
     RefreshHostMemory();
     Ring& ring = rings[u32(MemoryType::HostUncached)];
     for (u64 i = 0; i < PREWARM_BLOCKS; ++i) {
