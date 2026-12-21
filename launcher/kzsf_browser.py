@@ -415,6 +415,11 @@ class _Httpd(socketserver.ThreadingMixIn, HTTPServer):
     allow_reuse_address = False
     owner = None
 
+    def handle_error(self, request, client_address):
+        # A page that went away mid-request is not an error worth a traceback in the log.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
