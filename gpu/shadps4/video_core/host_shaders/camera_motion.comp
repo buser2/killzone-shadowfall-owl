@@ -25,7 +25,8 @@ layout(push_constant) uniform Constants {
     vec2 jitter;       // current viewport shift in render pixels (x right, y down)
     vec2 previous_jitter;
     uint mode;         // motion: 1 = object motion vectors available, 2 = Killzone's velocity
-                       // target in object_tex; debug: 0 motion, 1 raw depth, 2 view z / 50,
+                       // target in object_tex (+ 0x100: add this frame's jitter back, below);
+                       // debug: 0 motion, 1 raw depth, 2 view z / 50,
                        // 3 reprojected previous frame, 4 |difference|
 };
 
@@ -85,15 +86,23 @@ void main() {
     imageStore(color_img, pixel, vec4(mix(current.rgb, mv_color, 0.75), current.a));
 #else
     vec2 result = motion;
-    if (mode == 2 && !sky) {
+    if ((mode & 0xffu) == 2u && !sky) {
         // Killzone's G-buffer velocity (CameraMotion::Velocity): current - previous position in
         // NDC (y up), written by every scene draw, the first-person weapon (its own camera) and
         // moving objects included. Calibrated against the image shift between two frames.
         const vec2 velocity = texelFetch(object_tex, pixel, 0).xy;
         if (!any(isnan(velocity)) && !any(isinf(velocity))) {
             result = vec2(-velocity.x, velocity.y) * size * 0.5;
+            // OWL #95: measured on a still camera (frame dumps, RTX 4090, DLSS), the velocity of
+            // every static pixel is minus the CURRENT viewport jitter (the game measures the
+            // jittered raster position against an unjittered previous one), so the upscaler was
+            // told the scene slides by up to half a pixel every frame while it also got the jitter
+            // separately. Written texels only; a cleared texel (0,0) was never drawn.
+            if ((mode & 0x100u) != 0u && any(notEqual(velocity, vec2(0.0)))) {
+                result += jitter;
+            }
         }
-    } else if (mode == 1) {
+    } else if ((mode & 0xffu) == 1u) {
         const vec4 object_motion = texelFetch(object_tex, pixel, 0);
         // A later ordinary draw may have covered this pixel without touching the motion
         // target. Its final depth then differs from the depth stored with the vector.
