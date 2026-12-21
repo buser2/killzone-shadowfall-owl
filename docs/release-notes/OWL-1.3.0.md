@@ -11,7 +11,7 @@ a launcher window that stays black. (OWL 1.2.1 was never published on its own: i
 - **Frame generation adds its frames again** (DLSS and FSR 3.1; reports on RTX 4080 SUPER and RTX 5080).
   It was being skipped whenever HDR output was on, without saying so. Now frame generation wins: **HDR output
   is switched off while frame generation is on** (the launcher and the in-game menu say so) and comes back when
-  you turn frame generation off. Measured on an RTX 4090: exactly 2 frames shown per game frame, with DLSS and
+  you turn frame generation off. Measured on an RTX 4090: about 2 frames shown per game frame, with DLSS and
   with FSR 3.1. Real HDR together with frame generation is not there yet.
 - **The frame rate limit counts the frames you see.** A limit of 120 with 2x frame generation runs the game
   at 60 and shows 120.

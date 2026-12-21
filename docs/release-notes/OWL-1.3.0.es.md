@@ -12,7 +12,7 @@ sus cambios están en esta versión.)
 - **La generación de fotogramas vuelve a añadir sus fotogramas** (DLSS y FSR 3.1; informes en RTX 4080 SUPER y
   RTX 5080). Se omitía siempre que la salida HDR estaba activa, sin avisar. Ahora gana la generación de
   fotogramas: **la salida HDR se apaga mientras está activa** (el launcher y el menú del juego lo dicen) y vuelve
-  cuando la desactivas. Medido en una RTX 4090: exactamente 2 fotogramas mostrados por fotograma del juego, con
+  cuando la desactivas. Medido en una RTX 4090: unos 2 fotogramas mostrados por fotograma del juego, con
   DLSS y con FSR 3.1. HDR junto con generación de fotogramas todavía no es posible.
 - **El límite de fotogramas cuenta los que ves.** Un límite de 120 con generación 2x hace que el juego corra a 60
   y muestre 120.
