@@ -210,7 +210,10 @@ int main(int argc, char** argv) {
             if (status != BuildStatus::Built) {
                 break;
             }
-            same = XXH3_64bits(output.spv.data(), output.spv.size() * sizeof(u32)) == v.spv_hash;
+            // Variants from players' lists carry no recorded hash (0): built without a fault is all
+            // there is to check.
+            same = v.spv_hash == 0 ||
+                   XXH3_64bits(output.spv.data(), output.spv.size() * sizeof(u32)) == v.spv_hash;
             if (guess == 0) {
                 first = output.spv;
             }

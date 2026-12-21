@@ -21,6 +21,7 @@
 #include <set>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <xxhash.h>
 
 #include <fmt/format.h>
@@ -147,7 +148,7 @@ std::map<CodeKey, std::vector<u32>> LoadCode(const Warmup::ShaderIndex& index,
 }
 
 /// The variants the cache on disk holds, with the XXH3 of their SPIR-V.
-std::vector<Warmup::Variant> CachedVariants() {
+std::vector<Warmup::Variant> HeldVariants() {
     auto& db = Storage::DataBase::Instance();
     std::vector<Warmup::Variant> out;
     db.ForEachNamedBlob(
@@ -177,6 +178,41 @@ std::vector<Warmup::Variant> CachedVariants() {
                                .spec = spec_ar.TakeOff()});
             } catch (const std::exception&) {
                 // damaged: the normal warm-up reports and removes it
+            }
+        });
+    return out;
+}
+
+/// What the cache holds: the specialization of every variant by permutation hash (the name of its
+/// meta), and which (program, specialization) pairs it has under any permutation number.
+struct CacheHoldings {
+    std::unordered_map<u64, std::vector<u8>> specs;
+    std::unordered_set<u64> pairs;
+    static u64 Pair(u64 pgm_hash, const std::vector<u8>& spec) {
+        return HashCombine(pgm_hash, XXH3_64bits(spec.data(), spec.size()));
+    }
+};
+
+CacheHoldings CachedSpecs() {
+    auto& db = Storage::DataBase::Instance();
+    CacheHoldings out;
+    db.ForEachNamedBlob(
+        Storage::BlobType::ShaderMeta, [&](std::string_view, std::vector<u8>&& data) {
+            try {
+                Serialization::Archive ar{std::move(data)};
+                Shader::Info info;
+                std::optional<Shader::Gcn::FetchShaderData> fetch;
+                Shader::StageSpecialization spec{};
+                size_t perm_idx{};
+                if (!LoadShaderMeta(ar, info, fetch, spec, perm_idx)) {
+                    return;
+                }
+                Serialization::Archive spec_ar;
+                spec.Serialize(spec_ar);
+                auto bytes = spec_ar.TakeOff();
+                out.pairs.insert(CacheHoldings::Pair(info.pgm_hash, bytes));
+                out.specs[HashCombine(info.pgm_hash, u64(perm_idx))] = std::move(bytes);
+            } catch (const std::exception&) {
             }
         });
     return out;
@@ -519,7 +555,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
         const auto started = Clock::now();
         const bool from_list = !std::strcmp(verify, "list");
         const std::vector<Warmup::Variant> cached =
-            from_list ? std::vector<Warmup::Variant>{} : CachedVariants();
+            from_list ? std::vector<Warmup::Variant>{} : HeldVariants();
         const auto& variants = from_list ? shipped.list.variants : cached;
         u32 files = 0;
         const auto code = LoadCode(shipped.index, WantedCode(variants), files);
@@ -549,13 +585,19 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                     ShaderBinaryVersionInUse(), shipped.list.game_version);
     std::vector<u8> bytes;
     std::error_code error;
-    if (Warmup::ReadWholeFile(stamp_path, bytes) &&
-        std::string_view{reinterpret_cast<const char*>(bytes.data()), bytes.size()} == stamp) {
-        std::printf("Shader warm-up seed: this cache was seeded already\n");
-        return marker.Retry();
+    // A cache seeded by an older list (the same build and game, another list): the new list's
+    // missing recipes are added once ("top-up"); the player's own entries are never touched.
+    bool topup = false;
+    if (Warmup::ReadWholeFile(stamp_path, bytes)) {
+        const std::string_view old_stamp{reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+        if (old_stamp == stamp) {
+            std::printf("Shader warm-up seed: this cache was seeded already\n");
+            return marker.Retry();
+        }
+        topup = Warmup::IsTopUp(old_stamp, stamp);
     }
     const bool interrupted = std::filesystem::exists(state_path, error);
-    if (!interrupted && (db.CountBlobs(Storage::BlobType::ShaderBinary) ||
+    if (!interrupted && !topup && (db.CountBlobs(Storage::BlobType::ShaderBinary) ||
                          db.CountBlobs(Storage::BlobType::PipelineKey))) {
         std::printf("Shader warm-up seed: the cache is not empty, nothing seeded\n");
         return marker.Retry();
@@ -571,24 +613,41 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     const auto started = Clock::now();
     const auto& variants = shipped.list.variants;
     u32 files = 0;
-    const auto code = LoadCode(shipped.index, WantedCode(variants), files);
-    std::printf("Shader warm-up seed: list %zu variants, %zu pipelines; %zu shaders from %u game "
-                "files in %.1f s%s\n",
-                variants.size(), shipped.list.pipeline_keys.size(), code.size(), files,
-                Seconds(started), interrupted ? " (continuing an interrupted run)" : "");
-    std::fflush(stdout);
-
     // Stage hash -> whether it has vertex attributes (the pipelines that can be written).
     std::unordered_map<u64, bool> available;
     std::vector<const Warmup::Variant*> missing;
     std::vector<Warmup::Variant> to_build;
-    u32 kept = 0;
+    u32 kept = 0, clashes = 0;
+    CacheHoldings cached;
+    if (topup && !interrupted) {
+        cached = CachedSpecs();
+        std::printf("Shader warm-up seed: a newer list than this cache was seeded with: adding "
+                    "what the cache lacks (%zu variants in it)\n",
+                    cached.specs.size());
+        std::fflush(stdout);
+    }
+    const bool resume = interrupted || topup;
     for (const Warmup::Variant& v : variants) {
         const u64 perm_hash = HashCombine(v.pgm_hash, u64(v.perm));
         std::vector<u8> meta;
         std::vector<u32> spv;
-        if (interrupted) {
+        // (A top-up knows what the cache holds: no read of a meta that is not there, which the
+        // file layer would log as an error.)
+        if (resume && (interrupted || cached.specs.contains(perm_hash))) {
             db.Load(Storage::BlobType::ShaderMeta, fmt::format("{:#018x}", perm_hash), meta);
+        }
+        if (topup && !interrupted) {
+            // The player's cache may have this permutation number for another variant, or this
+            // variant under another number (the game numbers them as it meets them). Either is
+            // left alone, and not offered to pipelines: a variant at two indices is refused by the
+            // pipeline loader.
+            const auto it = cached.specs.find(perm_hash);
+            if (it != cached.specs.end() ? it->second != v.spec
+                                         : cached.pairs.contains(
+                                               CacheHoldings::Pair(v.pgm_hash, v.spec))) {
+                ++clashes;
+                continue;
+            }
         }
         if (!meta.empty()) {
             db.Load(Storage::BlobType::ShaderBinary,
@@ -605,6 +664,15 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
         next = std::max<size_t>(next, v.perm + 1);
         ++kept;
     }
+
+    // Only the shaders still to be built are read from the game files (a top-up needs few).
+    const auto code = LoadCode(shipped.index, WantedCode(to_build), files);
+    std::printf("Shader warm-up seed: list %zu variants, %zu pipelines; %zu variants to build, %zu "
+                "shaders from %u game files in %.1f s%s%s\n",
+                variants.size(), shipped.list.pipeline_keys.size(), to_build.size(), code.size(),
+                files, Seconds(started), interrupted ? " (continuing an interrupted run)" : "",
+                topup ? " (top-up)" : "");
+    std::fflush(stdout);
 
     const auto built = Clock::now();
     Counts counts;
@@ -631,6 +699,12 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     }
 
     // The pipeline keys whose stages are all there.
+    u32 existing = 0;
+    std::unordered_set<std::string> have_pipelines;
+    if (topup) {
+        db.ForEachBlobName(Storage::BlobType::PipelineKey,
+                           [&](std::string_view name) { have_pipelines.emplace(name); });
+    }
     std::vector<std::string> records;
     std::vector<std::vector<u8>> blobs;
     for (const auto& blob : shipped.list.pipeline_keys) {
@@ -667,6 +741,10 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
             }
             // Without dynamic vertex input the key must carry this GPU's attribute layout.
             if (complete && (!attributes || instance.IsVertexInputDynamicState())) {
+                if (topup && have_pipelines.contains(name)) {
+                    ++existing;
+                    continue;
+                }
                 records.push_back(std::move(name));
                 blobs.push_back(blob);
             }
@@ -684,6 +762,11 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                 "%.1f s: %s\n",
                 written, kept, records.size(), shipped.list.pipeline_keys.size(), Seconds(built),
                 Describe(counts).c_str());
+    if (topup) {
+        std::printf("Shader warm-up seed: top-up: %u variants of the cache differ from the list's "
+                    "(left alone), %u pipelines were there already\n",
+                    clashes, existing);
+    }
     std::fflush(stdout);
     return true;
 }

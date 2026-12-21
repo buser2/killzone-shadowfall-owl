@@ -35,6 +35,18 @@ static void Put32(std::vector<u8>& out, u32 value) {
     }
 }
 
+static void TopUpStamps() {
+    using Vulkan::Warmup::IsTopUp;
+    const std::string now = "list 00000000000000aa binary 8 game 01.81\n";
+    Check(IsTopUp("list 00000000000000bb binary 8 game 01.81\n", now), "older list tops up");
+    Check(!IsTopUp(now, now), "same list: nothing to do");
+    Check(!IsTopUp("list 00000000000000bb binary 7 game 01.81\n", now), "other build: no top-up");
+    Check(!IsTopUp("list 00000000000000bb binary 8 game 01.82\n", now), "other game: no top-up");
+    Check(!IsTopUp("", now), "empty stamp");
+    Check(!IsTopUp("something else binary 8 game 01.81\n", now), "foreign stamp");
+    Check(!IsTopUp("list 00000000000000bb\n", now), "stamp without a build");
+}
+
 static void BuiltData() {
     // One raw block and one LZ4 block ("abcd" + a match of 8 at distance 4).
     std::vector<u8> core;
@@ -189,6 +201,7 @@ static void GameData(const std::filesystem::path& ship, const std::filesystem::p
 }
 
 int main(int argc, char** argv) {
+    TopUpStamps();
     BuiltData();
     if (argc > 1) {
         if (argc < 4) {

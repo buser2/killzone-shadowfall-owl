@@ -80,6 +80,11 @@ bool ParseList(std::string_view text, List& out, std::string& error);
 bool ReadWholeFile(const std::filesystem::path& path, std::vector<u8>& out);
 /// A .gz file's contents (one member).
 bool Gunzip(std::span<const u8> in, std::vector<u8>& out);
+
+/// Whether a cache stamped `old_stamp` ("list <hash> binary <n> game <version>") was seeded by an
+/// older or newer list than `stamp` for the same build and game: the cache then only needs the
+/// recipes it lacks. Another build or game, or a stamp that is not one of ours, is not.
+bool IsTopUp(std::string_view old_stamp, std::string_view stamp);
 /// A .core.patch applied to the compressed .core (same rules as scripts/dlc_keys.py).
 bool ApplyPatch(std::span<const u8> base, std::span<const u8> patch, std::vector<u8>& out);
 /// A Decima .core file's LZ4 blocks.

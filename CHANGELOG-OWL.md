@@ -59,7 +59,10 @@ to build.
   players sent on GitHub (issues #6 to #18) plus the developer's own runs. Recipes only: hashes, offsets and
   pipeline settings, no game code and no compiled shaders; the file is 660 KB. It applies to a new or cleared
   shader cache (Launcher > Clear shader cache; the first start then builds them once, about 1 minute on an
-  RTX 4090); a cache that is already seeded keeps what it has. Players' lists are now merged by program and
+  RTX 4090). A cache seeded by an older list picks up what the new list adds, once, on the first start
+  after an update (about 30 s to read the game files, with the same progress as the first seed): only the
+  missing shaders and pipelines are written, nothing the player's cache has is changed or removed, and the
+  second start does nothing. Players' lists are now merged by program and
   shader settings, not by the numbers each game gave its variants, so two players' copies of the same shader
   count once and the game no longer logs "Cached permutation ... conflicts". One list (game version 01.00, not
   01.81) and some entries whose shaders are not in the game files were left out.

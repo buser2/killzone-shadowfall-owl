@@ -243,6 +243,15 @@ bool ReadWholeFile(const std::filesystem::path& path, std::vector<u8>& out) {
     return std::fread(out.data(), 1, out.size(), file.get()) == out.size();
 }
 
+bool IsTopUp(std::string_view old_stamp, std::string_view stamp) {
+    const auto tail = [](std::string_view text) {
+        const auto at = text.find(" binary ");
+        return at == std::string_view::npos ? std::string_view{} : text.substr(at);
+    };
+    return old_stamp != stamp && old_stamp.starts_with("list ") && !tail(stamp).empty() &&
+           tail(old_stamp) == tail(stamp);
+}
+
 bool Gunzip(std::span<const u8> in, std::vector<u8>& out) {
     // 10 bytes of header (RFC 1952), optional fields, deflate data, CRC32 and size.
     if (in.size() < 18 || in[0] != 0x1f || in[1] != 0x8b || in[2] != 8) {
