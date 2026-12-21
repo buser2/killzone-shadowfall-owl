@@ -55,9 +55,9 @@ to build.
   page file) with what the game needs, and the free space of the Windows drive when the page file would have to
   grow. It is a warning only: PLAY always works.
 - Game: **a much fuller shipped shader list** (fewer stutters the first time a level shows something new). The
-  list now holds 8,235 shader variants and 10,198 pipelines (was 3,662 and 3,467), made from the lists
+  list now holds 8,464 shader variants and 10,501 pipelines (was 3,662 and 3,467), made from the lists
   players sent on GitHub (issues #6 to #18) plus the developer's own runs. Recipes only: hashes, offsets and
-  pipeline settings, no game code and no compiled shaders; the file is 638 KB. It applies to a new or cleared
+  pipeline settings, no game code and no compiled shaders; the file is 660 KB. It applies to a new or cleared
   shader cache (Launcher > Clear shader cache; the first start then builds them once, about 1 minute on an
   RTX 4090); a cache that is already seeded keeps what it has. Players' lists are now merged by program and
   shader settings, not by the numbers each game gave its variants, so two players' copies of the same shader

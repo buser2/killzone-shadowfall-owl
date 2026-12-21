@@ -11,10 +11,10 @@ Issue #9 has no list (a log in the text).
 
 | | before | after |
 |---|---|---|
-| V lines (shader variants) | 3662 | 8235 |
-| P lines (pipelines) | 3467 | 10198 |
-| `variants.list.gz` | 276,340 bytes | 638,026 bytes |
-| `ship-locations.tsv` | 2119 rows in 59 game files | 5026 rows in 277 game files |
+| V lines (shader variants) | 3662 | 8464 |
+| P lines (pipelines) | 3467 | 10501 |
+| `variants.list.gz` | 276,340 bytes | 659,840 bytes |
+| `ship-locations.tsv` | 2060 shaders in 59 game files | 4895 shaders in 278 game files |
 
 Not merged:
 - 1379 lines of the #17 file `owl-shaders-2026-12-18_22-52-55.gz`: its header says game version 01.00, the
@@ -25,6 +25,10 @@ Not merged:
   players' own permutation numbers): the first, naive merge counted 7652 new V and 13362 new P; most were the
   same variants numbered differently, which made the game log "Cached permutation N of ... conflicts".
 
-Test (copy of the 1.3 build, empty cache, RTX 4090): the seed wrote 8082 shaders and 9933 of 10198 pipelines in
-15 s after 31 s of reading game files; chapter 2 played at 60 FPS with 1 short compile wait; no permutation
-conflicts; errors.log only the usual lines.
+The first merge (players' lists only) had 8235 V and 10198 P (638,026 bytes). A second step added the 229 variants
+and 303 pipelines the developer's own chapter runs found (all ten chapters, start section, with a 115 s free-camera
+survey flight each; see `docs/shader-coverage.md`), exported with `scripts/shader_cache_export.py` and merged by the same tool.
+
+Test (copy of the 1.3 build, empty cache, RTX 4090, final list): the seed wrote 8310 shaders and 10220 of 10501
+pipelines in 15 s after 31 s of reading 278 game files; chapter 2, started by tools/shader_coverage.ps1, played at
+60 FPS; no permutation conflicts; errors.log only the usual lines. The first (players-only) list passed the same test.

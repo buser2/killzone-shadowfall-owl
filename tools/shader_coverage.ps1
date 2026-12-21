@@ -56,6 +56,7 @@ $save = "$GameDir\user\ps4\savedata"
 $ini = "$GameDir\user\settings.ini"
 $cache = "$GameDir\user\ps4\cache\CUSA00190"
 $summary = Join-Path $Out 'summary.txt'
+$focusMisses = 0
 
 function Say($text) { $line = '{0:HH:mm:ss} {1}' -f (Get-Date), $text; Write-Host $line; Add-Content $summary $line }
 function Game-Processes { Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$GameDir\") } }
@@ -72,7 +73,9 @@ function Focus-Game {
 # A pad token held 250 ms, released; the sticks as in menu-nav.ps1 (ly=255 is down, lx=255 right).
 function Tap($name) {
     $token = switch ($name) { 'down' { 'ly=255' } 'up' { 'ly=0' } 'left' { 'lx=0' } 'right' { 'lx=255' } default { $name } }
-    Focus-Game | Out-Null
+    $front = $false
+    for ($try = 0; $try -lt 4 -and -not $front; $try++) { $front = Focus-Game; if (-not $front) { Start-Sleep -Milliseconds 400 } }
+    if (-not $front) { $script:focusMisses++ }  # the press is probably ignored: the retry of the chapter catches it
     Put $token 250; Put '' 700
 }
 function Newest-Log { $d = Get-ChildItem "$GameDir\user\logs" -Directory -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($d) { $d.FullName } }
@@ -86,7 +89,7 @@ function Wait-Log($log, $pattern, $timeout) {
 }
 # The newest "N draws/frame" of game.log from line $from on (0 when there is none).
 function Draws-Since($log, $from) {
-    $m = Select-String -Path "$log\game.log" -Pattern ', (\d+) draws/frame' | Where-Object { $_.LineNumber -gt $from } | Select-Object -Last 1
+    $m = Select-String -Path "$log\game.log" -Pattern '(\d+) draws/frame' | Where-Object { $_.LineNumber -gt $from } | Select-Object -Last 1
     if ($m) { [int]$m.Matches[0].Groups[1].Value } else { 0 }
 }
 function Cache-Count { if (Test-Path $cache) { @(Get-ChildItem $cache -Filter *.key -ErrorAction SilentlyContinue).Count } else { 0 } }
@@ -172,5 +175,6 @@ finally {
     Remove-Item $pad -ErrorAction SilentlyContinue
     Say 'saves and settings.ini put back'
 }
+Say "presses sent while the game window could not be brought forward: $focusMisses"
 Say ("shader keys in the cache: {0} -> {1}" -f $keysAtStart, (Cache-Count))
 & $Python -I "$repo\scripts\shader_cache_export.py" $cache --out "$Out\recorded.gz" | ForEach-Object { Say $_ }
