@@ -84,6 +84,11 @@ function Wait-Log($log, $pattern, $timeout) {
     }
     return $false
 }
+# The newest "N draws/frame" of game.log from line $from on (0 when there is none).
+function Draws-Since($log, $from) {
+    $m = Select-String -Path "$log\game.log" -Pattern ', (\d+) draws/frame' | Where-Object { $_.LineNumber -gt $from } | Select-Object -Last 1
+    if ($m) { [int]$m.Matches[0].Groups[1].Value } else { 0 }
+}
 function Cache-Count { if (Test-Path $cache) { @(Get-ChildItem $cache -Filter *.key -ErrorAction SilentlyContinue).Count } else { 0 } }
 
 # 1 and 2: save and settings guards
@@ -106,7 +111,7 @@ try {
       $chapter, $section = $run.Split(':'); $chapter = [int]$chapter; $section = [int]$section
       for ($attempt = 0; $attempt -le $Retries; $attempt++) {
         $tag = "ch$chapter-$section"
-        Say ("== $tag" + $(if ($attempt) { " (attempt $($attempt + 1): the game was gone before the run ended)" }))
+        Say ("== $tag" + $(if ($attempt) { " (attempt $($attempt + 1): the previous try did not get through)" }))
         Stop-Game
         if (Test-Path $save) { Remove-Item $save -Recurse -Force }
         if (Test-Path $backup) { Copy-Item $backup $save -Recurse -Force }
@@ -128,14 +133,24 @@ try {
         for ($i = 0; $i -lt $section; $i++) { Tap 'right' }
         Tap 'cross'; Start-Sleep 2; Tap 'cross'
         Say "$tag : chapter chosen, loading"
-        Start-Sleep $LoadSeconds
-        if ($Fly) {
+        # The menus are blind steps: a level shows up as a scene with many draws per frame (a menu draws about 3).
+        $chosenAt = @(Get-Content "$log\game.log").Count
+        $inLevel = $false
+        for ($t = 0; $t -lt 180 -and -not $inLevel; $t += 5) {
+            if (-not (Game-Processes)) { break }
+            $inLevel = (Draws-Since $log $chosenAt) -ge 150
+            if (-not $inLevel) { Start-Sleep 5 }
+        }
+        if (-not $inLevel) { Say "$tag : the level never loaded (menu steps missed or the game ended)" }
+        else { Start-Sleep $LoadSeconds }
+        if (-not $inLevel) { }
+        elseif ($Fly) {
             if (-not (Wait-Log $log 'Fly route: started' 240)) { Say "$tag : the route never started" }
             if (-not (Wait-Log $log 'Fly route: finished' 900)) { Say "$tag : the route did not finish in time" }
         } else {
             for ($t = 0; $t -lt $Seconds; $t += 10) { Focus-Game | Out-Null; Start-Sleep 10 }
         }
-        $alive = [bool](Game-Processes)
+        $alive = [bool](Game-Processes) -and $inLevel
         Copy-Item "$log\game.log" "$Out\$tag.game.log" -Force
         if (Test-Path "$log\errors.log") { Copy-Item "$log\errors.log" "$Out\$tag.errors.log" -Force }
         $fps = (Select-String -Path "$log\game.log" -Pattern 'FPS log: ([\d.]+) FPS' | Select-Object -Last 1)
