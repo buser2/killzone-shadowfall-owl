@@ -4,7 +4,13 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
-## OWL 1.3 (unreleased)
+## OWL 1.3.0 (2026-12-21)
+
+OWL 1.2.1 was never published on its own: its changes (the browser backup launcher, Turn off overlays, the 8 GB
+graphics-memory fix and the module-path message, listed in the next section) ship in 1.3.0.
+Not tested: a PC where the launcher window really stays black, a real AMD or 8 GB card, an RTX 50 card (3x and
+4x frames generated), real HDR together with frame generation. 720p rendering is not part of this release.
+
 
 - Game: **frame generation shows its generated frames again when HDR output is on** (reports: RTX 4080 SUPER,
   RTX 5080, issue #11). With DLSS or FSR 3.1 frame generation on, nothing was generated and the Pacing line
@@ -73,7 +79,7 @@ to build.
   `scripts/shader_cache_export.py`; see `docs/shader-coverage.md`). `scripts/shader_list_import.py` can now
   drop recipes whose shaders are not in the game files and extend `warmup/ship-locations.tsv`.
 
-## OWL 1.2.1 (2026-12-20)
+## OWL 1.2.1 (2026-12-20, never released on its own; included in 1.3.0)
 
 - Launcher: **a backup for PCs where the launcher window stays black** (Edge WebView2 problems; reported on an
   RTX 5090 PC on Windows build 26300). The same launcher page now opens in your web browser, served by a small
