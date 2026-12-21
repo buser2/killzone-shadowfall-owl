@@ -944,7 +944,43 @@ static int fly_route(float move[3], float look[4], float *speed, unsigned *keys)
 /* Keyboard: WASD move, Q/E down/up, arrows look, Shift faster, Ctrl slower. Mouse: look (the
  * menu's sensitivity and invert). Gamepad: left stick moves, right stick looks, L1/R1 down/up,
  * R2 faster, L2 slower. */
+/* GOW3_FLY_RECORD=<file>: while the free camera is on, whatever flies it (keyboard, mouse, pad or a
+ * route) is written in GOW3_FLY_ROUTE's format, one averaged segment per quarter second: fly a level
+ * once by hand (F9 starts the camera, WASD/QE/mouse, F9 ends it) and replay the file in unattended
+ * runs. Mouse turns become turn rates over their segment. */
+static void fly_record(int active, const float move[3], const float look[4], float speed) {
+    static FILE *file; static int checked, opened, seen; static uint64_t last; static float elapsed, sum_move[3], sum_yaw, sum_pitch, sum_speed;
+    if (!checked) { checked=1; const char *path=getenv("GOW3_FLY_RECORD"); if (path && *path) file=fopen(path,"w"); opened=file!=NULL; }
+    if (!opened) return;
+    const int camera=__atomic_load_n(&free_camera,__ATOMIC_RELAXED);
+    const uint64_t now=now_us();
+    float dt=last ? (float)(now-last)/1e6f : 0.0f;
+    last=now;
+    if (dt>0.1f) dt=0.1f;
+    if (camera) seen=1;
+    if (active && camera && file) {
+        for (int i=0;i<3;++i) sum_move[i]+=move[i]*dt;
+        sum_yaw+=look[0]+look[2]*dt; sum_pitch+=look[1]+look[3]*dt; sum_speed+=speed*dt;
+        elapsed+=dt;
+    }
+    if (file && elapsed>0 && (elapsed>=0.25f || (seen && !camera && !active))) {
+        fprintf(file,"%.3f %.3f %.3f %.3f %.4f %.4f %.2f\n",elapsed,sum_move[0]/elapsed,sum_move[1]/elapsed,sum_move[2]/elapsed,
+                sum_yaw/elapsed,sum_pitch/elapsed,sum_speed/elapsed);
+        fflush(file);
+        elapsed=sum_move[0]=sum_move[1]=sum_move[2]=sum_yaw=sum_pitch=sum_speed=0;
+    }
+    if (file && seen && !camera && !active) { /* the camera went off: the file is complete */
+        fclose(file); file=NULL;
+        puts("Fly route: recording written");
+    }
+}
+static int free_camera_input_raw(float move[3], float look[4], float *speed, unsigned *keys);
 int runtime_pad_free_camera_input(float move[3], float look[4], float *speed, unsigned *keys) {
+    const int active=free_camera_input_raw(move,look,speed,keys);
+    fly_record(active,move,look,*speed);
+    return active;
+}
+static int free_camera_input_raw(float move[3], float look[4], float *speed, unsigned *keys) {
     static int f9_was_down, f10_was_down, f8_was_down;
     memset(move,0,3*sizeof(float)); memset(look,0,4*sizeof(float));
     *speed=4.0f; *keys=0;

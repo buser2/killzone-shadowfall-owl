@@ -1,0 +1,83 @@
+# square spiral: legs 16, first leg 8 s, +6 s every second leg, 8 units/s
+# seconds right up forward yaw_rate pitch_rate speed
+3 0 0 0 0 0 8          # settle
+4 0 0 1 0 0.050 8     # leg 1, looking slightly down then up
+4 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+4 0 0 1 0 0.050 8     # leg 2, looking slightly down then up
+4 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+7 0 0 1 0 0.050 8     # leg 3, looking slightly down then up
+7 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+7 0 0 1 0 0.050 8     # leg 4, looking slightly down then up
+7 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+10 0 0 1 0 0.050 8     # leg 5, looking slightly down then up
+10 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+10 0 0 1 0 0.050 8     # leg 6, looking slightly down then up
+10 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+13 0 0 1 0 0.050 8     # leg 7, looking slightly down then up
+13 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+13 0 0 1 0 0.050 8     # leg 8, looking slightly down then up
+13 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+16 0 0 1 0 0.050 8     # leg 9, looking slightly down then up
+16 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+16 0 0 1 0 0.050 8     # leg 10, looking slightly down then up
+16 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+19 0 0 1 0 0.050 8     # leg 11, looking slightly down then up
+19 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+19 0 0 1 0 0.050 8     # leg 12, looking slightly down then up
+19 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+22 0 0 1 0 0.050 8     # leg 13, looking slightly down then up
+22 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+22 0 0 1 0 0.050 8     # leg 14, looking slightly down then up
+22 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+25 0 0 1 0 0.050 8     # leg 15, looking slightly down then up
+25 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+25 0 0 1 0 0.050 8     # leg 16, looking slightly down then up
+25 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back

@@ -349,28 +349,46 @@ int main(void) {
     pump();
     data=read_pad();
     CHECK(data.buttons==0 && data.touch_count==0);
-    /* GOW3_FLY_ROUTE: the free camera switches itself on (the F9 toggle), follows the segments, and off. */
+    /* GOW3_FLY_ROUTE: the free camera switches itself on (the F9 toggle), follows the segments, and off;
+     * GOW3_FLY_RECORD writes what flew it in the same format. */
     {
-        char route[1100];
+        char route[1100], record[1100];
         snprintf(route,sizeof(route),"%s.route",path);
+        snprintf(record,sizeof(record),"%s.record",path);
         FILE *f=fopen(route,"w");
         CHECK(f);
-        fputs("# a comment\n0.3 0 0 1 0.5 0 9\nnot a segment\n0.3 1 0 0 0 -0.25\n",f);
+        fputs("# a comment\n0.4 0 0 1 0.5 0 9\nnot a segment\n0.4 1 0 0 0 -0.25\n",f);
         fclose(f);
         setenv("GOW3_FLY_ROUTE",route,1);
         setenv("GOW3_FLY_DELAY","0",1);
+        setenv("GOW3_FLY_RECORD",record,1);
         float move[3], look[4], speed;
         unsigned keys;
         CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==0 && (keys&1));
+        runtime_pad_free_camera(1); /* what the camera hook does with that toggle */
         CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==1 && !keys);
         CHECK(move[2]==1 && move[0]==0 && look[2]==0.5f && speed==9);
-        usleep(350000);
-        CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==1);
-        CHECK(move[0]==1 && move[2]==0 && look[3]==-0.25f && speed==6);
-        usleep(350000);
-        CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==0 && (keys&1));
-        CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==0 && !keys);
+        int saw_second=0, finished=0;
+        for (int i=0;i<60 && !finished;++i) {
+            usleep(20000);
+            const int active=runtime_pad_free_camera_input(move,look,&speed,&keys);
+            if (active && move[0]==1) { CHECK(move[2]==0 && look[3]==-0.25f && speed==6); saw_second=1; }
+            if (!active && (keys&1)) { finished=1; runtime_pad_free_camera(0); }
+        }
+        CHECK(saw_second && finished);
+        CHECK(runtime_pad_free_camera_input(move,look,&speed,&keys)==0 && !keys); /* closes the recording */
+        f=fopen(record,"r");
+        CHECK(f);
+        float seconds, total=0, forward_time=0, right_time=0;
+        float m[3], yaw, pitch, sp;
+        while (fscanf(f,"%f %f %f %f %f %f %f",&seconds,&m[0],&m[1],&m[2],&yaw,&pitch,&sp)==7) {
+            total+=seconds; forward_time+=seconds*m[2]; right_time+=seconds*m[0];
+        }
+        fclose(f);
+        CHECK(total>0.5f && total<1.0f);
+        CHECK(forward_time>0.25f && forward_time<0.5f && right_time>0.25f && right_time<0.5f);
         unlink(route);
+        unlink(record);
     }
     SDL_CloseJoystick(joystick);
     if (gamepad) SDL_CloseGamepad(gamepad);

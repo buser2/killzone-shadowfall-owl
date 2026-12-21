@@ -1,0 +1,13 @@
+# square spiral: legs 2, first leg 5 s, +0 s every second leg, 8 units/s
+# seconds right up forward yaw_rate pitch_rate speed
+3 0 0 0 0 0 8          # settle
+2.5 0 0 1 0 0.050 8     # leg 1, looking slightly down then up
+2.5 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
+2.5 0 0 1 0 0.050 8     # leg 2, looking slightly down then up
+2.5 0 0 1 0 -0.050 8
+3 0 0 0 0.5236 0 8     # corner: turn 90 degrees
+2 0 0 0 0 0.2 8       # look up
+2 0 0 0 0 -0.2 8      # and back
