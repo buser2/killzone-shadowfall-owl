@@ -35,6 +35,37 @@ def compute_key(pgm, perm=0):
     return 'P ' + struct.pack('<IIQ', 5, 1, imp.hash_combine(pgm, perm)).hex()
 
 
+def spec_variant(pgm, perm, marker):
+    data = bytearray(bytes.fromhex(spec()))
+    data[0] = marker
+    return f'V {pgm:x} 0 0 {perm} {"0" * 16} {bytes(data).hex()}'
+
+
+class RenumberTests(unittest.TestCase):
+    def test_same_variant_numbered_differently_is_merged_once(self):
+        shipped = '\n'.join([HEADER, spec_variant(7, 0, 1)]) + '\n'
+        # A: program 7 gets a new variant (marker 2) at perm 1. B: its own first variant is marker 3 at
+        # perm 1 as well, and its perm 2 is the same variant as A's.
+        a = '\n'.join([HEADER, spec_variant(7, 1, 2), compute_key(7, 1)]) + '\n'
+        b = '\n'.join([HEADER, spec_variant(7, 1, 3), spec_variant(7, 2, 2),
+                        compute_key(7, 1), compute_key(7, 2), compute_key(7, 0)]) + '\n'
+        text, counts = imp.merge(shipped, [a, b])
+        lines = text.split('\n')
+        variants = {l.split()[4]: l.split()[6][0:2] for l in lines if l.startswith('V ')}
+        self.assertEqual(sorted(variants), ['0', '1', '2'])
+        self.assertEqual((counts['new_v'], counts['renumbered']), (2, 2))
+        self.assertEqual(variants['1'], '02')  # A's variant keeps perm 1
+        self.assertEqual(variants['2'], '03')  # B's other variant moves to the next free perm
+        pipelines = {l for l in lines if l.startswith('P ')}
+        expected = {compute_key(7, 1), compute_key(7, 2), compute_key(7, 0)}  # perm 0 is the shipped variant, kept
+        self.assertEqual(pipelines, expected)
+        self.assertEqual(counts['new_p'], 3)
+
+    def test_pipeline_of_an_unknown_stage_is_rejected(self):
+        text, counts = imp.merge(HEADER + '\n', [HEADER + '\n' + compute_key(9, 0) + '\n'])
+        self.assertEqual((counts['new_p'], counts['rejected']), (0, 1))
+
+
 class PruneTests(unittest.TestCase):
     def test_unindexed_recipes_and_their_pipelines_are_dropped(self):
         a, b, c, copy_ok, copy_missing = 0x10, 0x20, 0x30, 0x40, 0x50

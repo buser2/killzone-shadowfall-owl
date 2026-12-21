@@ -66,7 +66,13 @@ def decode_blocks(data):
 
 
 def merge(shipped_text, texts):
-    """(output text, counts) merging the texts' V and P lines into the shipped list's."""
+    """(output text, counts) merging the texts' V and P lines into the shipped list's.
+
+    A player's permutation numbers (the last field of a V line, hashed into the stages of the P lines)
+    belong to that player's cache: another player's list can number the same program's variants in
+    another order, or give the same number to another variant. So a new variant is matched by program
+    and specialization, takes the number the shipped list already gave it or the next free one of its
+    program, and the P lines of that list are rewritten to the new numbers."""
     head, v_lines, p_lines = None, {}, {}
     for line in shipped_text.split('\n'):
         if line.startswith('H ') and head is None:
@@ -77,40 +83,58 @@ def merge(shipped_text, texts):
         elif line.startswith('P '):
             p_lines[line[2:]] = line
     fields = head.split()[:HEADER_FIELDS]
-    added_v, added_p, rejected = {}, {}, 0
-    pending_p = []
+    by_spec, next_perm = {}, {}  # (program, spec) -> perm; program -> the next free perm
+    shipped_hashes = {hash_combine(p, q) for p, q in v_lines}  # a list leaves out the V lines the shipped list has
+    for (pgm, perm), line in sorted(v_lines.items()):
+        by_spec.setdefault((pgm, V_LINE.match(line)[6]), perm)
+        next_perm[pgm] = max(next_perm.get(pgm, 0), perm + 1)
+    added_v, added_p, rejected, renumbered = {}, {}, 0, 0
     for text in texts:
         lines = text.split('\n')
         header = next((l for l in lines if l.startswith('H ')), None)
         if header is None or header.split()[:HEADER_FIELDS] != fields:
             rejected += sum(1 for l in lines if l[:2] in ('V ', 'P '))
             continue
+        local = {}  # this list's stage hash (program, its perm) -> the merged list's
         for line in lines:
-            if line.startswith('V '):
-                m = V_LINE.match(line)
-                if not m or int(m[2]) > 6 or int(m[3]) > 5 or int(m[4]) < 0:
-                    rejected += 1
-                    continue
-                key = (int(m[1], 16), int(m[4]))
-                if key not in v_lines and key not in added_v:
-                    added_v[key] = line
-            elif line.startswith('P '):
-                m = P_LINE.match(line)
-                if not m or key_stages(bytes.fromhex(m[1])) is None:
-                    rejected += 1
-                    continue
-                if m[1] not in p_lines and m[1] not in added_p:
-                    added_p[m[1]] = line
-                    pending_p.append(m[1])
-    known = {hash_combine(p, q) for p, q in {**v_lines, **added_v}}
-    for key in pending_p:  # every stage of a pipeline needs its V line
-        if any(h not in known for h in key_stages(bytes.fromhex(key))):
-            del added_p[key]
-            rejected += 1
-    # V lines no new pipeline needs are still kept (they may be wanted by pipelines the list has).
+            if not line.startswith('V '):
+                continue
+            m = V_LINE.match(line)
+            if not m or int(m[2]) > 6 or int(m[3]) > 5 or int(m[4]) < 0:
+                rejected += 1
+                continue
+            pgm, perm, spec = int(m[1], 16), int(m[4]), m[6]
+            new = by_spec.get((pgm, spec))
+            if new is None:
+                new = perm if (pgm, perm) not in v_lines and (pgm, perm) not in added_v else next_perm.get(pgm, 0)
+                by_spec[(pgm, spec)] = new
+                next_perm[pgm] = max(next_perm.get(pgm, 0), new + 1)
+                added_v[(pgm, new)] = line if new == perm else f'V {m[1]} {m[2]} {m[3]} {new} {m[5]} {spec}'
+            local[hash_combine(pgm, perm)] = hash_combine(pgm, new)
+            renumbered += new != perm
+        for line in lines:
+            if not line.startswith('P '):
+                continue
+            m = P_LINE.match(line)
+            key = bytes.fromhex(m[1]) if m else b''
+            stages = key_stages(key) if m else None
+            if stages is not None:
+                local_h = {h: local.get(h, h if h in shipped_hashes else None) for h in stages}
+            if stages is None or None in local_h.values():  # every stage needs its V line
+                rejected += 1
+                continue
+            out = bytearray(key)
+            count = 1 if len(key) == 16 else 6
+            for i, h in enumerate(h for h in struct.unpack_from(f'<{count}Q', key, 8)):
+                if h:
+                    struct.pack_into('<Q', out, 8 + 8 * i, local_h[h])
+            text = bytes(out).hex()
+            if text not in p_lines and text not in added_p:
+                added_p[text] = 'P ' + text
     all_v = {**v_lines, **added_v}
     out = [head] + [all_v[k] for k in sorted(all_v)] + list(p_lines.values()) + list(added_p.values())
-    return '\n'.join(out) + '\n', {'new_p': len(added_p), 'new_v': len(added_v), 'rejected': rejected}
+    return '\n'.join(out) + '\n', {'new_p': len(added_p), 'new_v': len(added_v), 'rejected': rejected,
+                                    'renumbered': renumbered}
 
 
 def read_index(path):
