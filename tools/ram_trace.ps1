@@ -53,7 +53,7 @@ if ($Launch) {
     Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$GameDir\") } | Stop-Process -Force
     Put '' 0
     foreach ($kv in $Env) { $k, $v = $kv.Split('=', 2); Set-Item "Env:$k" $v }
-    if ($Pad) { $env:GOW3_PAD_FILE = $pad }
+    if ($Pad) { $env:GOW3_PAD_FILE = $padFile }
     $env:GOW3_FPS_LOG = '1'
     Start-Process -FilePath (Join-Path $GameDir 'Killzone Shadow Fall OWL.exe') -ArgumentList '--play' -WorkingDirectory $GameDir
 }
