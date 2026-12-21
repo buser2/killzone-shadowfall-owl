@@ -897,6 +897,11 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         reported_fast = true;
         std::printf("Frame generation: paused while the game runs above 165 FPS\n");
     }
+    static bool reported_hdr_frames = false;
+    if (frame_generator->Wanted() && frame->is_hdr && !reported_hdr_frames) {
+        reported_hdr_frames = true;
+        std::printf("Frame generation: no generated frames while the game's own HDR picture is on\n");
+    }
     if (frame_generator->Wanted() && !frame->is_hdr && !fast_game) {
         // The capture (depth, motion, picture without UI) of the frame in this display buffer.
         frame_generator->Select(upscaled ? cpu_address : 0);
@@ -1482,7 +1487,22 @@ void Presenter::SetExpectedGameSize(s32 width, s32 height) {
 void Presenter::SetHDR(bool enable) {
     auto& s = Gow3Settings::Get();
     const bool guest = enable && IsHDRSupported();
-    const bool expand = !guest && s.hdr_output && swapchain.SurfaceHasHDR();
+    // gow3: frame generation works on the SDR picture (the generated frames and the picture
+    // without UI are RGBA8): with it on, the HDR output setting does not expand the picture.
+    // Before 1.3 HDR won and frame generation silently did nothing (player report 209545).
+    const bool frame_gen = frame_generator && frame_generator->Wanted();
+    const bool hdr_wanted = !guest && s.hdr_output && swapchain.SurfaceHasHDR();
+    const bool expand = hdr_wanted && !frame_gen;
+    static int reported_hdr = -1;
+    if (hdr_wanted && int(frame_gen) != reported_hdr) {
+        reported_hdr = int(frame_gen);
+        if (frame_gen) {
+            std::printf("Frame generation: HDR output is off while frame generation is on "
+                        "(the generated frames are SDR)\n");
+        } else {
+            std::printf("HDR output: on\n");
+        }
+    }
     pp_settings.hdr = guest ? 1 : expand ? 2 : 0;
     pp_settings.paper_white = float(std::clamp(s.hdr_paper_white.load(), 80, 500));
     // Highlight boost: SDR white goes that far from paper white toward the display's peak.

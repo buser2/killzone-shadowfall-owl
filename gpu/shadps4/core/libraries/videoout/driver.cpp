@@ -685,19 +685,29 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     const bool uncapped = EmulatorSettings.GetVblankFrequency() == 480;
     const bool fixed_limit = std::getenv("GOW3_FPS_LIMIT") && !uncapped;
     const int startup_menu_limit = Gow3Settings::Get().fps_limit;
-    // gow3: with frame generation the game's frames are capped so that they and the generated
-    // ones fit the display (a little under its refresh rate, as Reflex does with DLSS Frame
-    // Generation): faster, the display drops frames unevenly and it feels like the base rate
-    // (issue #106).
-    const auto frame_gen_cap = [] -> u32 {
+    // gow3: with frame generation the FPS limit counts the frames SHOWN (generated ones included,
+    // like NVIDIA's own frame rate limiter), so the game itself runs at limit / frames per game
+    // frame: a 60 FPS limit with 2x is 30 game frames and 60 shown. The game's frames are also
+    // capped so that they and the generated ones fit the display (a little under its refresh
+    // rate, as Reflex does with DLSS Frame Generation): faster, the display drops frames unevenly
+    // and it feels like the base rate (issue #106). Unlimited: that display cap alone.
+    const auto frame_gen_shown = [] -> u32 {
+        const auto& s = Gow3Settings::Get();
+        if (s.frame_gen == Gow3Settings::FrameGenOff) {
+            return 1;
+        }
+        return s.frame_gen == Gow3Settings::FrameGenDlss
+                   ? u32(std::clamp(s.frame_gen_multiplier.load(), 2,
+                                    std::max(2, s.dlssg_max_multiplier.load())))
+                   : 2;
+    };
+    const auto frame_gen_cap = [&] -> u32 {
         const auto& s = Gow3Settings::Get();
         if (s.frame_gen == Gow3Settings::FrameGenOff) {
             return 0;
         }
-        const int shown = s.frame_gen == Gow3Settings::FrameGenDlss
-                              ? std::clamp(s.frame_gen_multiplier.load(), 2, 4) : 2;
         const double hz = Gow3DisplayRefreshHz();
-        return u32(std::max(30.0, (hz - hz * hz / 3600.0) / shown));
+        return u32(std::max(30.0, (hz - hz * hz / 3600.0) / frame_gen_shown()));
     };
     const auto current_limit = [&] {
         const auto& s = Gow3Settings::Get();
@@ -710,7 +720,11 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
                                 : u32(Gow3Graphics::PresentLimit(s.fps_limit));
         }
         const u32 cap = frame_gen_cap();
-        return cap && (!limit || limit > cap) ? cap : limit;
+        if (!cap) {
+            return limit;
+        }
+        const u32 game_limit = limit ? std::max<u32>(limit / frame_gen_shown(), 1) : 0;
+        return !game_limit || game_limit > cap ? cap : game_limit;
     };
     u32 frame_limit = current_limit();
     auto frame_period = frame_limit ? std::chrono::nanoseconds(1000000000 / frame_limit)
@@ -719,6 +733,10 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     Vulkan::LowLatency::SetFrameLimit(frame_limit);
     std::printf("VideoOut: vblank %u Hz, frame limit %u FPS\n",
                 EmulatorSettings.GetVblankFrequency(), frame_limit);
+    if (frame_gen_cap()) {
+        std::printf("Frame generation: the FPS limit counts shown frames: the game runs at the "
+                    "limit / %u (display cap %u game FPS)\n", frame_gen_shown(), frame_gen_cap());
+    }
 
     const auto receive_request = [this] -> Request {
         std::scoped_lock lk{mutex};
@@ -790,11 +808,18 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
         }
         const auto f = flips.Take();
         const auto p = Gow3Pacing::presents.Take();
+        // With frame generation on: how many frames reach the screen per game frame (2.00 = every
+        // game frame has its generated frame; 1.00 = none are shown).
+        char shown[48] = "";
+        if (Gow3Settings::Get().frame_gen != Gow3Settings::FrameGenOff && f.count) {
+            std::snprintf(shown, sizeof(shown), " (%.2f shown per game frame)",
+                          double(p.count) / double(f.count));
+        }
         std::printf("Pacing: pacer %s, limit %u FPS; flips %zu: mean %.2f ms, stdev %.2f, p99 "
-                    "%.2f, max %.2f; presents %zu: mean %.2f ms, stdev %.2f, p99 %.2f, max %.2f; "
+                    "%.2f, max %.2f; presents %zu: mean %.2f ms, stdev %.2f, p99 %.2f, max %.2f%s; "
                     "%.0f draws/frame, disk %.1f MB/s%s\n",
                     Gow3Settings::Get().frame_pacer ? "on" : "off", frame_limit, f.count, f.mean,
-                    f.stdev, f.p99, f.max, p.count, p.mean, p.stdev, p.p99, p.max,
+                    f.stdev, f.p99, f.max, p.count, p.mean, p.stdev, p.p99, p.max, shown,
                     double(report_draws) / double(report_frames),
                     double(bytes - report_bytes) / 1e6 / seconds,
                     loading.Active() ? " (loading screen)" : "");
