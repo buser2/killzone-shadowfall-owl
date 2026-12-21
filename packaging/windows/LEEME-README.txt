@@ -111,6 +111,12 @@ Where your things are (user\ folder)
   user\settings.ini    options
   "Clear cache" in the launcher deletes shaders and the prepared image; saves are kept.
 
+If the launcher window stays black
+  Double-click "OWL launcher in browser.bat" (next to the launcher): the same launcher opens
+  in your web browser. Closing its tab closes the launcher. OWL also does this by itself when the
+  window cannot open. Advanced > Launcher has a switch to always open it in the browser.
+  If the game screen stays black (Intel Arc, ReShade, RivaTuner): Graphics > "Turn off overlays".
+
 Known issues
   - Frame generation adds a little latency; DLSS Frame Generation is not tested yet on
     RTX 40/50 (reports welcome).
@@ -259,6 +265,13 @@ Dónde quedan tus cosas (carpeta user\)
   user\logs            un registro por cada vez que jugás (adjuntalos si reportás un error)
   user\settings.ini    opciones
   "Borrar caché" en el launcher elimina shaders e imagen preparada; tus partidas no se tocan.
+
+Si la ventana del launcher se queda negra
+  Haz doble clic en "OWL launcher in browser.bat" (junto al launcher): el mismo launcher se abre
+  en tu navegador. Al cerrar su pestaña, el launcher se cierra. OWL también lo hace solo cuando la
+  ventana no puede abrirse. En Avanzado > Launcher hay un interruptor para abrirlo siempre en el navegador.
+  Si lo que se queda negra es la pantalla del juego (Intel Arc, ReShade, RivaTuner): Gráficos >
+  "Desactivar overlays".
 
 Problemas conocidos
   - La generación de frames suma un poco de latencia; la de DLSS todavía no fue probada en

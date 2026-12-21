@@ -4,6 +4,23 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## OWL 1.2.1 (unreleased)
+
+- Launcher: **a backup for PCs where the launcher window stays black** (Edge WebView2 problems; reported on an
+  RTX 5090 PC on Windows build 26300). The same launcher page now opens in your web browser, served by a small
+  server inside the launcher that only listens on 127.0.0.1 and needs a random key for every request. It
+  looks and works the same, including the folder pickers (Windows' own dialogs). It opens by itself when
+  WebView2 is missing, when the window never draws its page with GPU drawing already off, or after the window
+  was closed twice within seconds without being used (it asks first). By hand: double-click
+  **OWL launcher in browser.bat**, or turn on Advanced > Launcher > "Open this launcher in my web browser"
+  (`"launcher_browser": true` in `user\launcher.json`, or `KZSF_LAUNCHER_UI=browser`). Closing the tab closes
+  the launcher. A window that draws only black while its page runs cannot be detected from inside the page:
+  that case relies on the .bat, the switch, or the close-twice offer.
+- Launcher: **Turn off overlays** (Graphics > Compatibility, off by default). The game, and only the game,
+  starts with `VK_LOADER_LAYERS_DISABLE=~implicit~`, which switches off implicit Vulkan layers such as
+  ReShade, RivaTuner and recorder hooks (the black screen on Intel Arc with a leftover ReShade layer). Check my
+  setup now mentions it when it finds those layers.
+
 ## OWL 1.2.0 (2026-12-16)
 
 - Launcher: **Help make OWL smoother**. The first time you press Play, the launcher asks if it may prepare a

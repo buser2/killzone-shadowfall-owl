@@ -415,6 +415,19 @@ class HealthTests(unittest.TestCase):
                  r'C:\x\ReShade64.json']
         self.assertEqual(health.suspect_layers(paths), ['RivaTuner / MSI Afterburner'])
 
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows only')
+    def test_overlay_check_points_to_turn_off_overlays(self):
+        with mock.patch.object(health, 'implicit_layers', return_value=[r'C:\x\RTSSVkLayer64.json']):
+            found = self.run_one(health.check_layers)
+        self.assertEqual(found.status, 'warn')
+        self.assertIn('Turn off overlays', found.fix)
+        with mock.patch.object(health, 'implicit_layers', return_value=[r'C:\x\ReShade64.json']):
+            reshade = self.run_one(health.check_layers)
+        self.assertEqual(reshade.status, 'ok')
+        self.assertIn('Turn off overlays', reshade.fix)
+        with mock.patch.object(health, 'implicit_layers', return_value=[r'C:\x\nvidia.json']):
+            self.assertEqual(self.run_one(health.check_layers).fix, '')
+
     def test_a_check_that_fails_does_not_stop_the_others(self):
         with mock.patch.object(health, 'free_space', side_effect=OSError('boom')):
             results = health.run_checks(self.context(), (health.check_disk, health.check_version))
