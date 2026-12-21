@@ -35,6 +35,11 @@ from urllib.parse import parse_qs, urlparse
 AUTOMATIC_CALLS = ('get_state', 'ready')
 # How long one request for events waits for news before it answers empty.
 EVENT_WAIT = 10
+# Events wait for the calls in progress to be answered (and this long after): an event a call's own
+# thread pushed (the shader count) must not reach the page before the call's answer, which would
+# then overwrite it with the older view. A call that takes longer than EVENT_GATE does not hold them.
+EVENT_GATE = 1.5
+EVENT_AFTER_CALL = 0.04
 # How long the server waits for the page's next request for events before it counts as closed.
 PAGE_GONE_SECONDS = 40
 # No page came at all: show the address.
@@ -277,6 +282,8 @@ class Server:
         self._events, self._first, self._lock = [], 0, threading.Condition()
         self._seen = time.monotonic()  # the page's last request for events
         self._polling = 0
+        self._active = 0  # API calls being answered
+        self._call_end = 0.0  # when the last one was
         self._connected = False  # a page asked for events at least once
         self._leaving = None  # a page said bye at this time (a reload says it too)
         self.closing = False
@@ -320,12 +327,29 @@ class Server:
                     if left <= 0:
                         break
                     self._lock.wait(left)
+                gate = time.monotonic() + EVENT_GATE
+                while not self.closing and self._first + len(self._events) > after:
+                    now = time.monotonic()
+                    pause = 0.0 if self._active == 0 and now - self._call_end >= EVENT_AFTER_CALL else EVENT_AFTER_CALL
+                    if not pause or now >= gate:
+                        break
+                    self._lock.wait(min(pause, gate - now))
                 start = max(0, after - self._first)
                 return {'events': self._events[start:], 'next': self._first + len(self._events),
                         'closing': self.closing}
             finally:
                 self._polling -= 1
                 self._seen = time.monotonic()
+
+    def call_started(self):
+        with self._lock:
+            self._active += 1
+
+    def call_ended(self):
+        with self._lock:
+            self._active -= 1
+            self._call_end = time.monotonic()
+            self._lock.notify_all()
 
     def say_bye(self):
         self._leaving = time.monotonic()
@@ -469,16 +493,20 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(400, b'Bad request', 'text/plain')
         if name not in AUTOMATIC_CALLS:
             owner.interacted = True
+        owner.call_started()
         try:
-            result = method(*args)
-        except Exception:  # noqa: BLE001  (the page's promise fails, like pywebview's)
-            import traceback
-            traceback.print_exc()
-            return self._send(500, b'{"error": "launcher call failed"}')
-        try:
-            self._json(result)
-        except (BrokenPipeError, ConnectionError):
-            pass
+            try:
+                result = method(*args)
+            except Exception:  # noqa: BLE001  (the page's promise fails, like pywebview's)
+                import traceback
+                traceback.print_exc()
+                return self._send(500, b'{"error": "launcher call failed"}')
+            try:
+                self._json(result)
+            except (BrokenPipeError, ConnectionError):
+                pass
+        finally:
+            owner.call_ended()
 
 
 def run(core, make_api, page_html):

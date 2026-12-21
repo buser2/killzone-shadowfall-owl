@@ -1565,6 +1565,10 @@ def dark_title_bar(window):
         pass
 
 
+# How long the window's page gets to call ready() before the window counts as blank.
+WATCHDOG_SECONDS = 25
+
+
 def run(core):
     """Shows the launcher window. True: it ran; False: this window cannot be used; 'browser': the
     page never drew itself with the GPU already off, so the browser version is next."""
@@ -1596,7 +1600,7 @@ def run(core):
     def watchdog():
         # A page that never drew itself: next time without the GPU. With the GPU already off, the
         # window cannot be used on this PC: the browser version opens now (kzsf_browser.py).
-        if not api._shown.wait(25) and not closed.is_set():
+        if not api._shown.wait(WATCHDOG_SECONDS) and not closed.is_set():
             if launcher.get('launcher_gpu') is not False:
                 blank.set()
                 settings = core.load_launcher()
@@ -1626,17 +1630,29 @@ QUICK_CLOSE_SECONDS = 12
 
 
 def track_use(api):
-    """Marks api._touched when the player does anything with the page beyond opening it."""
-    def wrap(method):
+    """Marks api._touched when the player does anything with the page beyond opening it: a call
+    from the page other than its own start-up calls. Calls the Api makes on itself (get_state asks
+    online_info, ready asks cache_size) are inside such a call and do not count."""
+    inside = threading.local()
+
+    def wrap(name, method):
+        automatic = name in kzsf_browser.AUTOMATIC_CALLS
+
         def call(*args, **kwargs):
-            api._touched = True
-            return method(*args, **kwargs)
+            outer = not getattr(inside, 'depth', 0)
+            if outer and not automatic:
+                api._touched = True
+            inside.depth = getattr(inside, 'depth', 0) + 1
+            try:
+                return method(*args, **kwargs)
+            finally:
+                inside.depth -= 1
         call.__name__ = method.__name__
         call.__doc__ = method.__doc__
         return call
     for name in dir(api):
-        if not name.startswith('_') and name not in kzsf_browser.AUTOMATIC_CALLS and callable(getattr(api, name)):
-            setattr(api, name, wrap(getattr(api, name)))
+        if not name.startswith('_') and callable(getattr(api, name)):
+            setattr(api, name, wrap(name, getattr(api, name)))
 
 
 def note_quick_close(core, api):

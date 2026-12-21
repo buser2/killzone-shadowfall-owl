@@ -38,6 +38,12 @@ class FakeApi:
     def set(self, key, value):
         return value
 
+    def push_then_slowly_answer(self):
+        # like shader_consent: a thread of its own pushes at once, the call returns a moment later
+        threading.Thread(target=self._window.push, args=('shader', {'count': 0})).start()
+        time.sleep(0.3)
+        return {'count': None}
+
 
 class ServerTests(unittest.TestCase):
     def setUp(self):
@@ -126,6 +132,23 @@ class ServerTests(unittest.TestCase):
             status, data = self.request('GET', f"/events?n={events['next']}")
         self.assertEqual(json.loads(data)['events'], [])
         self.assertGreater(time.monotonic() - began, 0.8)
+
+    def test_an_event_a_call_started_arrives_after_the_calls_answer(self):
+        self.api._window = self.server.window
+        start = self.server.sequence()
+        order = []
+
+        def poll():
+            self.request('GET', f'/events?n={start}')
+            order.append('event')
+
+        thread = threading.Thread(target=poll)
+        thread.start()
+        time.sleep(0.1)
+        status, data = self.request('POST', '/api/push_then_slowly_answer', {'args': []})
+        order.append('answer')
+        thread.join(5)
+        self.assertEqual(order, ['answer', 'event'])
 
     def test_events_wake_a_waiting_page(self):
         start = self.server.sequence()
@@ -237,6 +260,33 @@ class QuickCloseTests(unittest.TestCase):
     def test_a_window_that_never_drew_is_not_a_quick_close(self):
         kzsf_web.note_quick_close(self.core, SimpleNamespace(_ready_at=None, _touched=False))
         self.assertEqual(self.store['launcher_quick_closes'], 0)
+
+    def test_only_calls_from_the_page_count_as_using_it(self):
+        class Fake:
+            _touched = False
+
+            def get_state(self):
+                return self.online_info()  # the Api asking itself
+
+            def online_info(self):
+                return {}
+
+            def ready(self):
+                self.cache_size()
+
+            def cache_size(self):
+                return 1
+
+            def set(self, key, value):
+                return self.online_info()
+
+        api = Fake()
+        kzsf_web.track_use(api)
+        api.get_state()
+        api.ready()
+        self.assertFalse(api._touched)
+        api.set('a', 1)
+        self.assertTrue(api._touched)
 
     def test_the_offer_comes_after_two(self):
         self.store['launcher_quick_closes'] = 1
