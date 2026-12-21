@@ -161,7 +161,7 @@ class TableTests(unittest.TestCase):
             path.write_text(json.dumps(table), encoding='utf-8')
             edited = vram.load_table(path)
         self.assertFalse(vram.option_state('render_resolution', 'native', 4096, 'detected', 'en', False, edited)['off'])
-        self.assertTrue(vram.option_state('render_resolution', 'native', 4096, 'detected', 'en', False)['off'])
+        self.assertTrue(vram.option_state('render_resolution', 'native', 2500, 'detected', 'en', False)['off'])
 
     def test_tiers(self):
         for mb, tier in ((2048, 'minimal'), (3500, 'small'), (4096, 'small'), (6144, 'medium'), (8192, 'large'),
@@ -186,15 +186,17 @@ class OptionStateTests(unittest.TestCase):
     def test_980m_4gb(self):
         mb = 4096
         self.assertFalse(self.state('render_resolution', '720p', mb)['off'])
-        for value in ('native', '1440p', '1800p', '4K'):
+        for value in ('1440p', '1800p', '4K'):
             self.assertTrue(self.state('render_resolution', value, mb)['off'], value)
+        # Measured on a simulated 4 GB limit: 1080p and DLSS Performance survive, so allowed but marked tight.
+        self.assertEqual((self.state('render_resolution', 'native', mb)['off'], self.state('render_resolution', 'native', mb)['warn']), (False, True))
         self.assertTrue(self.state('graphics_preset', 'medium', mb)['off'])
         self.assertFalse(self.state('graphics_preset', 'low', mb)['off'])
         self.assertFalse(self.state('graphics_preset', 'auto', mb)['off'])
         self.assertFalse(self.state('graphics_preset', 'custom', mb)['off'])
         self.assertFalse(self.state('res_method', 'upscale', mb)['off'])
-        self.assertTrue(self.state('res_method', 'dlss', mb)['off'])
-        self.assertTrue(self.state('res_method', 'fsr4', mb)['off'])
+        for value in ('dlss', 'fsr4'):
+            self.assertEqual((self.state('res_method', value, mb)['off'], self.state('res_method', value, mb)['warn']), (False, True))
         self.assertFalse(self.state('frame_gen', 'off', mb)['off'])
         self.assertTrue(self.state('frame_gen', 'fsr3', mb)['off'])
         self.assertTrue(self.state('frame_gen_multiplier', '3', mb)['off'])
@@ -230,7 +232,8 @@ class OptionStateTests(unittest.TestCase):
                          'Needs about 8 GB of video memory; you have 4 GB.')
         self.assertEqual(self.state('render_resolution', '4K', 4096, 'es')['why'],
                          'Necesita unos 8 GB de memoria de video; tienes 4 GB.')
-        self.assertEqual(self.state('res_method', 'dlss', 4096, 'es')['short'], 'necesita unos 5 GB')
+        self.assertEqual(self.state('frame_gen', 'dlss', 4096, 'es')['short'], 'necesita unos 5 GB')
+        self.assertEqual(self.state('res_method', 'dlss', 4096, 'es')['short'], 'justo con 4 GB')
         self.assertIn('your budget is 4 GB', self.state('render_resolution', '4K', 4096, source='chosen')['why'])
         self.assertIn('tu presupuesto es 4 GB', self.state('render_resolution', '4K', 4096, 'es', source='chosen')['why'])
         self.assertIn('Tight on 8 GB', self.state('render_resolution', '4K', 8192)['why'])
@@ -254,10 +257,10 @@ class OptionStateTests(unittest.TestCase):
     def test_annotate_and_note(self):
         entries = [[v, v] for v in core.RENDER_RESOLUTIONS]
         out = vram.annotate('render_resolution', entries, 4096, 'detected', 'en')
-        self.assertEqual([bool(o[2].get('off')) for o in out], [False, True, True, True, True])
+        self.assertEqual([bool(o[2].get('off')) for o in out], [False, False, True, True, True])
         self.assertEqual(out[0][2], {})
-        self.assertIn('4 greyed out', vram.note(out, 4096, 'en'))
-        self.assertIn('4 en gris', vram.note(vram.annotate('render_resolution', entries, 4096, 'detected', 'es'), 4096, 'es'))
+        self.assertIn('3 greyed out', vram.note(out, 4096, 'en'))
+        self.assertIn('3 en gris', vram.note(vram.annotate('render_resolution', entries, 4096, 'detected', 'es'), 4096, 'es'))
         unlocked = vram.annotate('render_resolution', entries, 4096, 'detected', 'en', True)
         self.assertIn('Unlocked', vram.note(unlocked, 4096, 'en', True))
         self.assertEqual(vram.note(vram.annotate('render_resolution', entries, 24138, 'detected', 'en'), 24138), '')
@@ -301,11 +304,11 @@ class HealthTests(unittest.TestCase):
         self.assertIsNone(self.check(None))
 
     def test_980m_4gb_is_told_what_it_cannot_do(self):
-        result = self.check(GTX_980M_4)
-        self.assertEqual(result.status, 'warn')   # 4096 is not under the 3800 floor: the options speak
-        self.assertIn('native', result.detail)
-        result = self.check(GTX_980M_4, graphics={'render_resolution': '720p'})
-        self.assertEqual(result.status, 'ok')
+        result = self.check(GTX_980M_4, graphics={'render_resolution': '1440p'})
+        self.assertEqual(result.status, 'warn')   # 1440p needs 5 GB; 1080p is allowed (tight) after the 4 GB runs
+        self.assertIn('1440p', result.detail)
+        self.assertEqual(self.check(GTX_980M_4, graphics={'render_resolution': '720p'}).status, 'ok')
+        self.assertEqual(self.check(GTX_980M_4).status, 'ok')
 
     def test_chosen_budget_counts(self):
         result = self.check(RTX_4090, graphics={'vram_budget': '2048'})
@@ -317,9 +320,8 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(self.check(GTX_980M_4, graphics={'vram_budget': '8192', 'render_resolution': 'native'}).status, 'ok')
 
     def test_chosen_options_the_memory_cannot_carry_are_listed(self):
-        result = self.check(GTX_980M_4, graphics={'render_resolution': '720p'}, res_method='dlss', frame_gen='fsr3')
+        result = self.check(GTX_980M_4, graphics={'render_resolution': '720p'}, res_method='dlss', frame_gen='fsr3', frame_gen_multiplier='3')
         self.assertEqual(result.status, 'warn')
-        self.assertIn('dlss', result.detail)
         self.assertIn('fsr3', result.detail)
 
 
@@ -360,9 +362,9 @@ class PageTests(unittest.TestCase):
 
     def test_980m_4gb_greys_what_it_cannot_carry(self):
         state = self.api().get_state()
-        self.assertEqual(self.greyed(self.item(state, 'render_resolution')), ['native', '1440p', '1800p', '4K'])
+        self.assertEqual(self.greyed(self.item(state, 'render_resolution')), ['1440p', '1800p', '4K'])
         self.assertEqual(self.greyed(self.item(state, 'graphics_preset')), ['medium', 'high', 'ultra'])
-        self.assertEqual(self.greyed(self.item(state, 'res_method')), ['fsr4', 'dlss'])
+        self.assertEqual(self.greyed(self.item(state, 'res_method')), [])
         self.assertEqual(self.greyed(self.item(state, 'frame_gen')), ['fsr3', 'dlss'])
         self.assertIn('Needs about 8 GB', self.item(state, 'render_resolution')['options'][4][2]['why'])
         self.assertIn('greyed out', self.item(state, 'render_resolution')['vram_note'])
@@ -402,7 +404,7 @@ class PageTests(unittest.TestCase):
         answer = api.set('vram_budget', '4096')
         self.assertEqual(answer['values']['vram_budget'], '4096')
         item = self.item({'pages': answer['pages']}, 'render_resolution')
-        self.assertEqual(self.greyed(item), ['native', '1440p', '1800p', '4K'])
+        self.assertEqual(self.greyed(item), ['1440p', '1800p', '4K'])
         self.assertIn('your budget is 4 GB', item['options'][4][2]['why'])
         self.assertIn('vram_budget=4096', core.SETTINGS_FILE.read_text(encoding='utf-8'))
         # Auto's preset follows the budget: Low (the card is not 4 GB, the player said so).
@@ -438,7 +440,7 @@ class PageTests(unittest.TestCase):
         api._window = mock.Mock(push=lambda kind, data: events.append((kind, data)))
         state = api.get_state()
         self.assertTrue(api._vram_late)
-        self.assertEqual(self.greyed(self.item(state, 'render_resolution')), ['native', '1440p', '1800p', '4K'])  # card guess: 4 GB
+        self.assertEqual(self.greyed(self.item(state, 'render_resolution')), ['1440p', '1800p', '4K'])  # card guess: 4 GB
         self.probe = {'error': '', 'devices': [DECK]}
         api._probe_job()
         self.assertEqual(events[0][0], 'state')
