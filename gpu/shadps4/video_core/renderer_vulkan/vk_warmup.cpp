@@ -699,7 +699,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
     }
 
     // The pipeline keys whose stages are all there.
-    u32 existing = 0;
+    u32 existing = 0, no_stage = 0, no_layout = 0, unreadable = 0;
     std::unordered_set<std::string> have_pipelines;
     if (topup) {
         db.ForEachBlobName(Storage::BlobType::PipelineKey,
@@ -714,6 +714,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
             u32 version{}, is_compute{};
             reader.Read(version);
             if (version != shipped.list.key_version) {
+                ++unreadable;
                 continue;
             }
             reader.Read(is_compute);
@@ -740,7 +741,11 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                 name = fmt::format("g_{:#018x}", std::hash<GraphicsPipelineKey>{}(key));
             }
             // Without dynamic vertex input the key must carry this GPU's attribute layout.
-            if (complete && (!attributes || instance.IsVertexInputDynamicState())) {
+            const auto use =
+                Warmup::ClassifyRecipe(complete, attributes, instance.IsVertexInputDynamicState());
+            no_stage += use == Warmup::RecipeUse::MissingStage;
+            no_layout += use == Warmup::RecipeUse::NeedsVertexLayout;
+            if (use == Warmup::RecipeUse::Write) {
                 if (topup && have_pipelines.contains(name)) {
                     ++existing;
                     continue;
@@ -749,6 +754,7 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                 blobs.push_back(blob);
             }
         } catch (const std::exception&) {
+            ++unreadable;
         }
     }
     marker.Set(0, records);
@@ -762,6 +768,9 @@ bool PipelineCache::RunShaderWarmup(const Progress& progress) {
                 "%.1f s: %s\n",
                 written, kept, records.size(), shipped.list.pipeline_keys.size(), Seconds(built),
                 Describe(counts).c_str());
+    std::printf("Shader warm-up seed: pipelines left out: %u need a shader that could not be built "
+                "here, %u need this GPU's vertex layout (no dynamic vertex input), %u unreadable\n",
+                no_stage, no_layout, unreadable);
     if (topup) {
         std::printf("Shader warm-up seed: top-up: %u variants of the cache differ from the list's "
                     "(left alone), %u pipelines were there already\n",

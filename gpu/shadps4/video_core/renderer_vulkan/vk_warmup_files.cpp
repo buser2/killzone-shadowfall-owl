@@ -243,6 +243,15 @@ bool ReadWholeFile(const std::filesystem::path& path, std::vector<u8>& out) {
     return std::fread(out.data(), 1, out.size(), file.get()) == out.size();
 }
 
+RecipeUse ClassifyRecipe(bool all_stages_available, bool has_vertex_attributes,
+                         bool dynamic_vertex_input) {
+    if (!all_stages_available) {
+        return RecipeUse::MissingStage;
+    }
+    return has_vertex_attributes && !dynamic_vertex_input ? RecipeUse::NeedsVertexLayout
+                                                          : RecipeUse::Write;
+}
+
 bool IsTopUp(std::string_view old_stamp, std::string_view stamp) {
     const auto tail = [](std::string_view text) {
         const auto at = text.find(" binary ");

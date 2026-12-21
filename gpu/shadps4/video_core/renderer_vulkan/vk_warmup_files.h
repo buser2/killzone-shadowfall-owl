@@ -81,6 +81,15 @@ bool ReadWholeFile(const std::filesystem::path& path, std::vector<u8>& out);
 /// A .gz file's contents (one member).
 bool Gunzip(std::span<const u8> in, std::vector<u8>& out);
 
+/// What a pipeline recipe of the list becomes on this GPU. The recipe holds the game's own formats
+/// (depth, colour) and shader hashes, never Vulkan formats of the GPU that recorded it: those are
+/// resolved when the pipeline is built here. Two things depend on the GPU: a stage whose shader
+/// could not be rebuilt (another driver may refuse it), and a vertex layout, which a GPU without
+/// dynamic vertex input must find in the key. Such recipes are skipped, never built wrong.
+enum class RecipeUse { Write, MissingStage, NeedsVertexLayout };
+RecipeUse ClassifyRecipe(bool all_stages_available, bool has_vertex_attributes,
+                         bool dynamic_vertex_input);
+
 /// Whether a cache stamped `old_stamp` ("list <hash> binary <n> game <version>") was seeded by an
 /// older or newer list than `stamp` for the same build and game: the cache then only needs the
 /// recipes it lacks. Another build or game, or a stamp that is not one of ours, is not.
