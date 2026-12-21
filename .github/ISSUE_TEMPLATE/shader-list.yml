@@ -22,7 +22,7 @@ body:
     id: version
     attributes:
       label: Port version
-      placeholder: OWL 1.2.0
+      placeholder: OWL 1.2.1
     validations:
       required: true
 
