@@ -1,0 +1,43 @@
+# square spiral: legs 8, first leg 4 s, +2 s every second leg, 3 units/s
+# seconds right up forward yaw_rate pitch_rate speed
+3 0 0 0 0 0 3          # settle
+2 0 0 1 0 0.050 3     # leg 1, looking slightly down then up
+2 0 0 1 0 -0.050 3
+3 0 0 0 0.5236 0 3     # corner: turn 90 degrees
+2 0 0 0 0 0.2 3       # look up
+2 0 0 0 0 -0.2 3      # and back
+2 0 0 1 0 0.050 3     # leg 2, looking slightly down then up
+2 0 0 1 0 -0.050 3
+3 0 0 0 0.5236 0 3     # corner: turn 90 degrees
+2 0 0 0 0 0.2 3       # look up
+2 0 0 0 0 -0.2 3      # and back
+3 0 0 1 0 0.050 3     # leg 3, looking slightly down then up
+3 0 0 1 0 -0.050 3
+3 0 0 0 0.5236 0 3     # corner: turn 90 degrees
+2 0 0 0 0 0.2 3       # look up
+2 0 0 0 0 -0.2 3      # and back
+3 0 0 1 0 0.050 3     # leg 4, looking slightly down then up
+3 0 0 1 0 -0.050 3
+3 0 0 0 0.5236 0 3     # corner: turn 90 degrees
+2 0 0 0 0 0.2 3       # look up
+2 0 0 0 0 -0.2 3      # and back
+4 0 0 1 0 0.050 3     # leg 5, looking slightly down then up
+4 0 0 1 0 -0.050 3
+3 0 0 0 0.5236 0 3     # corner: turn 90 degrees
+2 0 0 0 0 0.2 3       # look up
+2 0 0 0 0 -0.2 3      # and back
+4 0 0 1 0 0.050 3     # leg 6, looking slightly down then up
+4 0 0 1 0 -0.050 3
+3 0 0 0 0.5236 0 3     # corner: turn 90 degrees
+2 0 0 0 0 0.2 3       # look up
+2 0 0 0 0 -0.2 3      # and back
+5 0 0 1 0 0.050 3     # leg 7, looking slightly down then up
+5 0 0 1 0 -0.050 3
+3 0 0 0 0.5236 0 3     # corner: turn 90 degrees
+2 0 0 0 0 0.2 3       # look up
+2 0 0 0 0 -0.2 3      # and back
+5 0 0 1 0 0.050 3     # leg 8, looking slightly down then up
+5 0 0 1 0 -0.050 3
+3 0 0 0 0.5236 0 3     # corner: turn 90 degrees
+2 0 0 0 0 0.2 3       # look up
+2 0 0 0 0 -0.2 3      # and back

@@ -54,6 +54,21 @@ to build.
 - Launcher, Check my setup and before PLAY: a new **Windows virtual memory** item compares the free commit (RAM +
   page file) with what the game needs, and the free space of the Windows drive when the page file would have to
   grow. It is a warning only: PLAY always works.
+- Game: **a much fuller shipped shader list** (fewer stutters the first time a level shows something new). The
+  list now holds 8,235 shader variants and 10,198 pipelines (was 3,662 and 3,467), made from the lists
+  players sent on GitHub (issues #6 to #18) plus the developer's own runs. Recipes only: hashes, offsets and
+  pipeline settings, no game code and no compiled shaders; the file is 638 KB. It applies to a new or cleared
+  shader cache (Launcher > Clear shader cache; the first start then builds them once, about 1 minute on an
+  RTX 4090); a cache that is already seeded keeps what it has. Players' lists are now merged by program and
+  shader settings, not by the numbers each game gave its variants, so two players' copies of the same shader
+  count once and the game no longer logs "Cached permutation ... conflicts". One list (game version 01.00, not
+  01.81) and some entries whose shaders are not in the game files were left out.
+- Game: a shader recipe that came from a player's list (it has no recorded SPIR-V hash) is now rebuilt without
+  comparing, also on a PC like the developer's; before, it was thrown away as "SPIR-V differs".
+- Developer tools: **automated chapter runs and a scripted free-camera fly-through** to record shaders for
+  every level without waiting for players (`tools/shader_coverage.ps1`, `GOW3_FLY_ROUTE`, `GOW3_FLY_RECORD`,
+  `scripts/shader_cache_export.py`; see `docs/shader-coverage.md`). `scripts/shader_list_import.py` can now
+  drop recipes whose shaders are not in the game files and extend `warmup/ship-locations.tsv`.
 
 ## OWL 1.2.1 (2026-12-20)
 
