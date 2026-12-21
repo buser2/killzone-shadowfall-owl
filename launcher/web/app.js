@@ -132,7 +132,7 @@ function helpText(text) {
 }
 
 function selectControl(item) {
-  const sel = h('select', { onchange: () => {
+  const sel = h('select', { disabled: !!item.disabled, onchange: () => {
     const opt = item.options[sel.selectedIndex];
     setValue(item.key, opt[0]);
   } }, item.options.map(([v, label]) => h('option', { selected: String(S.values[item.key]) === String(v) }, label)));

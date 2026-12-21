@@ -136,7 +136,15 @@ WEB_TEXTS = {
                                 'en todos los modos.',
         'frame_gen_help': 'Agrega un frame inventado entre cada par de frames reales: casi el doble de FPS en '
                           'pantalla, un poco más de retraso. Ideal desde 60 FPS reales. DLSS necesita una '
-                          'GeForce RTX 40 o 50.',
+                          'GeForce RTX 40 o 50. El límite de FPS cuenta los frames que se ven, los inventados '
+                          'incluidos: con 2x, un límite de 60 hace que el juego corra a 30. Con la generación '
+                          'de frames activada, la salida HDR queda desactivada.',
+        'frame_gen_multiplier': 'Frames generados',
+        'frame_gen_multiplier_help': 'Cuántos frames se ven por cada frame del juego: 2x inventa uno, 3x dos y '
+                                     '4x tres (generación múltiple de frames de DLSS, GeForce RTX 50). Más es más '
+                                     'fluido y agrega un poco de retraso.',
+        'frame_gen_multiplier_one': 'Solo 2x en esta placa: 3x y 4x (generación múltiple de frames de DLSS) '
+                                    'necesitan una GeForce RTX 50.',
         'reflex': 'NVIDIA Reflex', 'reflex_labels': ['Desactivado', 'Activado', 'Activado + Boost'],
         'reflex_help': 'Menos retraso al mover cuando la placa de video es el límite. Solo GeForce; en otras '
                        'no hace nada.',
@@ -271,7 +279,15 @@ WEB_TEXTS = {
                                 'sharpest, heaviest. Quality, Balanced and Performance draw it smaller for more '
                                 'FPS. Native draws it at 1080p. HUD and menus stay sharp in every mode.',
         'frame_gen_help': 'Adds a made-up frame between each pair of real ones: about twice the FPS on screen, '
-                          'a little more input delay. Best from 60 real FPS up. DLSS needs a GeForce RTX 40 or 50.',
+                          'a little more input delay. Best from 60 real FPS up. DLSS needs a GeForce RTX 40 or 50. '
+                          'The FPS limit counts the frames you see, made-up ones included: with 2x, a limit of 60 '
+                          'makes the game run at 30. HDR output is off while frame generation is on.',
+        'frame_gen_multiplier': 'Frames generated',
+        'frame_gen_multiplier_help': 'How many frames you see per game frame: 2x makes one, 3x two and 4x three '
+                                     '(DLSS multi frame generation, GeForce RTX 50). More is smoother and adds a '
+                                     'little delay.',
+        'frame_gen_multiplier_one': 'Only 2x on this card: 3x and 4x (DLSS multi frame generation) need a GeForce '
+                                    'RTX 50.',
         'reflex': 'NVIDIA Reflex', 'reflex_labels': ['Off', 'On', 'On + Boost'],
         'reflex_help': 'Less input delay when the graphics card is the limit. GeForce only; ignored elsewhere.',
         'anisotropy_help': 'Keeps floors and walls sharp at an angle. 16x costs almost nothing.',
@@ -503,6 +519,15 @@ class Api:
                        'upscale_quality_help'),
                 select('frame_gen', 'frame_gen', c.FRAME_GENS,
                        [t('frame_gen_off'), t('frame_gen_fsr3'), t('frame_gen_dlss')], 'frame_gen_help'),
+                # Only DLSS makes more than one frame; the card decides how many choices there are, and
+                # a card with only 2x gets the one choice, greyed.
+                select('frame_gen_multiplier', 'frame_gen_multiplier',
+                       c.FRAME_GEN_MULTIPLIERS[:c.frame_gen_max(self._card()) - 1],
+                       [f'{m}x' for m in c.FRAME_GEN_MULTIPLIERS[:c.frame_gen_max(self._card()) - 1]],
+                       help_text=t('frame_gen_multiplier_help' if c.frame_gen_max(self._card()) > 2
+                                   else 'frame_gen_multiplier_one'),
+                       show_if={'key': 'frame_gen', 'in': ['dlss']},
+                       disabled=c.frame_gen_max(self._card()) <= 2),
                 select('reflex', 'reflex', ['0', '1', '2'], t('reflex_labels'), 'reflex_help'),
             ]},
             {'title': t('sec_image'), 'items': [
@@ -673,6 +698,7 @@ class Api:
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
         values['ultrawide'] = s.get('ultrawide') if s.get('ultrawide') in c.ULTRAWIDE else 'off'
         values['frame_gen'] = s.get('frame_gen') if s.get('frame_gen') in c.FRAME_GENS else 'off'
+        values['frame_gen_multiplier'] = c.frame_gen_multiplier(s, self._card())
         values['res_method'] = s.get('res_method') if s.get('res_method') in c.RES_METHODS else 'upscale'
         if values['graphics_preset'] not in c.GRAPHICS_PRESETS:
             values['graphics_preset'] = 'custom'

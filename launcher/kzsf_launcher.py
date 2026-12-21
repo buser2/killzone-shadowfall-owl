@@ -1072,7 +1072,8 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
-                     'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False}
+                     'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
+                     'frame_gen_multiplier': '2'}
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
 DISCORD_ID = '1580939961455218822'  # Buser's Discord application (OWL)
@@ -1216,6 +1217,27 @@ def ultrawide_scene(output, quality):
 # Frame generation (GOW3_FRAME_GEN): FSR 3.1 on any GPU; DLSS Frame Generation for RTX 40/50
 # (the port falls back to FSR 3.1 until it is supported).
 FRAME_GENS = ('off', 'fsr3', 'dlss')
+# Frames shown per game frame (GOW3_FRAME_GEN_MULTIPLIER). FSR 3.1 and DLSS on RTX 40 make 2x;
+# DLSS multi frame generation (GeForce RTX 50) also makes 3x and 4x. The game limits the choice to what
+# the card reports once more (gpu vk_frame_generation.cpp), so this only decides what is offered.
+FRAME_GEN_MULTIPLIERS = ('2', '3', '4')
+
+
+def frame_gen_max(card=None):
+    """The most frames shown per game frame this graphics card can make: 4 on a GeForce RTX 50 (DLSS multi
+    frame generation), 2 on every other card."""
+    import re
+    name = (card if card is not None else graphics_card())[0].upper()
+    return 4 if re.search(r'\bRTX\s*50\d\d\b', name) else 2
+
+
+def frame_gen_multiplier(settings, card=None):
+    """The saved multiplier ('2' .. '4') limited to the card's most; '2' when it is not a number."""
+    try:
+        value = int(str(settings.get('frame_gen_multiplier', '2')).strip().rstrip('xX'))
+    except ValueError:
+        value = 2
+    return str(max(2, min(value, frame_gen_max(card))))
 RESTART_CODE = 75  # the game's exit code for "Apply and restart" (src/probe.c runtime_restart)
 # Render resolutions the port draws itself (GOW3_OUTPUT_RES) with the new method; 720p keeps the patch.
 PORT_OUTPUTS = {'1440p': '2560x1440', '1800p': '3200x1800', '4K': '3840x2160'}
@@ -1407,6 +1429,8 @@ def load_launcher():
     if ini.get('upscaling_from_menu') == '1':
         if ini.get('frame_gen') in FRAME_GENS:
             settings['frame_gen'] = ini['frame_gen']
+        if ini.get('frame_gen_multiplier') in FRAME_GEN_MULTIPLIERS:
+            settings['frame_gen_multiplier'] = ini['frame_gen_multiplier']
         if ini.get('upscaler') in ('fsr3', 'fsr4', 'dlss') and settings.get('res_method') != 'patch':
             settings['res_method'] = {'fsr3': 'upscale'}.get(ini['upscaler'], ini['upscaler'])
         write_keys(SETTINGS_FILE, {'upscaling_from_menu': '0'})
@@ -1651,6 +1675,11 @@ def game_env(settings, graphics, needs_update):
                     'GOW3_SCENE_NATIVE': '1',
                     'GOW3_JITTER': os.environ.get('GOW3_JITTER', '1'),
                     'GOW3_FRAME_GEN': frame_gen})
+        # Only DLSS makes more than one frame; the card's own limit is applied again in the game.
+        try:
+            env['GOW3_FRAME_GEN_MULTIPLIER'] = str(max(2, min(4, int(settings.get('frame_gen_multiplier', '2')))))
+        except (TypeError, ValueError):
+            env['GOW3_FRAME_GEN_MULTIPLIER'] = '2'
         if native_aa:
             env['GOW3_NATIVE_AA'] = '1'
         else:
