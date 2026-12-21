@@ -529,6 +529,12 @@ public:
         return total_memory_budget;
     }
 
+    /// gow3: the player's video memory budget (GOW3_VRAM_BUDGET_MB, bytes; 0 = Auto, not set).
+    /// It is already folded into GetTotalMemoryBudget; the staging ring also caps its size by it.
+    [[nodiscard]] u64 GetUserVramBudget() const {
+        return user_vram_budget;
+    }
+
     /// Determines if a format is supported for a set of feature flags.
     [[nodiscard]] bool IsFormatSupported(vk::Format format, vk::FormatFeatureFlags2 flags) const;
 
@@ -545,6 +551,7 @@ private:
     void CollectPhysicalMemoryInfo();
     /// gow3: GOW3_VRAM_LIMIT_MB=N holds device memory back so the card behaves like an N MiB one.
     void ApplyVramLimit();
+    void ApplyVramBudget();
     void CollectImageFormatInfo();
     void CollectToolingInfo() const;
 
@@ -625,6 +632,7 @@ private:
     bool supports_block_texel_view{};
     u64 total_memory_budget{};
     std::vector<size_t> valid_heaps;
+    u64 user_vram_budget{}; ///< gow3: GOW3_VRAM_BUDGET_MB in bytes, 0 when Auto
     u64 vram_ballast{}; ///< gow3: bytes held back by GOW3_VRAM_LIMIT_MB (not counted as usage)
     std::vector<vk::DeviceMemory> vram_ballast_blocks;
 };

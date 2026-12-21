@@ -198,6 +198,7 @@ Instance::Instance(const Frontend::WindowSystemInfo& window_info, s32 physical_d
     CreateDevice();
     CollectPhysicalMemoryInfo();
     ApplyVramLimit();
+    ApplyVramBudget();
     CollectImageFormatInfo();
     CollectToolingInfo();
 }
@@ -1042,6 +1043,29 @@ void Instance::CollectPhysicalMemoryInfo() {
     const s64 available_memory = static_cast<s64>(total_memory_budget - device_initial_usage);
     total_memory_budget =
         static_cast<u64>(std::max<s64>(available_memory - 8_GB, static_cast<s64>(local_memory)));
+}
+
+void Instance::ApplyVramBudget() {
+    // gow3: the launcher's "Video memory budget" (run.py passes it as GOW3_VRAM_BUDGET_MB). Auto
+    // sets nothing and nothing changes. A number lowers the budget every memory consumer reads
+    // (texture cache thresholds, texture pack, the 75 % rule of the staging ring) and caps the
+    // device-local staging ring (StagingBufferPool). Never above what the card reports; discrete
+    // GPUs only (an integrated GPU shares system memory, the number would mean something else).
+    const char* env = std::getenv("GOW3_VRAM_BUDGET_MB");
+    const u64 mb = env ? std::strtoull(env, nullptr, 10) : 0;
+    if (mb == 0 || IsIntegrated()) {
+        return;
+    }
+    const u64 wanted = mb << 20;
+    if (wanted >= total_memory_budget) {
+        std::printf("GPU: GOW3_VRAM_BUDGET_MB=%llu is not below the card's budget (%llu MiB): no change\n",
+                    (unsigned long long)mb, (unsigned long long)(total_memory_budget >> 20));
+        return;
+    }
+    user_vram_budget = wanted;
+    total_memory_budget = wanted;
+    std::printf("GPU: GOW3_VRAM_BUDGET_MB=%llu: memory budget lowered to %llu MiB (device staging ring capped)\n",
+                (unsigned long long)mb, (unsigned long long)mb);
 }
 
 void Instance::ApplyVramLimit() {
