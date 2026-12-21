@@ -26,6 +26,22 @@ to build.
   once and is kept by the launcher.
 - Game: the Insert menu's Frame generation list offered "DLSS" on cards that cannot generate frames (its
   check on the card's limit was off by one); it now offers it only where DLSS frame generation is available.
+- Launcher, Check my setup: **add-ons (DLC) check.** It lists the add-ons found (name and type: maps, co-op,
+  unlocks) and warns about a DLC folder that is missing or empty, add-ons from another region or game
+  (ignored), an incomplete pack (its info file is there but its data is missing, empty or has 0-byte
+  files) and the same pack found twice. With co-op add-ons it says co-op (Intercept) is played online. With
+  no DLC folders it says so as information only, not a warning.
+- Launcher, Check my setup: **languages of your copy**, each complete or incomplete (a language counts only
+  if it has assets_description.defaultsp_defaultsp_speech.core, as in 1.2.1), and a **warning when the saved
+  game language is incomplete or not in your copy** (OWL then uses another one). Not detected: the language
+  stored in the game's own profile (save data); an existing save keeps it, and the warning says to try a new
+  profile if the game closes at the start.
+- Launcher, Check my setup: for a copy from another region (not CUSA00190), **OWL's game features are
+  searched in that copy's eboot.bin** (mouse look, FOV, aim settings, level of detail, free camera,
+  cheats) and any that are not found are named, with a note that the rest of the game works. The signatures come
+  from the game code itself (`tools/make_hook_table.py` writes `launcher/data/hook_signatures.json`; a test
+  fails when it is out of date). Tested on the US copy only: no other region's eboot.bin was available.
+- Check my setup lists several lines in one item now (the item text keeps its line breaks).
 
 ## OWL 1.2.1 (2026-12-20)
 

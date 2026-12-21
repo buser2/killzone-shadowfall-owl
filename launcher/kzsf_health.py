@@ -21,11 +21,13 @@ import sys
 import tempfile
 import threading
 import webbrowser
+from struct import error as struct_error
 from typing import NamedTuple
 
 OK, WARN, PROBLEM = 'ok', 'warn', 'problem'
 SEVERITY = {PROBLEM: 0, WARN: 1, OK: 2}
 MANIFEST = Path(__file__).resolve().parent / 'data' / 'kz_files_0181.tsv.gz'
+HOOK_TABLE = Path(__file__).resolve().parent / 'data' / 'hook_signatures.json'  # tools/make_hook_table.py
 MAX_PATH = 260
 GB = 1 << 30
 CACHE_SIZE = 10 * GB        # the shader cache and prepared image at their largest
@@ -103,6 +105,50 @@ TEXTS = {
                            'assets_description.defaultsp_defaultsp_speech.core o su .patch en su carpeta de '
                            'localcachepink/lumps). Se usa un idioma completo.',
         'lang_fix': 'Si falta el idioma que quieres, vuelve a copiar el juego completo. Si no, no hay nada que hacer.',
+
+        'langs_title': 'Idiomas de esta copia',
+        'langs_line': 'Completos: {complete}. Incompletos: {incomplete}.',
+        'langs_all': 'Completos: {complete}.',
+        'langs_incomplete_only': 'Incompletos: {incomplete}.',
+        'langs_note': 'Un idioma cuenta solo si tiene assets_description.defaultsp_defaultsp_speech.core.',
+        'savedlang_title': 'Idioma guardado',
+        'savedlang_incomplete': 'El idioma guardado ({name}) está incompleto en esta copia (falta '
+                                'assets_description.defaultsp_defaultsp_speech.core). OWL usa otro mientras tanto.',
+        'savedlang_missing': 'El idioma guardado ({name}) no está en esta copia del juego. OWL usa otro mientras '
+                             'tanto.',
+        'savedlang_fix': 'Elige un idioma completo en la opción "Idioma del juego", o vuelve a copiar el '
+                         'juego completo. Ojo: el juego guarda su propio idioma en tu perfil (partida guardada) y '
+                         'una partida que ya existe lo conserva: si el juego se cierra al empezar, prueba con un '
+                         'perfil nuevo.',
+        'hooks_title': 'Funciones de OWL en esta copia',
+        'hooks_ok': 'Esta copia ({id}) tiene el código que OWL necesita: ratón, FOV, apuntado, distancia de '
+                    'detalle (LOD), cámara libre y trucos.',
+        'hooks_missing': 'En esta copia ({id}) OWL no encuentra el código de: {names}. Esas funciones no estarán '
+                         'disponibles (el resto del juego funciona).',
+        'hooks_fix': 'Suele pasar con una copia de otra región o versión. Para tener esas funciones, usa la copia '
+                     'de EE. UU. (CUSA00190) con la actualización 01.81.',
+        'hook_mouse_look': 'mirar con el ratón', 'hook_fov': 'campo de visión (FOV)', 'hook_aim_set': 'ajustes de '
+                           'apuntado', 'hook_lod': 'distancia de detalle (LOD)', 'hook_free_camera': 'cámara libre',
+        'hook_cheats': 'trucos',
+
+        'dlc_title': 'Contenido adicional (DLC)',
+        'dlc_none_chosen': 'No hay carpetas de DLC elegidas: el juego corre sin contenido adicional. Es solo '
+                           'informativo; los DLC no son necesarios.',
+        'dlc_found': 'DLC encontrados: {n}.',
+        'dlc_item': '{kind}: {name}',
+        'dlc_unlocks': 'Desbloqueos: {n} ({names})',
+        'dlc_coop_online': 'El co-op (Intercept) se juega en línea: necesita conexión a internet.',
+        'dlc_warn_no_folder': 'Esta carpeta de DLC no existe: {path}',
+        'dlc_warn_empty_folder': 'Esta carpeta de DLC está vacía o no tiene ningún DLC de este juego: {path}',
+        'dlc_warn_other': 'DLC de otra región u otro juego, que se ignoran ({id}): {path}',
+        'dlc_warn_incomplete': 'DLC incompleto: {name} (tiene su archivo de información, pero {why}).',
+        'dlc_why_missing': 'faltan sus datos (localcachepink)',
+        'dlc_why_empty': 'su carpeta de datos está vacía',
+        'dlc_why_zero_byte': 'hay archivos de 0 bytes en sus datos',
+        'dlc_warn_duplicate': 'DLC repetido: {path} (se usa {used}).',
+        'dlc_warn_unreadable': 'No se puede leer este DLC: {path}',
+        'dlc_fix': 'Vuelve a extraer o copiar los DLC que avisan, o quita de la lista las carpetas que no sirven '
+                   '(opción "Carpetas de DLC"). El juego sin DLC funciona igual.',
 
         'update_title': 'Actualización del juego',
         'update_ok': 'La actualización {ver} está completa.',
@@ -248,6 +294,49 @@ TEXTS = {
                            'A complete language is used.',
         'lang_fix': 'If the language you want is missing, copy the whole game again. Otherwise nothing needs fixing.',
 
+        'langs_title': 'Languages in this copy',
+        'langs_line': 'Complete: {complete}. Incomplete: {incomplete}.',
+        'langs_all': 'Complete: {complete}.',
+        'langs_incomplete_only': 'Incomplete: {incomplete}.',
+        'langs_note': 'A language counts only if it has assets_description.defaultsp_defaultsp_speech.core.',
+        'savedlang_title': 'Saved language',
+        'savedlang_incomplete': 'The saved game language ({name}) is incomplete in this copy '
+                                '(assets_description.defaultsp_defaultsp_speech.core is missing). OWL uses another '
+                                'one for now.',
+        'savedlang_missing': 'The saved game language ({name}) is not in this copy of the game. OWL uses another '
+                             'one for now.',
+        'savedlang_fix': 'Pick a complete language in the "Game language" setting, or copy the whole game '
+                         'again. Note: the game also keeps its own language in your profile (save data), and an '
+                         'existing save keeps it: if the game closes at the start, try a new profile.',
+        'hooks_title': "OWL's game features in this copy",
+        'hooks_ok': 'This copy ({id}) has the code OWL needs: mouse look, FOV, aim set, level of detail (LOD), '
+                    'free camera and cheats.',
+        'hooks_missing': 'In this copy ({id}) OWL cannot find the code for: {names}. Those features will not be '
+                         'available (the rest of the game works).',
+        'hooks_fix': 'This usually means a copy from another region or version. To have those features, use the '
+                     'US copy (CUSA00190) with the 01.81 update.',
+        'hook_mouse_look': 'mouse look', 'hook_fov': 'field of view (FOV)', 'hook_aim_set': 'aim settings',
+        'hook_lod': 'level of detail (LOD)', 'hook_free_camera': 'free camera', 'hook_cheats': 'cheats',
+
+        'dlc_title': 'Add-ons (DLC)',
+        'dlc_none_chosen': 'No DLC folders are chosen: the game runs without add-ons. This is only for your '
+                           'information; the DLC are not required.',
+        'dlc_found': 'Add-ons found: {n}.',
+        'dlc_item': '{kind}: {name}',
+        'dlc_unlocks': 'Unlocks: {n} ({names})',
+        'dlc_coop_online': 'Co-op (Intercept) is played online: it needs an internet connection.',
+        'dlc_warn_no_folder': 'This DLC folder does not exist: {path}',
+        'dlc_warn_empty_folder': 'This DLC folder is empty or holds no add-on of this game: {path}',
+        'dlc_warn_other': 'Add-on from another region or game, ignored ({id}): {path}',
+        'dlc_warn_incomplete': 'Incomplete add-on: {name} (its info file is there, but {why}).',
+        'dlc_why_missing': 'its data (localcachepink) is missing',
+        'dlc_why_empty': 'its data folder is empty',
+        'dlc_why_zero_byte': 'its data has 0-byte files',
+        'dlc_warn_duplicate': 'Duplicate add-on: {path} (using {used}).',
+        'dlc_warn_unreadable': 'This add-on cannot be read: {path}',
+        'dlc_fix': 'Extract or copy the add-ons it warns about again, or remove the folders that do not work from '
+                   'the list ("DLC folders" setting). The game works without DLC too.',
+
         'update_title': 'Game update',
         'update_ok': 'The {ver} update is complete.',
         'update_partial': 'The folder says version {ver} but holds none of the update\'s files (no .core.patch '
@@ -362,6 +451,7 @@ class Context:
         self.update_dir = settings.get('update_dir') or ''
         self._probe = probe
         self._game = self._files = None
+        self._hooks = None  # hook_scan(): the scan of the eboot.bin, False when it cannot be read
 
     def check(self, cid, status, detail, fix='', action='', action_label=''):
         if action and not action_label:
@@ -516,6 +606,102 @@ def check_lang(ctx):
     if incomplete and ctx.core.game_languages(ctx.game_dir, game['update']):
         return ctx.check('lang', WARN, ctx.t('lang_incomplete', names=', '.join(incomplete)), ctx.t('lang_fix'))
     return None
+
+
+def check_langs(ctx):
+    """The copy's languages, complete or not (info; check_lang warns about the incomplete ones)."""
+    game = ctx.game()
+    if not ctx.game_dir or not game['ok']:
+        return None
+    core = ctx.core
+    complete = [entry[0].title() for entry in core.game_languages(ctx.game_dir, game['update'])]
+    incomplete = [folder.title() for folder in core.incomplete_languages(ctx.game_dir, game['update'])]
+    if not complete and not incomplete:
+        return None  # no language folder: check_files has it
+    key = 'langs_line' if complete and incomplete else 'langs_all' if complete else 'langs_incomplete_only'
+    return ctx.check('langs', OK, ctx.t(key, complete=', '.join(complete), incomplete=', '.join(incomplete)) + ' ' +
+                     ctx.t('langs_note'))
+
+
+def check_savedlang(ctx):
+    """The language saved in the launcher is not complete in this copy (Auto replaces it)."""
+    game = ctx.game()
+    chosen = str(ctx.settings.get('game_language', 'auto')).casefold()
+    if not ctx.game_dir or not game['ok'] or chosen in ('', 'auto'):
+        return None
+    core = ctx.core
+    found = core.language_folders(ctx.game_dir, game['update'])
+    if found.get(chosen):
+        return None
+    key = 'savedlang_incomplete' if chosen in found else 'savedlang_missing'
+    return ctx.check('savedlang', WARN, ctx.t(key, name=chosen.title()), ctx.t('savedlang_fix'))
+
+
+def hook_scan(ctx):
+    """{hook: [sites not found]} for this copy's eboot.bin (hook_scan.py), or None when it cannot be read."""
+    game = ctx.game()
+    if ctx._hooks is None:
+        import hook_scan as scanner
+        root = game['update'] if game['update'] and (Path(game['update']) / 'eboot.bin').is_file() else ctx.game_dir
+        try:
+            ctx._hooks = scanner.scan_game(root, scanner.load_table(HOOK_TABLE))
+        except (OSError, ValueError, KeyError, IndexError, struct_error):
+            ctx._hooks = False  # check_files says the eboot.bin is broken
+    return ctx._hooks or None
+
+
+def check_hooks(ctx):
+    """For a copy from another region: do OWL's hooks find their code in its eboot.bin?"""
+    game = ctx.game()
+    if not ctx.game_dir or not game['ok'] or game['title_id'] in ('', ctx.core.TITLE_ID):
+        return None
+    found = hook_scan(ctx)
+    if found is None:
+        return None
+    missing = [ctx.t('hook_' + hook) for hook, sites in found.items() if sites]
+    if missing:
+        return ctx.check('hooks', WARN, ctx.t('hooks_missing', id=game['title_id'], names=', '.join(missing)),
+                         ctx.t('hooks_fix'))
+    return ctx.check('hooks', OK, ctx.t('hooks_ok', id=game['title_id']))
+
+
+def check_dlc(ctx):
+    """The add-ons in the DLC folders: what is found (info), and what is wrong with the folders."""
+    folders = ctx.core.kzsf_dlc.folders(ctx.settings)
+    if not folders:
+        return ctx.check('dlc', OK, ctx.t('dlc_none_chosen'))
+    import dlc_scan
+    game = ctx.game()
+    sfo = ctx.core.read_sfo(Path(ctx.game_dir) / 'sce_sys' / 'param.sfo') if ctx.game_dir and game['ok'] else None
+    issues = []
+    addons, _ = dlc_scan.scan(folders, sfo, issues)
+    lines, warnings = [], []
+    if addons:
+        lines.append(ctx.t('dlc_found', n=len(addons)))
+        lines += [ctx.t('dlc_item', kind=ctx.core.tr('dlc_kind_' + addon.kind), name=addon.title)
+                  for addon in addons if addon.kind != 'unlock']
+        unlocks = [addon.title for addon in addons if addon.kind == 'unlock']
+        if unlocks:
+            more = f', +{len(unlocks) - 3}' if len(unlocks) > 3 else ''
+            lines.append(ctx.t('dlc_unlocks', n=len(unlocks), names=', '.join(unlocks[:3]) + more))
+        if any(addon.kind == 'coop' for addon in addons):
+            lines.append(ctx.t('dlc_coop_online'))
+    for addon in addons:
+        if addon.damage:
+            warnings.append(ctx.t('dlc_warn_incomplete', name=addon.title, why=ctx.t('dlc_why_' + addon.damage)))
+    for code, path, detail in issues:
+        if code == 'no_folder':
+            warnings.append(ctx.t('dlc_warn_no_folder', path=path))
+        elif code == 'empty_folder':
+            warnings.append(ctx.t('dlc_warn_empty_folder', path=path))
+        elif code in ('other_release', 'other_game'):
+            warnings.append(ctx.t('dlc_warn_other', id=detail, path=path))
+        elif code == 'duplicate':
+            warnings.append(ctx.t('dlc_warn_duplicate', path=path, used=detail))
+        else:
+            warnings.append(ctx.t('dlc_warn_unreadable', path=path))
+    detail = '\n'.join(lines + warnings)
+    return ctx.check('dlc', WARN if warnings else OK, detail, ctx.t('dlc_fix') if warnings else '')
 
 
 def check_update_copy(ctx):
@@ -905,7 +1091,8 @@ def check_cpu(ctx):
 # ---------------------------------------------------------------------------------------------
 # Running them.
 
-CHECKS = (check_version, check_files, check_lang, check_update_copy, check_dlcldr, check_path_length, check_names,
+CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
+          check_dlc, check_dlcldr, check_path_length, check_names,
           check_writable, check_gpu, check_vram, check_fsr, check_disk, check_webview, check_layers, check_cpu)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)

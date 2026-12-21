@@ -341,7 +341,7 @@ input.text:focus-visible { border-color: var(--accent); }
 .check-status { font: 700 10px/1 var(--font); letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
 .check.warn .check-status { color: var(--warn); }
 .check.error .check-status { color: var(--error); }
-.check-detail { color: var(--muted); font-size: 12.5px; margin-top: 3px; user-select: text; overflow-wrap: anywhere; }
+.check-detail { color: var(--muted); font-size: 12.5px; margin-top: 3px; user-select: text; overflow-wrap: anywhere; white-space: pre-line; }
 .check.warn .check-detail, .check.error .check-detail { color: var(--text); }
 .check-fix { font-size: 12.5px; margin-top: 5px; color: var(--muted); user-select: text; }
 

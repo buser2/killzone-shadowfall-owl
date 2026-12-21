@@ -32,6 +32,7 @@ class AddOn:
     status: int         # INSTALLED, or NO_EXTRA_DATA for a licence-only package
     levels: tuple = ()  # the game's names of its maps ("MP_DLC02", "COOP_DLC_05")
     data: bool = False  # holds game data (localcachepink)
+    damage: str = ''    # '' when whole; else what is wrong with its data: 'missing', 'empty' or 'zero_byte'
 
     @property
     def kind(self):
@@ -40,6 +41,28 @@ class AddOn:
             return 'unlock'
         coop = self.label.startswith('COOP') or any(name.startswith('COOP') for name in self.levels)
         return 'coop' if coop else 'map'
+
+
+# Packs that must carry game data: a map or co-op pack with only its info file is a broken copy.
+# (The skins and unlocks are legitimately info-only.)
+DATA_PREFIXES = ('FREECONTENT', 'COOPEXPANSION')
+
+
+def data_damage(path, label, has_data):
+    """'' when the pack's data looks whole; 'missing' (no localcachepink where this kind of pack needs
+    it), 'empty' (no file in it) or 'zero_byte' (a 0 byte file in it: a copy that failed)."""
+    if not has_data:
+        return 'missing' if label.startswith(DATA_PREFIXES) else ''
+    files = zero = 0
+    for root, _, names in os.walk(path / 'localcachepink'):
+        for name in names:
+            files += 1
+            try:
+                if (Path(root) / name).stat().st_size == 0:
+                    zero += 1
+            except OSError:
+                zero += 1
+    return 'empty' if not files else 'zero_byte' if zero else ''
 
 
 def split_dirs(value):
@@ -86,21 +109,29 @@ def _packages(folder, depth=DEPTH):
         yield from _packages(child, depth - 1)
 
 
-def scan(folders, game_sfo=None):
+def scan(folders, game_sfo=None, issues=None):
     """(add-ons, problems): every add-on of this game in folders, and one line for each folder or
     package left out. game_sfo, the game's param.sfo values, decides which release's add-ons count;
-    without it, those of any release of Killzone Shadow Fall."""
+    without it, those of any release of Killzone Shadow Fall. issues, a list, also gets the same
+    findings as (code, path, detail) for the launcher's checks: 'no_folder', 'unreadable', 'no_label',
+    'other_release' (detail: its service id), 'other_game' (its title id), 'duplicate' (the one used)
+    and 'empty_folder'."""
     services = service_ids(game_sfo)
     found, problems = {}, []
+
+    def note(code, path, detail, text):
+        problems.append(f'{path}: {text}' if text else f'{path}')
+        if issues is not None:
+            issues.append((code, str(path), detail))
     for chosen in folders:
         folder = Path(chosen)
         if not folder.is_dir():
-            problems.append(f'{chosen}: folder not found')
+            note('no_folder', chosen, '', 'folder not found')
             continue
         before = len(found) + len(problems)
         for path, sfo in _packages(folder):
             if sfo is None:
-                problems.append(f'{path}: sce_sys/param.sfo cannot be read')
+                note('unreadable', path, '', 'sce_sys/param.sfo cannot be read')
                 continue
             category = str(sfo.get('CATEGORY', ''))
             if category not in ('ac', 'al'):
@@ -108,29 +139,31 @@ def scan(folders, game_sfo=None):
             content_id = str(sfo.get('CONTENT_ID', ''))
             label = content_id[20:]
             if not re.fullmatch(r'[A-Z0-9_]{1,16}', label):
-                problems.append(f'{path}: no entitlement label in CONTENT_ID "{content_id}"')
+                note('no_label', path, content_id, f'no entitlement label in CONTENT_ID "{content_id}"')
                 continue
             if services:
                 if content_id[:19] not in services:
-                    problems.append(f'{path}: for another release of the game ({content_id[:19]})')
+                    note('other_release', path, content_id[:19], f'for another release of the game ({content_id[:19]})')
                     continue
                 service = services.index(content_id[:19])
             elif str(sfo.get('TITLE_ID')) in TITLE_IDS:
                 service = 0
             else:
-                problems.append(f'{path}: an add-on of another game ({sfo.get("TITLE_ID")})')
+                note('other_game', path, str(sfo.get('TITLE_ID')), f'an add-on of another game ({sfo.get("TITLE_ID")})')
                 continue
             if (service, label) in found:
                 if found[service, label].path != path:
-                    problems.append(f'{path}: {label} found twice, using {found[service, label].path}')
+                    note('duplicate', path, str(found[service, label].path),
+                         f'{label} found twice, using {found[service, label].path}')
                 continue
             data = (path / 'localcachepink').is_dir()
             found[service, label] = AddOn(label=label, title=display_title(sfo.get('TITLE', ''), label),
                                           path=path, content_id=content_id, service=service,
                                           status=INSTALLED if category == 'ac' else NO_EXTRA_DATA,
-                                          levels=_levels(path) if data else (), data=data)
+                                          levels=_levels(path) if data else (), data=data,
+                                          damage=data_damage(path, label, data))
         if len(found) + len(problems) == before:
-            problems.append(f'{chosen}: no add-on in this folder')
+            note('empty_folder', chosen, '', 'no add-on in this folder')
     order = {'map': 0, 'coop': 1, 'unlock': 2}
     return sorted(found.values(), key=lambda a: (order[a.kind], a.label)), problems
 

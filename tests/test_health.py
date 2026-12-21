@@ -11,6 +11,8 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(ROOT / 'launcher'))
+import dlc_scan  # noqa: E402
+import hook_scan  # noqa: E402
 import kzsf_health as health  # noqa: E402
 import kzsf_launcher as core  # noqa: E402
 
@@ -57,6 +59,7 @@ class HealthTests(unittest.TestCase):
                         mock.patch.object(core, 'PS4_DIR', user / 'ps4'),
                         mock.patch.object(core, 'SETTINGS_FILE', user / 'settings.ini'),
                         mock.patch.object(core, 'LANG', 'en'), mock.patch.object(core, 'read_sfo', fake_sfo),
+                        mock.patch.object(dlc_scan, 'read_sfo', fake_sfo),
                         mock.patch.object(core, 'missing_streams', self.missing_streams),
                         mock.patch.object(core, 'save_launcher', lambda s: self.saved.append(dict(s))),
                         mock.patch.object(health, 'MANIFEST', manifest)):
@@ -465,6 +468,183 @@ class HealthTests(unittest.TestCase):
             self.assertEqual(settings['health_seen'], [])
             (self.game / LUMP).unlink()  # it came back: said again
             self.assertIn('Game files', warn())
+
+    # -- languages of the copy, saved language (Jan's 15 Dec pass) ----------------------------
+
+    def test_languages_line_lists_complete_and_incomplete(self):
+        self.lumps(english=[SPEECH], french=[SPEECH + '.patch'], german=['x.core'], spanish=[])
+        result = self.run_one(health.check_langs)
+        self.assertEqual(result.status, 'ok')  # info: check_lang is the one that warns
+        self.assertIn('Complete: English, French.', result.detail)
+        self.assertIn('Incomplete: Spanish, German.', result.detail)
+        self.assertIn(SPEECH, result.detail)
+        self.assertEqual(self.run_one(health.check_lang).status, 'warn')
+
+    def test_languages_line_when_all_complete_or_none(self):
+        self.assertNotIn('Incomplete', self.run_one(health.check_langs).detail)
+        self.lumps(english=['x.core'])
+        self.assertTrue(self.run_one(health.check_langs).detail.startswith('Incomplete: English.'))
+        shutil.rmtree(self.game / 'localcachepink/lumps/english')
+        self.assertIsNone(self.run_one(health.check_langs))  # check_files speaks
+        self.assertIsNone(health.check_langs(health.Context(core, {}, {}, 'web', gpu())))
+
+    def test_saved_language_that_is_incomplete_or_missing_warns(self):
+        self.lumps(english=[SPEECH], german=['x.core'])
+        self.assertIsNone(self.run_one(health.check_savedlang))  # auto
+        self.assertIsNone(self.run_one(health.check_savedlang, game_language='english'))
+        broken = self.run_one(health.check_savedlang, game_language='german')
+        self.assertEqual(broken.status, 'warn')
+        self.assertIn('incomplete', broken.detail)
+        self.assertIn('existing save keeps it', broken.fix)
+        gone = self.run_one(health.check_savedlang, game_language='french')
+        self.assertEqual(gone.status, 'warn')
+        self.assertIn('not in this copy', gone.detail)
+
+    # -- OWL's hooks in another region's eboot.bin -------------------------------------------
+
+    def hooks(self, **missing):
+        found = {hook: [] for hook in ('mouse_look', 'fov', 'aim_set', 'free_camera', 'cheats', 'lod')}
+        found.update({hook: ['site'] for hook in missing})
+        return mock.patch.object(hook_scan, 'scan_game', return_value=found)
+
+    def test_hooks_are_only_checked_for_other_regions(self):
+        with self.hooks(lod=1) as scan:
+            self.assertIsNone(self.run_one(health.check_hooks))  # CUSA00190
+            scan.assert_not_called()
+
+    def test_hooks_found_in_another_region(self):
+        self.make_game(title='CUSA00002')
+        with self.hooks():
+            result = self.run_one(health.check_hooks)
+        self.assertEqual(result.status, 'ok')
+        self.assertIn('CUSA00002', result.detail)
+
+    def test_hooks_missing_in_another_region_are_named(self):
+        self.make_game(title='CUSA00002')
+        with self.hooks(lod=1, fov=1, cheats=1):
+            result = self.run_one(health.check_hooks)
+        self.assertEqual(result.status, 'warn')
+        for name in ('field of view (FOV)', 'level of detail (LOD)', 'cheats'):
+            self.assertIn(name, result.detail)
+        self.assertNotIn('mouse look', result.detail)
+
+    def test_an_unreadable_eboot_is_left_to_check_files(self):
+        self.make_game(title='CUSA00002')  # the fake eboot.bin is not a SELF file
+        self.assertIsNone(self.run_one(health.check_hooks))
+
+    # -- DLC (plan row 1) ---------------------------------------------------------------------
+
+    def addon(self, folder, label, title='Killzone Shadow Fall Map Pack', category='ac', data=True,
+              service='UP9000-CUSA00190_00', title_id='CUSA00190', parent=None):
+        """A fake add-on folder: its info file and, with data, a lump of the game's levels."""
+        path = (parent or self.dlc) / folder / label
+        write(path / 'sce_sys/param.sfo', json.dumps({
+            'CATEGORY': category, 'CONTENT_ID': f'{service}-{label}', 'TITLE': title,
+            'TITLE_ID': title_id}).encode())
+        if data:
+            write(path / 'localcachepink/lumps/levels.multi_player.mp_dlc04.x.core')
+        return path
+
+    def dlc_context(self, *folders, **settings):
+        return self.context(dlc_dirs=[str(f) for f in folders], **settings)
+
+    def setup_dlc_game(self):
+        self.dlc = self.root / 'dlc'
+        sfo = json.loads((self.game / 'sce_sys/param.sfo').read_text())
+        sfo['CONTENT_ID'] = 'UP9000-CUSA00190_00-0000000000000000'
+        write(self.game / 'sce_sys/param.sfo', json.dumps(sfo).encode())
+
+    def test_no_dlc_is_information_only(self):
+        result = self.run_one(health.check_dlc)
+        self.assertEqual(result.status, 'ok')
+        self.assertIn('without add-ons', result.detail)
+
+    def test_dlc_lists_name_and_type_and_notes_co_op_needs_online(self):
+        self.setup_dlc_game()
+        self.addon('CUSA00190', 'FREECONTENT00001', title='KILLZONE SHADOW FALL - The Canyon Map Pack')
+        self.addon('CUSA00190', 'COOPEXPANSION000', title='KILLZONE SHADOW FALL Intercept Expansion Pack')
+        self.addon('CUSA00190', 'SKINCOW00000B022', title='KILLZONE SHADOW FALL Cow Skin', data=False)
+        result = health.check_dlc(self.dlc_context(self.dlc))
+        self.assertEqual(result.status, 'ok')
+        self.assertEqual(result.fix, '')
+        self.assertIn('Add-ons found: 3.', result.detail)
+        self.assertIn('Maps: The Canyon Map Pack', result.detail)
+        self.assertIn('Co-op: Intercept Expansion Pack', result.detail)
+        self.assertIn('Unlocks: 1 (Cow Skin)', result.detail)
+        self.assertIn('Co-op (Intercept) is played online', result.detail)
+
+    def test_co_op_note_only_with_a_co_op_add_on(self):
+        self.setup_dlc_game()
+        self.addon('CUSA00190', 'FREECONTENT00001')
+        self.assertNotIn('online', health.check_dlc(self.dlc_context(self.dlc)).detail)
+
+    def test_a_missing_or_empty_dlc_folder_warns(self):
+        self.setup_dlc_game()
+        (self.root / 'empty').mkdir()
+        result = health.check_dlc(self.dlc_context(self.root / 'gone', self.root / 'empty'))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('does not exist', result.detail)
+        self.assertIn('is empty or holds no add-on', result.detail)
+        self.assertTrue(result.fix)
+
+    def test_add_ons_of_another_region_or_game_are_named_and_ignored(self):
+        self.setup_dlc_game()
+        self.addon('CUSA00190', 'FREECONTENT00001')
+        self.addon('EU', 'FREECONTENT00002', service='EP9000-CUSA00002_00')
+        result = health.check_dlc(self.dlc_context(self.dlc))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('Add-ons found: 1.', result.detail)
+        self.assertIn('another region or game, ignored (EP9000-CUSA00002_00)', result.detail)
+        # without the game's own param.sfo to compare with, the title id decides
+        other = self.addon('X', 'FREECONTENT00009', title_id='CUSA12345', parent=self.root / 'other')
+        result = health.check_dlc(self.dlc_context(self.root / 'other', game_dir=''))
+        self.assertIn('(CUSA12345)', result.detail)
+        self.assertTrue(other.is_dir())
+
+    def test_an_incomplete_pack_is_named(self):
+        self.setup_dlc_game()
+        self.addon('CUSA00190', 'FREECONTENT00001', title='KILLZONE SHADOW FALL Canyon Map Pack', data=False)  # no data at all
+        path = self.addon('CUSA00190', 'FREECONTENT00002', title='KILLZONE SHADOW FALL Statue Map Pack')
+        for file in (path / 'localcachepink').rglob('*.core'):
+            file.unlink()  # a data folder with nothing in it
+        path = self.addon('CUSA00190', 'COOPEXPANSION001', title='KILLZONE SHADOW FALL Checkpoint Map Pack')
+        write(path / 'localcachepink/lumps/levels.multi_player.dlc_coop_05.y.core', b'')  # a failed copy
+        self.addon('CUSA00190', 'MPEXPANSION00001', title='KILLZONE SHADOW FALL Unlock', data=False)  # info only: fine
+        result = health.check_dlc(self.dlc_context(self.dlc))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('Incomplete add-on: Canyon Map Pack (its info file is there, but its data (localcachepink) '
+                      'is missing)', result.detail)
+        self.assertIn('Statue Map Pack (its info file is there, but its data folder is empty)', result.detail)
+        self.assertIn('Checkpoint Map Pack (its info file is there, but its data has 0-byte files)', result.detail)
+        self.assertNotIn('Unlock (its', result.detail)
+        self.assertEqual(result.detail.count('Incomplete add-on'), 3)
+
+    def test_a_duplicate_pack_is_named(self):
+        self.setup_dlc_game()
+        first = self.addon('CUSA00190', 'FREECONTENT00001')
+        second = self.addon('copy', 'FREECONTENT00001', parent=self.root / 'dlc2')
+        result = health.check_dlc(self.dlc_context(self.dlc, self.root / 'dlc2'))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn(f'Duplicate add-on: {second}', result.detail)
+        self.assertIn(f'using {first}', result.detail)
+        self.assertIn('Add-ons found: 1.', result.detail)
+
+    def test_an_unreadable_info_file_is_named(self):
+        self.setup_dlc_game()
+        write(self.dlc / 'A/B/sce_sys/param.sfo', b'not json')
+        result = health.check_dlc(self.dlc_context(self.dlc))
+        self.assertEqual(result.status, 'warn')
+        self.assertIn('cannot be read', result.detail)
+
+    def test_the_new_checks_run_with_the_others_and_have_both_languages(self):
+        self.setup_dlc_game()
+        self.addon('CUSA00190', 'FREECONTENT00001')
+        ids = {r.id for r in health.run_checks(self.dlc_context(self.dlc), (health.check_langs, health.check_dlc))}
+        self.assertEqual(ids, {'langs', 'dlc'})
+        with mock.patch.object(core, 'LANG', 'es'):
+            result = health.check_dlc(self.dlc_context(self.dlc))
+        self.assertIn('DLC encontrados: 1.', result.detail)
+        self.assertEqual(result.title, 'Contenido adicional (DLC)')
 
     def test_both_languages_have_the_same_texts(self):
         self.assertEqual(set(health.TEXTS['es']), set(health.TEXTS['en']))
