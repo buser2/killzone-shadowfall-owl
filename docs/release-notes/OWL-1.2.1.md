@@ -45,4 +45,4 @@ Use the launcher's update button, or download the zip below and extract it over 
 Your settings, saves and texture packs (the `user` folder) are kept.
 
 ### Virus scan
-VirusTotal scan of the zip: https://www.virustotal.com/gui/file/SHA256
+VirusTotal scan of the zip: https://www.virustotal.com/gui/file/1dd8f599b6e40497da64d7c9abe361f53b56f6e5b936303f40fe35e6355cde01
