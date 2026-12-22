@@ -54,8 +54,8 @@ WEB_TEXTS = {
         'vram_budget_gb': '{gb} GB',
         'vram_budget_gb_plus': '{gb} GB o más',
         'vram_budget_help': 'Cuánta memoria de video puede contar el lanzador. Auto usa la de tu placa. Elige un valor menor si otros '
-                            'programas usan parte, o mayor si sabes que tu placa tiene más. Hoy solo decide qué opciones se ofrecen; '
-                            'el juego aún no lo usa para gastar menos memoria (se pasa como GOW3_VRAM_BUDGET_MB para versiones futuras).',
+                            'programas usan parte, o mayor si sabes que tu placa tiene más. Decide qué opciones se ofrecen y el juego lo usa para gastar menos '
+                            'memoria (límite del búfer de copia de la GPU y de la caché de texturas). Probado con 3-4 GB; por debajo de unos 3 GB no alcanza.',
         'vram_override': 'Sé lo que hago',
         'vram_override_help': 'Desbloquea las opciones en gris por falta de memoria de video. Pueden cerrar el juego o dar tirones; '
                               'Jugar nunca se bloquea.',
@@ -216,8 +216,8 @@ WEB_TEXTS = {
         'vram_budget_gb': '{gb} GB',
         'vram_budget_gb_plus': '{gb} GB or more',
         'vram_budget_help': 'How much video memory the launcher plans with. Auto uses your card\'s. Pick less if other programs use part '
-                            'of it, or more if you know your card has more. Today it only decides which options are offered; '
-                            'the game does not use it yet to spend less memory (it is passed as GOW3_VRAM_BUDGET_MB for future versions).',
+                            'of it, or more if you know your card has more. It decides which options are offered and the game uses it to spend less '
+                            'memory (it caps the GPU copy buffers and the texture cache). Tested at 3-4 GB; below about 3 GB it is not enough.',
         'vram_override': 'I know what I\'m doing',
         'vram_override_help': 'Unlocks the options greyed out for lack of video memory. They can crash the game or stutter; '
                               'Play is never blocked.',

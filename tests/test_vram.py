@@ -431,7 +431,7 @@ class PageTests(unittest.TestCase):
         self.assertEqual([o[0] for o in item['options']], ['auto', '2048', '3072', '4096', '6144', '8192'])
         self.assertEqual([o[1] for o in item['options']][1:], ['2 GB', '3 GB', '4 GB', '6 GB', '8 GB or more'])
         self.assertEqual(item['options'][0][1], 'Auto (4 GB detected)')
-        self.assertIn('does not use it yet', item['help'])
+        self.assertIn('caps the GPU copy buffers', item['help'])
 
     def test_a_late_probe_redraws_the_page(self):
         self.probe = None   # the page draws before the probe answers: the launcher's own guess

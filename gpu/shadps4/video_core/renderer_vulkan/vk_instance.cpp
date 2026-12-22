@@ -1057,7 +1057,9 @@ void Instance::ApplyVramBudget() {
         return;
     }
     const u64 wanted = mb << 20;
-    if (wanted >= total_memory_budget) {
+    // (With the GOW3_VRAM_LIMIT_MB test aid the card's budget already lost the held-back memory,
+    // and is lower than any budget a real card of that size would report: the number wins.)
+    if (wanted >= total_memory_budget && vram_ballast == 0) {
         std::printf("GPU: GOW3_VRAM_BUDGET_MB=%llu is not below the card's budget (%llu MiB): no change\n",
                     (unsigned long long)mb, (unsigned long long)(total_memory_budget >> 20));
         return;

@@ -118,8 +118,8 @@ def environment(options):
     env = {'GOW3_DEFERRED_READBACK': options['deferred_readback'],
            'GOW3_STALE_READBACK': options['stale_readback'],
            'GOW3_ASYNC_SHADERS': options['async_shaders']}
-    # The player's video memory budget (launcher Graphics, 'Video memory budget'). NOTE: the game does not
-    # read GOW3_VRAM_BUDGET_MB yet; until a game-side mode exists it has no effect on memory use. 'auto' sets
+    # The player's video memory budget (launcher Graphics, 'Video memory budget'). The game lowers the
+    # budget its texture cache and staging ring read (vk_instance.cpp ApplyVramBudget); 'auto' sets
     # nothing, so a value set by hand in the environment stays.
     if options.get('vram_budget', 'auto') != 'auto':
         env['GOW3_VRAM_BUDGET_MB'] = options['vram_budget']

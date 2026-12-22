@@ -1076,7 +1076,7 @@ GRAPHICS_DEFAULTS = {
     'hdr_output': '0', 'hdr_paper_white': '200', 'reflex': '0', 'smaa': '0',
     'frame_pacer': '1', 'fast_loading': '1', 'present_mode': 'auto',
     # Video memory budget: 'auto' or MB (2048 / 3072 / 4096 / 6144 / 8192). run.py passes a number to the
-    # game as GOW3_VRAM_BUDGET_MB; the game does not read it yet, today it only drives the launcher's advice.
+    # game as GOW3_VRAM_BUDGET_MB, which lowers the game's memory budget (staging ring cap, texture cache).
     'vram_budget': 'auto',
 }
 # The swapchain's present mode (vk_swapchain.cpp); 'auto' follows vsync and frame generation.
