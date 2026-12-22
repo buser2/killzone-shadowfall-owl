@@ -61,6 +61,7 @@ void OpenOwlPage(int page);
 /// runtime_pad.c, every pad sample: true while the game should see Circle held (the OWL page was
 /// closed; the game's own page under it goes back to Options).
 bool TakeOwlBackTap();
+void OwlPadFile(int bits);
 /// Loader (src/probe.c FOV hook): the float the FOV setting writes; set right away.
 void SetFovCell(float* cell);
 /// Loader (src/probe.c LOD distance hook): the float the LOD distance setting writes.

@@ -90,6 +90,8 @@ void gow3gpu_quick_menu_open(void);
 int gow3gpu_owl_menu_enabled(void);
 void gow3gpu_owl_page_open(int page);
 int gow3gpu_owl_back_tap(void);
+/* Pad-file presses for the OWL page: bits 1 up, 2 down, 4 left, 8 right, 16 Cross, 32 Circle. */
+void gow3gpu_owl_pad_file(int bits);
 /* The FOV hook's float (pi/180 times the FOV scale) that the menu rewrites when the FOV changes. */
 void gow3gpu_fov_register(float *cell);
 /* The LOD distance hook's float (scale of the game's LOD distance multipliers) the menu rewrites. */

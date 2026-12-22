@@ -3151,6 +3151,31 @@ void OpenOwlPage(int page) {
     std::fflush(stdout);
 }
 
+// GOW3_PAD_FILE presses while the OWL page is open (runtime_pad.c): the same keys a pad gives.
+void OwlPadFile(int bits) {
+    static int last = 0;
+    std::scoped_lock lock{imgui_mutex};
+    if (!initialized || owl_page < 0) {
+        last = 0;
+        return;
+    }
+    static constexpr struct { int bit; ImGuiKey key; } keys[] = {
+        {1, ImGuiKey_GamepadDpadUp},      {2, ImGuiKey_GamepadDpadDown}, {4, ImGuiKey_GamepadDpadLeft},
+        {8, ImGuiKey_GamepadDpadRight},   {16, ImGuiKey_GamepadFaceDown}, {32, ImGuiKey_GamepadFaceRight},
+    };
+    if (bits == last) {
+        return;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    for (const auto& k : keys) {
+        if ((bits ^ last) & k.bit) {
+            io.AddKeyEvent(k.key, (bits & k.bit) != 0);
+        }
+    }
+    owl_last_pad = true;
+    last = bits;
+}
+
 bool TakeOwlBackTap() {
     return OwlNowMs() < owl_back_tap_until.load();
 }

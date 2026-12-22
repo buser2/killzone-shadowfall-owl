@@ -1190,7 +1190,19 @@ static void replay_sample(PadData *d) {
 static int hold_after_capture;
 static void sample(PadData *d) {
     sample_host(d);
-    if (gow3gpu_overlay_captures_input()) { hold_after_capture=1; click.side=-1; return; }
+    if (gow3gpu_overlay_captures_input()) {
+        hold_after_capture=1; click.side=-1;
+        /* GOW3_PAD_FILE also drives the OWL page (src/runtime_owl_menu.c) while it is open:
+         * D-pad or left stick, Cross, Circle. */
+        read_inject();
+        const int ly=injected.stick[1], lx=injected.stick[0];
+        gow3gpu_owl_pad_file(((injected.buttons & BTN_UP) || (ly>=0 && ly<64) ? 1 : 0) |
+                             ((injected.buttons & BTN_DOWN) || ly>192 ? 2 : 0) |
+                             ((injected.buttons & BTN_LEFT) || (lx>=0 && lx<64) ? 4 : 0) |
+                             ((injected.buttons & BTN_RIGHT) || lx>192 ? 8 : 0) |
+                             (injected.buttons & BTN_CROSS ? 16 : 0) | (injected.buttons & BTN_CIRCLE ? 32 : 0));
+        return;
+    }
     record_sample(d); /* the click sources as they are: a replay plays them again */
     read_inject();
     replay_sample(d);

@@ -446,6 +446,10 @@ extern "C" int gow3gpu_owl_back_tap(void) {
     return Gow3Overlay::TakeOwlBackTap() ? 1 : 0;
 }
 
+extern "C" void gow3gpu_owl_pad_file(int bits) {
+    Gow3Overlay::OwlPadFile(bits);
+}
+
 extern "C" void gow3gpu_fov_register(float* cell) {
     Gow3Overlay::SetFovCell(cell);
 }
