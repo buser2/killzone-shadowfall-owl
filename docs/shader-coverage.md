@@ -75,3 +75,66 @@ can be compared. What is left that depends on the GPU:
   later as before.
 The seed prints "pipelines left out: ..." with the three counts. Not tested on AMD or Intel hardware.
 
+
+## The 1.3 list: sweep, measurements, limits (2026-12-22)
+
+**What shipped.** `warmup/variants.list.gz`: 9,274 shader variants and 11,977 pipelines, 739,026 bytes
+compressed (list B before the sweep: 8,464 V / 10,501 P, 660 KB; the 1.2.0 list: 3,662 V / 3,467 P, 276 KB).
+`warmup/ship-locations.tsv`: 289 game files, 5,508 shaders, 193,103 bytes. The sweep added 810 variants and
+1,476 pipelines (all `recorded.gz` of every sweep and flight merged by `shader_list_import.py` with
+`--index full-locations.tsv`: nothing dropped, nothing rejected). Offline check against the game files
+(`warmup-build-test`): 9,117 identical, 3 identical with another descriptor guess, 0 spec mismatch,
+0 SPIR-V differs, 0 faulted, 108 motion and 46 tessellation variants counted separately.
+
+**New pipelines per chapter section** (the section sweep, `levels.tsv`; the cache already held list B):
+
+| Chapter (level) | Sections reached | New pipelines per section |
+|---|---|---|
+| 1 prologue | 0-7 | 8, 38, 0, 4, 0, 0, 0, 0 |
+| 2 behind_enemy_lines | 0-1 | 0, 5 |
+| 3 the_cassandra | 0-5 | 0, 12, 60, 5, 48, 12 |
+| 4 terrorist_attack | 0-3 | 11, 77, 70, 29 |
+| 5 across_the_wall | 0-7 | 0, 194, 58, 14, 57, 19, 26, 0 |
+| 6 escape | 0-5 | 0, 264, 198, 22, 16, 8 |
+| 7 the_spire | 0-7 | 5, 3, 3, 15, 10, 24, 0, 0 |
+| 8 pyrrhus_deep | 0-4 | 7, 0, 19, 19, 15 |
+| 9 pyrrhus_assault | 0-2 | 0, 11, 13 |
+| 10 epilogue | 0-1 | 1, 0 |
+
+**Measured flights** (115 s `survey.route`, empty cache, RTX 4090, `tools\shader_ab.ps1`):
+
+| Chapter, list | Compile waits | Wait total | Slow windows | p99 max | FPS min |
+|---|---|---|---|---|---|
+| 2, old list A | 220 | 1,373 ms | 1 of 23 | n/a | n/a |
+| 2, final list | 1 | 3 ms | 2 of 23 | 28.1 ms | 56.4 |
+| 5, old list A | 242 | 2,022 ms | 1 of 23 | 114.7 ms | 49.7 |
+| 5, list B (before the sweep) | 3 | 363 ms | 4 of 23 | 33.5 ms | 50.2 |
+| 5, final list | 1 | 2 ms | 0 of 23 | 24.0 ms | 58.3 |
+
+The list removes nearly all compile waits. It does not remove every slow second: the slow windows that remain in
+list B's flights also occur with every pipeline kept ready, and match texture streaming and re-uploads in
+`game.log`, not compiles. Say "fewer compiles", not "smoother".
+
+**Start times** (4090, 32 GB): a fresh cache seeds in about 56 s (38.5 s reading the game files, 17.8 s writing),
+then preloads in 19.5 s; a top-up of an older seed takes about 40 s once. Every later start preloads 14-20 s
+(the launcher's "Precompile shaders at startup", default on). Warm cache, chapter 5:
+
+| Start mode | Pipeline preload | Waits in the flight | Wait total | p99 (last window) |
+|---|---|---|---|---|
+| precompile on (default) | 19.7 s, blocking | 1 | 9 ms | 16.8 ms |
+| precompile off (`GOW3_PRECOMPILE=0`) | none | 10 | 36 ms | 17.4 ms |
+
+Off starts sooner and costs a few small waits when a pipeline is first drawn (the driver's binary cache answers in
+about 1 ms each). Both held 60 FPS.
+
+**What the automation could not reach.** Sections stop where the chapter select repeats the same section, so
+chapters 2 (two sections), 9 (three) and 10 (two) may have more that the select never offers; the prologue
+stopped at the limit of 8 sections (later ones give 0, they may be repeats of the start). Not covered at all:
+combat with enemies (god mode, nobody fights), cutscenes, menus and the pause screen, other routes than the
+115 s spiral from each section start, multiplayer and co-op, DLC, non-default settings (HDR, upscalers,
+other resolutions). One shader (target 0x221480000, a 320 ms compile wait on list A and list B in chapter 5)
+is on the final list through the sweep.
+
+**GPU dependence.** Unchanged from the audit above: every recipe was recorded on an RTX 4090; seeds skip what a
+GPU cannot build. 324 pipelines of the final list need a shader that could not be built here on this PC. Not
+tested on AMD, Intel or a GTX 1070.
