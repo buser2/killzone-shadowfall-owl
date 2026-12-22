@@ -151,16 +151,19 @@ char *owl_menu_patch(const char *original, const char **problem) {
     const char *end = strstr(box, gum_end);
     if (!end) { free(out); *problem = "</gum> before </tabbox>"; return NULL; }
     append(&out, &len, &cap, box_line, (size_t)(end - box_line));
-    /* Each page gets a new name (a counter kept in a global when the Lua state allows it): the
-     * game may keep a page it loaded once, and OWL only learns of a page by its file being read. */
+    /* Each page gets a new name: the game may keep a page it loaded once, and OWL only learns of
+     * a page by its file being read. The count lives in the menu's script variables (kept across
+     * pages, gMenu:SetScriptVariable as the game's own scripts use it), a local count otherwise. */
     appendf(&out, &len, &cap,
             "\t<script id=\"owlmenuscript\">%s<![CDATA[%s"
             "\t\tlocal owlLocalCount = 0%s"
             "\t\tfunction OwlNextName(inKind)%s"
             "\t\t\towlLocalCount = owlLocalCount + 1%s"
             "\t\t\tlocal n = owlLocalCount%s"
-            "\t\t\tlocal ok, global = pcall(function() OwlPageCount = (OwlPageCount or 0) + 1 return OwlPageCount end)%s"
-            "\t\t\tif ok and global then n = global end%s"
+            "\t\t\tlocal ok, v = pcall(function() return gMenu:GetScriptVariable(\"owl_page_count\") end)%s"
+            "\t\t\tif ok and v ~= nil and tonumber(v) ~= nil then n = tonumber(v) + 1 end%s"
+            "\t\t\tpcall(function() gMenu:SetScriptVariable(\"owl_page_count\", tostring(n)) end)%s"
+            "\t\t\tpcall(function() gMenu:PlaySound(\"mnu_sel_gen\", true) end)%s"
             "\t\t\treturn \"file:///owl/\"..inKind..\"_\"..n..\".gum\"%s"
             "\t\tend%s"
             "\t\tfunction OpenOwlSettings(inEvent)%s"
@@ -170,7 +173,7 @@ char *owl_menu_patch(const char *original, const char **problem) {
             "\t\t\tgMenu:DoAction(\"open(\"..OwlNextName(\"setup\")..\")\")%s"
             "\t\tend%s"
             "]]>%s\t</script>%s",
-            nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl);
+            nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl, nl);
     appends(&out, &len, &cap, end);
     return out;
 }
