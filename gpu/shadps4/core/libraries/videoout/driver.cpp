@@ -375,6 +375,23 @@ void VideoOutDriver::Flip(const Request& req) {
         last_rf = rf;
         last_trf = trf;
         last_twf = twf;
+        // Killzone's stream copies (vk_shader_hle.cpp) done on the GPU command thread meanwhile.
+        static u64 last_sc, last_sb, last_si, last_sm;
+        const u64 sc = Gow3Stats::stream_copies.load(), sb = Gow3Stats::stream_bytes.load(),
+                  si = Gow3Stats::t_stream_invalidate.load(), sm = Gow3Stats::t_stream_move.load();
+        if (stall) {
+            std::printf("       stream copies %llu, %.1f MB: invalidate %.1f ms, move %.1f ms, "
+                        "longest %.1f ms\n",
+                        static_cast<unsigned long long>(sc - last_sc), (sb - last_sb) / 1e6,
+                        (si - last_si) / 1e6, (sm - last_sm) / 1e6,
+                        Gow3Stats::stream_worst_ns.load() / 1e6);
+        }
+        // The longest copy counts from one frame to the next (the GPU thread raises it).
+        Gow3Stats::stream_worst_ns.store(0, std::memory_order_relaxed);
+        last_sc = sc;
+        last_sb = sb;
+        last_si = si;
+        last_sm = sm;
         const u64 copy_ns = Gow3Stats::t_copy.load(), copy_bytes = Gow3Stats::copy_bytes.load();
         u64 proc_flt = 0;
 #ifndef _WIN32

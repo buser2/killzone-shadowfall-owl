@@ -346,6 +346,18 @@ static bool ExecuteStreamCopyHLE(const Shader::Info& info, const AmdGpu::Compute
     static auto last = t2;
     const double inv = std::chrono::duration<double, std::milli>(t1 - t0).count();
     const double cpy = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    if (Gow3Stats::enabled) {
+        const u64 inv_ns = u64(std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count());
+        const u64 mov_ns = u64(std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count());
+        Gow3Stats::stream_copies.fetch_add(1, std::memory_order_relaxed);
+        Gow3Stats::stream_bytes.fetch_add(size, std::memory_order_relaxed);
+        Gow3Stats::t_stream_invalidate.fetch_add(inv_ns, std::memory_order_relaxed);
+        Gow3Stats::t_stream_move.fetch_add(mov_ns, std::memory_order_relaxed);
+        // Only this thread raises it; the flip thread resets it after a stall line.
+        if (inv_ns + mov_ns > Gow3Stats::stream_worst_ns.load(std::memory_order_relaxed)) {
+            Gow3Stats::stream_worst_ns.store(inv_ns + mov_ns, std::memory_order_relaxed);
+        }
+    }
     ++copies;
     bytes += size;
     overlapping += (dst.base_address > src.base_address ? dst.base_address - src.base_address

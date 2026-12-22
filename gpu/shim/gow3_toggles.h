@@ -109,6 +109,10 @@ inline std::atomic<std::uint64_t> gpu_frames{0};
 inline std::atomic<std::uint64_t> t_resident{0}, t_protect{0}, t_image_create{0}, t_refresh{0},
     t_staging{0}, t_host_wait{0}, t_copy{0}, copy_bytes{0}, t_read_faults{0}, read_faults{0},
     t_write_faults{0}, t_copy_cpu{0}, copy_sys_us{0}, copy_minflt{0}, t_gc{0}, t_readback_wait{0};
+/// Killzone's stream copies (vk_shader_hle.cpp) on the GPU command thread: count, bytes, ns in
+/// the cache invalidation and in the move, and the longest single copy since the last stall line.
+inline std::atomic<std::uint64_t> stream_copies{0}, stream_bytes{0}, t_stream_invalidate{0},
+    t_stream_move{0}, stream_worst_ns{0};
 /// Diagnostics are collected only with GOW3_FRAME_STATS=1.
 inline const bool enabled = [] {
     const char* env = std::getenv("GOW3_FRAME_STATS");
