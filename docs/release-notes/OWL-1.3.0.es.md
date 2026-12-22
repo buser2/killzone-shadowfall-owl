@@ -127,4 +127,4 @@ Usa el botón de actualización del launcher, o descarga el zip de abajo y extr�
 Tus ajustes, partidas guardadas y paquetes de texturas (la carpeta `user`) se conservan.
 
 ### Análisis de virus
-Análisis de VirusTotal del zip: https://www.virustotal.com/gui/file/SHA256
+Análisis de VirusTotal del zip: https://www.virustotal.com/gui/file/fc14388b81fa1df0fad5f2a2e535cfb85c4956ea2992b3dd8ef3b5f5fa129aed
