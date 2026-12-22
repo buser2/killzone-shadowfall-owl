@@ -3,7 +3,8 @@
 
 ## OWL 1.3
 
-Frame generation really adds frames now, the shader list that ships with OWL is more than twice as big, the
+OWL is Jan's fork of Lesca's Killzone Shadow Fall PC port, which is the base of everything here (GPL-2.0, credits
+kept). 1.3 is the big one: frame generation really adds frames now, the shader list that ships with OWL is more than twice as big, the
 launcher knows more about your PC (video memory, add-ons, languages, Windows memory), and there are fixes for
 memory crashes, black screens and a launcher window that stays black.
 
@@ -56,6 +57,8 @@ were only *simulated* (a big card made to behave like a small one). Please tell 
   from another game or region, incomplete or duplicate packs), the **languages of your copy** with a warning when
   the saved language isn't usable, and for a copy from another region it checks which of OWL's game features it can
   find (tested on the US copy only).
+- **One launcher.** The old separate launcher is gone: the new one covers everything it did (it is the window you
+  already see), and a backup that opens in your browser exists for the rare PC where the window stays black.
 - **A backup for when the launcher window stays black.** OWL can show the same launcher in your web browser. It
   opens by itself when the window can't be used, or double-click **OWL launcher in browser.bat** in your OWL folder,
   or turn on **Advanced > Launcher > Open this launcher in my web browser**. Close the tab to close the launcher.
@@ -73,6 +76,44 @@ were only *simulated* (a big card made to behave like a small one). Please tell 
 - Not fixed in this release: some visual problems (see issues #95, #116, #117 and #126), and issue #19.
 - Bullet holes don't stay on walls. EU copies (CUSA00002) may still close at the campaign start.
 - Not tested: AMD and Intel graphics cards, Windows 10, real 4 GB, 6 GB or 8 GB cards, RTX 50 frame generation.
+
+### How this release was tested, and what we fixed
+All numbers are from one PC (GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB RAM, Windows 11). Where a smaller PC was
+**simulated**, it says so.
+- **Frame generation:** root cause found (HDR output silently skipped it). Checked with DLSS 2x: about 1.98 frames
+  shown per game frame, and the log says when HDR is switched off for it.
+- **Shaders:** the list now comes from **11 player lists plus a full sweep of all 10 chapters**: **9,274 variants and
+  11,977 pipelines** (1.2.0: 3,662 and 3,467). In a 115-second flight with an empty cache, compile waits went from
+  **220 to 1** in chapter 2 and from **242 to 1** in chapter 5. A build test against the game files: 9,117
+  identical, 0 differing, 0 failed. That means **fewer compile pauses**, not a smoother game: level-streaming
+  hitches are a separate thing we are still investigating. Cost: a fresh cache is filled once (about 1 minute),
+  and every start takes about 20 seconds more with **Precompile shaders at startup** on (it can be switched off,
+  which costs about 10 very small waits, 36 ms each, in a chapter 5 flight).
+- **Issue #5, "error 1450" / not enough memory:** reproduced with a tool that emulates a Windows memory limit. The
+  cause was the shader warm-up holding up to 28 GB. Fixed with a memory check before the warm-up, memory that is
+  taken as needed, and smaller upload buffers: peak need **17.7 to 15.0 GB at a 17 GB limit** (simulated). If Windows
+  still says no, you get a plain message with click steps.
+- **720p is back**, a cutscene bug was found and fixed, checked windowed and fullscreen.
+- **Video memory:** card detection, greyed options with a one-line reason, and a budget the game honours.
+  **Simulated** ~3.5 GB-free card: the slowest frames went from 73 to 18 ms. Chapters 8 to 10 measured at 59.7 FPS.
+- **Launcher:** the add-on (DLC) check, and Check my setup shows CPU, RAM and free memory.
+- **Issue #19:** looked at on 4 folder layouts, not reproduced; a log line was added to help find it.
+- **Issue #95:** root cause found, parked (the gain would be 0 to 10 %).
+- **Final check of the release zip**, from a fresh extraction with the real launcher: chapter 2 at 1080p held 60 FPS
+  with errors.log clean, the second start recognised the seeded cache, and 720p ran at 60 FPS.
+
+**Not tested:** real 4 GB, 6 GB and 8 GB cards, AMD and Intel graphics cards, RTX 50 (3x and 4x), Windows 10,
+8 GB of RAM, The Divide (issue #9), a PC where the launcher window really stays black, real HDR with frame
+generation, other regions' game copies. **Not fixed:** #95, #116, #117, #126, and #19.
+
+### Help make it smoother: share your shader list
+Play a few chapters first, with some combat and cutscenes, then on the launcher's Home page find **Help make OWL
+smoother** and press **Send on GitHub**: it opens a ready-made form where you drag the file in. **See what's sent** opens the exact file in Notepad before anything leaves your PC: only shader IDs, no
+personal data, no game files. **AMD and Intel lists are especially welcome.**
+Seeing a stutter? Attach your `game.log` and tell us the chapter. The log's shader wait counters tell a compile
+pause from level streaming.
+
+Thank you to everyone who sent a shader list or a log, and to Lesca for the port this stands on.
 
 ### Updating
 Use the launcher's update button, or download the zip below and extract it over your OWL folder.

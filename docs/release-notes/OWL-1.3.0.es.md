@@ -3,7 +3,8 @@
 
 ## OWL 1.3
 
-La generación de fotogramas ahora sí añade fotogramas, la lista de shaders que incluye OWL es más del doble de
+OWL es el fork de Jan del port de Killzone Shadow Fall para PC de Lesca, que es la base de todo esto (GPL-2.0,
+créditos conservados). La generación de fotogramas ahora sí añade fotogramas, la lista de shaders que incluye OWL es más del doble de
 grande, el launcher sabe más de tu PC (memoria de video, complementos, idiomas, memoria de Windows) y hay arreglos
 para cierres por falta de memoria, pantallas negras y una ventana del launcher que se queda en negro.
 
@@ -78,6 +79,48 @@ en el tuyo.
 - Los agujeros de bala no se quedan en las paredes. Las copias EU (CUSA00002) todavía pueden cerrarse al empezar la
   campaña.
 - No probado: tarjetas AMD e Intel, Windows 10, tarjetas reales de 4, 6 u 8 GB, generación de fotogramas en RTX 50.
+
+### Cómo se probó esta versión y qué arreglamos
+Todas las cifras son de un solo PC (GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB de RAM, Windows 11). Donde se *simuló* un
+PC más pequeño, lo decimos.
+- **Generación de fotogramas:** causa encontrada (el HDR la omitía sin avisar). Comprobada con DLSS 2x: unos 1,98
+  fotogramas mostrados por fotograma de juego, y el registro indica cuándo se apaga el HDR.
+- **Shaders:** la lista sale de **11 listas de jugadores más un barrido completo de los 10 capítulos**: **9.274
+  variantes y 11.977 pipelines** (1.2.0: 3.662 y 3.467). En un vuelo de 115 segundos con la caché vacía, las esperas
+  de compilación pasaron de **220 a 1** en el capítulo 2 y de **242 a 1** en el capítulo 5. Prueba de construcción
+  contra los archivos del juego: 9.117 idénticos, 0 distintos, 0 fallidos. Es decir, **menos pausas de
+  compilación**, no un juego más fluido: los tirones por carga de niveles son otra cosa que seguimos investigando.
+  Coste: una caché nueva se llena una vez (cerca de 1 minuto) y cada inicio tarda unos 20 segundos más con
+  **Precompilar shaders al iniciar** activado (se puede desactivar; cuesta unas 10 esperas muy pequeñas, de 36 ms,
+  en un vuelo del capítulo 5).
+- **Problema #5, "error 1450" / falta de memoria:** reproducido con una herramienta que emula un límite de memoria
+  de Windows. La causa era la preparación de shaders, que retenía hasta 28 GB. Arreglado con una comprobación de
+  memoria antes de esa preparación, memoria que se pide según hace falta y búferes de subida más pequeños: pico de
+  **17,7 a 15,0 GB con un límite de 17 GB** (simulado). Si Windows aún dice que no, verás un mensaje claro con pasos.
+- **720p ha vuelto**, se encontró y arregló un fallo en las cinemáticas, revisado en ventana y en pantalla completa.
+- **Memoria de video:** detección de la tarjeta, opciones en gris con el motivo en una línea y un presupuesto que el
+  juego respeta. Tarjeta de ~3,5 GB libres **simulada**: los fotogramas más lentos pasaron de 73 a 18 ms. Capítulos 8
+  a 10 medidos a 59,7 FPS.
+- **Launcher:** la revisión de complementos (DLC), y Comprobar mi equipo muestra CPU, RAM y memoria libre.
+- **Problema #19:** revisado en 4 estructuras de carpetas, no se reprodujo; se añadió una línea de registro para
+  encontrarlo.
+- **Problema #95:** causa raíz encontrada, aparcado (la mejora sería del 0 al 10 %).
+- **Revisión final del zip**, desde una extracción nueva con el launcher real: capítulo 2 a 1080p mantuvo 60 FPS con
+  errors.log limpio, el segundo inicio reconoció la caché ya preparada y 720p corrió a 60 FPS.
+
+**No probado:** tarjetas reales de 4, 6 y 8 GB, tarjetas AMD e Intel, RTX 50 (3x y 4x), Windows 10, 8 GB de RAM,
+The Divide (problema #9), un PC donde la ventana del launcher de verdad se queda en negro, HDR real con generación de
+fotogramas, copias del juego de otras regiones. **Sin arreglar:** #95, #116, #117, #126 y #19.
+
+### Ayuda a que sea más fluido: comparte tu lista de shaders
+Juega unos capítulos antes, con algo de combate y cinemáticas, y en la página Inicio del launcher busca **Ayuda a que
+OWL vaya más fluido** y pulsa **Enviar en GitHub**: abre un formulario listo donde arrastras el archivo. **Ver qué se
+envía** abre antes el archivo exacto en el Bloc de notas: solo identificadores de shaders, sin datos personales ni
+archivos del juego. **Las listas de AMD e Intel son especialmente bienvenidas.**
+¿Ves un tirón? Adjunta tu `game.log` y dinos el capítulo. Los contadores de espera de shaders del registro distinguen
+una pausa de compilación de una carga de nivel.
+
+Gracias a todos los que enviaron una lista de shaders o un registro, y a Lesca por el port sobre el que se apoya esto.
 
 ### Actualizar
 Usa el botón de actualización del launcher, o descarga el zip de abajo y extráelo sobre tu carpeta de OWL.
