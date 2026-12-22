@@ -386,6 +386,14 @@ void VideoOutDriver::Flip(const Request& req) {
                         (si - last_si) / 1e6, (sm - last_sm) / 1e6,
                         Gow3Stats::stream_worst_ns.load() / 1e6);
         }
+        static u64 last_stc, last_stb;
+        const u64 stc = Gow3Stats::staging_created.load(), stb = Gow3Stats::staging_created_bytes.load();
+        if (stall && stc != last_stc) {
+            std::printf("       staging buffers created %llu, %.0f MB\n",
+                        static_cast<unsigned long long>(stc - last_stc), (stb - last_stb) / 1e6);
+        }
+        last_stc = stc;
+        last_stb = stb;
         // The longest copy counts from one frame to the next (the GPU thread raises it).
         Gow3Stats::stream_worst_ns.store(0, std::memory_order_relaxed);
         last_sc = sc;

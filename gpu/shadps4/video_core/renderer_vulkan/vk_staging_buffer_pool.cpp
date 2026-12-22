@@ -175,6 +175,9 @@ StagingBufferRef StagingBufferPool::RequestFromRing(Ring& ring, u64 size, u64 al
     }
 
     if (!best) {
+        Gow3Stats::Timer timer{Gow3Stats::t_staging};
+        Gow3Stats::staging_created.fetch_add(1, std::memory_order_relaxed);
+        Gow3Stats::staging_created_bytes.fetch_add(BLOCK_SIZE, std::memory_order_relaxed);
         best = &ring.blocks.emplace_back(Block{
             .buffer =
                 std::make_unique<VideoCore::StreamBuffer>(instance, scheduler, type, BLOCK_SIZE),
@@ -216,6 +219,9 @@ StagingBufferRef StagingBufferPool::RequestLarge(u64 size, MemoryType type, bool
     }
 
     if (!best) {
+        Gow3Stats::Timer timer{Gow3Stats::t_staging};
+        Gow3Stats::staging_created.fetch_add(1, std::memory_order_relaxed);
+        Gow3Stats::staging_created_bytes.fetch_add(RoundAllocationSize(size), std::memory_order_relaxed);
         best = &cache.emplace_back(LargeBuffer{
             .buffer = std::make_unique<VideoCore::Buffer>(instance, 0, RoundAllocationSize(size),
                                                           type, "StagingBufferPool:Dedicated"),

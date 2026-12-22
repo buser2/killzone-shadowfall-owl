@@ -113,6 +113,9 @@ inline std::atomic<std::uint64_t> t_resident{0}, t_protect{0}, t_image_create{0}
 /// the cache invalidation and in the move, and the longest single copy since the last stall line.
 inline std::atomic<std::uint64_t> stream_copies{0}, stream_bytes{0}, t_stream_invalidate{0},
     t_stream_move{0}, stream_worst_ns{0};
+/// Staging buffers created (ring blocks and large buffers, vk_staging_buffer_pool.cpp); their
+/// creation time goes to t_staging.
+inline std::atomic<std::uint64_t> staging_created{0}, staging_created_bytes{0};
 /// Diagnostics are collected only with GOW3_FRAME_STATS=1.
 inline const bool enabled = [] {
     const char* env = std::getenv("GOW3_FRAME_STATS");
