@@ -163,6 +163,24 @@ static int damage_trap(CONTEXT *c, const void *address) {
     c->Rip=(uintptr_t)image+at+1;
     return 1;
 }
+/* OWL DualSense (src/pad_weapon.h): an int3 on the ammo ejector's shot ("push rbp"). A shot of
+ * the local player (gow3_player_entity on the ejector's owner) is passed to runtime_pad_ds5.c for
+ * the per-weapon triggers and the ammo lights; then "push rbp" is replayed. Reads only, and none
+ * at all while those settings are off. */
+#include "pad_weapon.h"
+#include "runtime_pad_ds5.h"
+static uint64_t weapon_site=UINT64_MAX;
+static int weapon_trap(CONTEXT *c, const void *address) {
+    if (weapon_site==UINT64_MAX || address!=image+weapon_site) return 0;
+    if (runtime_ds5_wants_weapon()) {
+        const uintptr_t owner=owl_ejector_owner(c->Rdi,cheat_read);
+        if (owner && gow3_player_entity(owner,(uintptr_t)image,cheat_read,0)) runtime_ds5_weapon_fired(c->Rdi);
+    }
+    c->Rsp-=8;
+    *(DWORD64 *)c->Rsp=c->Rbp;
+    c->Rip=(uintptr_t)image+weapon_site+1;
+    return 1;
+}
 /* OWL aiming (src/aim_hook.h): int3s at the look input ramp, the aim assist and the sprint
  * test; each takes the options of the device last used to look (runtime_pad_aim_options). */
 static uint64_t ramp_site=UINT64_MAX, assist_site=UINT64_MAX, sprint_site=UINT64_MAX;
@@ -348,7 +366,8 @@ static LONG CALLBACK vectored_fault(EXCEPTION_POINTERS *info) {
     DWORD code=record->ExceptionCode;
     if (code==EXCEPTION_BREAKPOINT && (echo_trap(info->ContextRecord,record->ExceptionAddress) ||
                                        damage_trap(info->ContextRecord,record->ExceptionAddress) ||
-                                       aim_trap(info->ContextRecord,record->ExceptionAddress)))
+                                       aim_trap(info->ContextRecord,record->ExceptionAddress) ||
+                                       weapon_trap(info->ContextRecord,record->ExceptionAddress)))
         return EXCEPTION_CONTINUE_EXECUTION;
     if (code==EXCEPTION_BREAKPOINT && isa_table) {
         /* An int3 ISA site: emulated here; any other breakpoint goes on to the report below. */
@@ -677,6 +696,24 @@ static void install_aim_controls(Segment *segments, uint64_t count, uint64_t siz
     } else {
         printf("Aiming: sprint turn speed unavailable (code not found in this eboot.bin)\n");
     }
+#else
+    (void)segments; (void)count; (void)size;
+#endif
+}
+
+/* OWL DualSense: the shot hook (weapon_trap). Off where the code differs (the triggers then keep
+ * one feel for every weapon, and the ammo lights stay dark). */
+static void install_weapon_hook(Segment *segments, uint64_t count, uint64_t size) {
+#ifdef _WIN32
+    const uint64_t at = gow3_signature_find(image, size, &owl_weapon_shot_site);
+    if (at == UINT64_MAX || !mapped(segments, count, at, 1)) {
+        printf("DualSense: per-weapon triggers unavailable (shot code not found in this eboot.bin)\n");
+        return;
+    }
+    weapon_site = at;
+    runtime_ds5_set_image((uintptr_t)image, size);
+    image[at] = 0xcc;
+    printf("DualSense: weapon shots followed at image+0x%" PRIx64 "\n", at);
 #else
     (void)segments; (void)count; (void)size;
 #endif
@@ -2129,6 +2166,7 @@ int main(int argc, char **argv) {
     }
     if (patch_file) apply_patches(patch_file, segments, ns, relocs, nr);
     if (gpu_enabled) install_cheats(segments, ns, size);
+    if (gpu_enabled) install_weapon_hook(segments, ns, size);
     install_mouse_look(segments, ns, size);
     if (gpu_enabled) install_aim_controls(segments, ns, size);
     if (gpu_enabled) install_fov(segments, ns, size);

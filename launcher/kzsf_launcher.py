@@ -197,6 +197,20 @@ TEXTS = {
         'light_strip_help': 'DualSense y DualShock 4. Colores del juego: los que manda el juego. Color propio: siempre el '
                             'tuyo. Apagada: sin luz. También en el menú del juego (Insert → Controller).',
         'light_strip_presets': ['Rojo Helghast', 'Azul VSA', 'Blanco'],
+        # OWL, DualSense (src/runtime_pad_ds5.c).
+        'sec_dualsense': 'DualSense',
+        'adaptive_triggers': 'Gatillos adaptativos',
+        'adaptive_trigger_levels': ['No', 'Suaves', 'Medios', 'Fuertes'],
+        'adaptive_trigger_style': 'Sensación de los gatillos',
+        'adaptive_trigger_styles': ['Pareja (todas las armas)', 'Según el arma'],
+        'player_lights': 'Luces de jugador',
+        'player_lights_modes': ['Número de jugador', 'Munición', 'Salud'],
+        'dualsense_help': 'Solo DualSense, por USB o Bluetooth. Gatillos: resistencia en L2 y R2 (apagados por defecto). '
+                          'Según el arma: R2 sigue a tu arma (un quiebre en armas de tiro a tiro, una pared dura en '
+                          'escopetas y lanzacohetes, un zumbido al ritmo de una automática) y L2 tira suave para apuntar; '
+                          'cada arma nueva toma su sensación desde su primer disparo. Luces de jugador (las cinco bajo el '
+                          'touchpad): el cargador o la salud que muestra la barra de luz; cinco = lleno. Nada de esto '
+                          'cambia el juego. También en el menú del juego (Insert → Controller).',
         'vibration': 'Vibración',
         'dead_zone': 'Zona muerta de sticks', 'pad_speaker': 'Altavoz del mando',
         'pad_look': 'Puntería OWL con el stick',
@@ -495,6 +509,20 @@ TEXTS = {
         'light_strip_help': 'DualSense and DualShock 4. Game colours: what the game sends. Custom colour: always '
                             'yours. Off: dark. Also in the in-game menu (Insert → Controller).',
         'light_strip_presets': ['Helghast red', 'VSA blue', 'White'],
+        # OWL, DualSense (src/runtime_pad_ds5.c).
+        'sec_dualsense': 'DualSense',
+        'adaptive_triggers': 'Adaptive triggers',
+        'adaptive_trigger_levels': ['Off', 'Light', 'Medium', 'Strong'],
+        'adaptive_trigger_style': 'Trigger feel',
+        'adaptive_trigger_styles': ['Even (every weapon)', 'Per weapon'],
+        'player_lights': 'Player lights',
+        'player_lights_modes': ['Player number', 'Ammo', 'Health'],
+        'dualsense_help': 'DualSense only, over USB or Bluetooth. Triggers: resistance on L2 and R2 (off by default). '
+                          'Per weapon: R2 follows your gun (a break for single shots, a heavy wall for shotguns and '
+                          'launchers, a buzz with an automatic\'s shots) and L2 pulls lightly for aiming; a new gun\'s '
+                          'feel starts with its first shot. Player lights (the five under the touchpad): the magazine, '
+                          'or the health the light bar shows; five = full. None of this changes the game. Also in the '
+                          'in-game menu (Insert → Controller).',
         'vibration': 'Vibration',
         'dead_zone': 'Stick dead zone', 'pad_speaker': 'Controller speaker',
         'pad_look': 'OWL stick aiming',
@@ -1073,6 +1101,8 @@ GRAPHICS_DEFAULTS = {
     'display_mode': 'windowed', 'render_resolution': 'native', 'fps_limit': '60', 'vsync': '1', 'anisotropy': '16',
     'rcas': '0', 'fsr1': '0', 'mip_lod_bias': '0', 'lod_distance': '100',
     'show_fps': '0', 'vibration': '100', 'async_shaders': '1', 'stale_readback': '1',
+    # OWL, DualSense (src/runtime_pad_ds5.c): off / even / SDL's player number by default.
+    'adaptive_triggers': '0', 'adaptive_trigger_style': 'even', 'player_lights': 'player',
     'deferred_readback': '1', 'frames_queued': '1',
     'motion_blur': '1', 'depth_of_field': '1', 'bloom': '1', 'film_grain': '1', 'camera_shake': '1',
     'cheat_god': '0', 'cheat_ammo': '0', 'cheat_no_reload': '0', 'cheat_sprint': '0', 'cheat_echo': '0',
@@ -1117,6 +1147,10 @@ SOUND_OUTPUTS = ('auto', 'stereo', '7.1')
 # Controller light strip (src/runtime_pad.c apply_light_strip): the colour is 'r,g,b'.
 LIGHT_STRIPS = ('game', 'custom', 'off')
 LIGHT_PRESETS = ('200,30,20', '0,90,255', '255,255,255')  # light_strip_presets' colours
+# DualSense (src/runtime_pad_ds5.c, gow3_settings.cpp): settings.ini values, in the order of their texts.
+ADAPTIVE_TRIGGER_LEVELS = ('0', '1', '2', '3')
+TRIGGER_STYLES = ('even', 'weapon')
+PLAYER_LIGHTS = ('player', 'ammo', 'health')
 
 
 def light_color(value):
@@ -1554,6 +1588,12 @@ def load_graphics():
         values['frames_queued'] = '1'
     if values['reflex'] not in ('0', '1', '2'):
         values['reflex'] = '0'
+    if values['adaptive_triggers'] not in ADAPTIVE_TRIGGER_LEVELS:
+        values['adaptive_triggers'] = '0'
+    if values['adaptive_trigger_style'] not in TRIGGER_STYLES:
+        values['adaptive_trigger_style'] = 'even'
+    if values['player_lights'] not in PLAYER_LIGHTS:
+        values['player_lights'] = 'player'
     values['vram_budget'] = kzsf_vram.normalize_budget(values['vram_budget'])
     try:  # the in-game menu's range, in the launcher slider's steps
         values['hdr_paper_white'] = str(min(500, max(80, round(int(values['hdr_paper_white']) / 10) * 10)))

@@ -676,6 +676,14 @@ class Api:
                     select('menu_combo', 'menu_combo', [0, 1, 2, 3], t('menu_combos')),
                     {'type': 'help', 'help': t('quick_menu_help')},
                 ]},
+                {'title': t('sec_dualsense'), 'items': [
+                    select('adaptive_triggers', 'adaptive_triggers', c.ADAPTIVE_TRIGGER_LEVELS,
+                           t('adaptive_trigger_levels')),
+                    select('adaptive_trigger_style', 'adaptive_trigger_style', c.TRIGGER_STYLES,
+                           t('adaptive_trigger_styles'), show_if={'key': 'adaptive_triggers', 'in': ['1', '2', '3']}),
+                    select('player_lights', 'player_lights', c.PLAYER_LIGHTS, t('player_lights_modes')),
+                    {'type': 'help', 'help': t('dualsense_help')},
+                ]},
             ]},
         ], 'actions': [{'id': 'reset_controls', 'label': t('reset_defaults')}]}
 
@@ -1075,6 +1083,8 @@ class Api:
                               **{k: self._core.LAUNCHER_DEFAULTS[k] for k in AIM_KEYS})
         self._core.save_launcher(self._settings)
         self.set('vibration', '100')
+        for key in ('adaptive_triggers', 'adaptive_trigger_style', 'player_lights'):  # DualSense
+            self.set(key, self._core.GRAPHICS_DEFAULTS[key])
         return self.get_state()
 
     def reset_all(self):

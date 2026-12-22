@@ -14,6 +14,7 @@
 #include "pad_dualsense.h"
 #include "pad_gyro.h"
 #include "pad_family.h"
+#include "runtime_pad_ds5.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -681,23 +682,12 @@ unsigned runtime_pad_bindings_generation(void) {
     return __atomic_load_n(&input.bindings_generation,__ATOMIC_RELAXED);
 }
 
-/* OWL: fixed adaptive trigger effects on a DualSense, sent only when the pad or the wanted
- * level changes. Off while the menu is open, which includes the way out through "Exit game".
- * Called under lock. */
+/* OWL: adaptive trigger effects and player lights on a DualSense (src/runtime_pad_ds5.c), sent
+ * only when the pad or the wanted effect changes. Triggers off while the menu is open, which
+ * includes the way out through "Exit game". Called under lock. */
 static void apply_triggers(SDL_Gamepad *g) {
-    static SDL_JoystickID sent_id;
-    static int sent_level;
     if (!g || SDL_GetGamepadType(g)!=SDL_GAMEPAD_TYPE_PS5) return;
-    const int level=gow3gpu_overlay_captures_input() ? 0 : gow3gpu_adaptive_triggers();
-    const SDL_JoystickID id=SDL_GetGamepadID(g);
-    if (id!=sent_id) sent_id=id, sent_level=0; /* a new pad starts with free triggers */
-    if (level==sent_level) return;
-    uint8_t packet[DS_EFFECTS_SIZE];
-    ds_trigger_packet(packet,level);
-    if (SDL_SendGamepadEffect(g,packet,sizeof(packet))) {
-        sent_level=level;
-        printf("Runtime: DualSense triggers: level %d\n",level);
-    }
+    runtime_ds5_update(g,gow3gpu_overlay_captures_input() ? 0 : gow3gpu_adaptive_triggers(),now_us());
 }
 
 /* OWL: gyro aiming (pad_gyro.h). The sensor is switched on once per pad while the setting is on;
@@ -1235,6 +1225,7 @@ static ABI int32_t pad_read_state(int32_t handle, PadData *data) {
     if (!data) return ERR_INVALID_ARG;
     pthread_mutex_lock(&lock);
     sample(data); ++reads;
+    runtime_ds5_note_r2((data->buttons & BTN_R2)!=0); /* R2 as the game sees it (pad, mouse, pad file) */
     pthread_mutex_unlock(&lock);
     return 0;
 }
@@ -1280,6 +1271,7 @@ static ABI int32_t pad_light_bar(int32_t handle, const uint8_t *rgb) {
     pthread_mutex_lock(&lock);
     const uint32_t colour=(uint32_t)rgb[0]<<16|(uint32_t)rgb[1]<<8|rgb[2];
     if (!game_light.known || colour!=game_light.colour) log_game_light(colour);
+    runtime_ds5_game_light(colour); /* the player lights' health */
     game_light.colour=colour; game_light.known=1;
     gow3gpu_input_settings(&input);
     apply_light_strip(current_gamepad());

@@ -81,6 +81,10 @@ int gow3gpu_pad_speaker_percent(void);
 int gow3gpu_sound_output(void);
 /* OWL: DualSense adaptive triggers, 0 off .. 3 strong (live). */
 int gow3gpu_adaptive_triggers(void);
+/* OWL, DualSense (live): the triggers' feel, 0 even, 1 per weapon; the player lights, 0 the player
+ * number (SDL's), 1 ammo, 2 health (src/runtime_pad_ds5.c). */
+int gow3gpu_adaptive_trigger_style(void);
+int gow3gpu_player_lights(void);
 /* Opens the quick menu (Resume / Settings / Exit game) over the game. */
 void gow3gpu_quick_menu_open(void);
 /* The FOV hook's float (pi/180 times the FOV scale) that the menu rewrites when the FOV changes. */

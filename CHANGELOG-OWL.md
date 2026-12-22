@@ -4,6 +4,25 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
+## OWL 1.4 (unreleased)
+
+- DualSense (all optional, defaults unchanged): **adaptive triggers can follow the weapon in your hands.**
+  Launcher Controller > DualSense and in-game Controls > Trigger feel: "Even (every weapon)" (as before) or
+  "Per weapon". Per weapon gives single-shot guns (pistol, sniper) a short break, shotguns and launchers a
+  heavy wall, automatics a light pull that buzzes in step with the shots while you fire, beams a soft
+  buzz, and L2 a light pull for aiming; the Adaptive triggers level (Light/Medium/Strong) scales all of
+  it, Off turns everything off. The weapon is read when you fire (a read-only hook on the game's shot,
+  player shots only, found by signature; nothing the game does is changed): its class name, weapon id,
+  magazine and charge time pick the feel, and the first pulls learn single shot or automatic. Keys
+  `adaptive_trigger_style` (even/weapon), env `GOW3_ADAPTIVE_TRIGGER_STYLE`.
+- DualSense: **the five player lights under the touchpad can show the magazine or your health** (Player
+  number / Ammo / Health; key `player_lights`, env `GOW3_PLAYER_LIGHTS`, default Player number = unchanged).
+  Health uses the game's own light-bar gauge (green at full health, red when low; the PS4 game already
+  drives the light bar from health). The player number comes back when you switch to it and when the game
+  closes. `GOW3_DUALSENSE_LOG=1` prints every DualSense packet. Trigger modes after Nielk1's
+  TriggerEffectGenerator (MIT), player-light bits after SDL (zlib). Unit test `tests/test_pad_weapon.c`;
+  research in `owl-tools/research/DUALSENSE-DEEP.md`.
+
 ## OWL 1.3 (unreleased)
 
 - Launcher: **Check my setup > Create support file.** One click builds ONE zip (OWL-support-DATE-TIME.zip, on the

@@ -573,6 +573,23 @@ void PadMapping() {
     Help("Every controller button back to its default.");
 }
 
+// OWL, DualSense (src/runtime_pad_ds5.c): the triggers' feel and the player lights. Rows of the
+// "Vibration and triggers" table.
+void DualSenseRows() {
+    auto& s = Gow3Settings::Get();
+    static const char* const style_labels[] = {"Even (every weapon)", "Per weapon"};
+    ImGui::BeginDisabled(s.adaptive_triggers.load() <= 0);
+    ChoiceRow("Trigger feel", s.adaptive_trigger_style, style_labels, nullptr, Gow3Settings::TriggerStyleCount,
+              "Even: the same smooth pull on L2 and R2. Per weapon: R2 follows your gun (a break for single "
+              "shots, a heavy wall for shotguns and launchers, a buzz with an automatic's shots) and L2 pulls "
+              "lightly for aiming. A new gun's feel starts with its first shot.");
+    ImGui::EndDisabled();
+    static const char* const light_labels[] = {"Player number", "Ammo", "Health"};
+    ChoiceRow("Player lights", s.player_lights, light_labels, nullptr, Gow3Settings::PlayerLightsCount,
+              "DualSense: the five small lights under the touchpad. Player number: as usual. Ammo: the "
+              "magazine, full = five. Health: what the light bar shows (green to red), full = five.");
+}
+
 void LightStripRows() {
     auto& s = Gow3Settings::Get();
     ImGui::SeparatorText("Light strip");
@@ -644,8 +661,8 @@ void ControllerTab() {
         SliderRow("Vibration", s.vibration, 0, 100, "%d%%", "0% turns vibration off.");
         static const char* const trigger_labels[] = {"Off", "Light", "Medium", "Strong"};
         ChoiceRow("Adaptive triggers", s.adaptive_triggers, trigger_labels, nullptr, 4,
-                  "OWL, DualSense: the same even resistance on L2 and R2, for every weapon. "
-                  "Best over USB.");
+                  "OWL, DualSense: resistance on L2 and R2, and how strong it is. Off by default.");
+        DualSenseRows();
         ImGui::EndTable();
     }
     ImGui::SeparatorText("Gyro");

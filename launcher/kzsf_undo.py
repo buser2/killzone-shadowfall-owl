@@ -25,7 +25,8 @@ KEPT_LAUNCHER = {'language', 'launcher_theme', 'launcher_gpu', 'launcher_gpu_off
 # Written by the game from what the launcher passed it (environment): launcher.json says the same.
 DERIVED_INI = {'upscaler', 'frame_gen', 'frame_gen_multiplier', 'output_res', 'live_resolution', 'jitter'}
 # settings.ini keys a copy from an earlier version lacks: what their absence means.
-INI_IMPLICIT = {'key_map': '', 'pad_map': '', 'light_strip': 'game', 'light_strip_color': '200,30,20'}
+INI_IMPLICIT = {'key_map': '', 'pad_map': '', 'light_strip': 'game', 'light_strip_color': '200,30,20',
+                'adaptive_triggers': '0', 'adaptive_trigger_style': 'even', 'player_lights': 'player'}
 # Keys launcher.json only has once the player touched them.
 LAUNCHER_IMPLICIT = {'frame_gen': 'off', 'frame_gen_multiplier': '2', 'ultrawide': 'off', 'dlc_dirs': [], 'overlays_off': False}
 
