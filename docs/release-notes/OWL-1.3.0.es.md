@@ -3,73 +3,85 @@
 
 ## OWL 1.3
 
-La generación de fotogramas ahora sí genera fotogramas, la lista de shaders incluida es más del doble de grande
-(menos tirones), el launcher revisa más cosas de tu equipo, y hay arreglos para pantallas negras, cierres por
-falta de memoria y una ventana del launcher que se queda en negro. (OWL 1.2.1 nunca se publicó por separado:
-sus cambios están en esta versión.)
+La generación de fotogramas ahora sí añade fotogramas, la lista de shaders que incluye OWL es más del doble de
+grande, el launcher sabe más de tu PC (memoria de video, complementos, idiomas, memoria de Windows) y hay arreglos
+para cierres por falta de memoria, pantallas negras y una ventana del launcher que se queda en negro.
+
+**Una nota sincera primero:** todo esto se probó en un solo PC (GeForce RTX 4090, 32 GB de RAM, Windows 11). Los PC
+más pequeños solo se *simularon* (una tarjeta grande hecha para comportarse como una pequeña). Cuéntanos cómo te va
+en el tuyo.
 
 ### Generación de fotogramas
 - **La generación de fotogramas vuelve a añadir sus fotogramas** (DLSS y FSR 3.1; informes en RTX 4080 SUPER y
   RTX 5080). Se omitía siempre que la salida HDR estaba activa, sin avisar. Ahora gana la generación de
   fotogramas: **la salida HDR se apaga mientras está activa** (el launcher y el menú del juego lo dicen) y vuelve
-  cuando la desactivas. Medido en una RTX 4090: unos 2 fotogramas mostrados por fotograma del juego, con
-  DLSS y con FSR 3.1. HDR junto con generación de fotogramas todavía no es posible.
-- **El límite de fotogramas cuenta los que ves.** Un límite de 120 con generación 2x hace que el juego corra a 60
-  y muestre 120.
+  cuando la desactivas. En mi RTX 4090 se muestran unos 2 fotogramas por cada fotograma del juego. HDR junto con
+  generación de fotogramas todavía no es posible.
+- **El límite de fotogramas cuenta los que ves.** Un límite de 120 con 2x hace que el juego corra a 60 y muestre 120.
 - **Fotogramas generados: 2x, 3x o 4x** (launcher y menú del juego), para DLSS. Solo las GeForce RTX 50 ofrecen más
-  de 2x; en otras tarjetas se queda en 2x. **3x y 4x no se han probado**: no había ninguna RTX 50 disponible.
+  de 2x. **3x y 4x no se han probado**: no había ninguna RTX 50 disponible.
 
 ### Shaders
-- **Una lista de shaders incluida mucho más completa**: 8.464 variantes de shader y 10.501 pipelines (antes 3.662 y
-  3.467), hecha con las listas que muchos enviasteis en GitHub y mis propias pruebas. ¡Gracias! Significa menos
-  tirones la primera vez que un nivel muestra algo nuevo. Se usa con una caché de shaders nueva o borrada (el primer
-  inicio los construye una vez, cerca de 1 minuto en mi RTX 4090). **Si ya tienes una caché de shaders, OWL añade lo
-  que falta una sola vez, en el primer inicio tras actualizar** (unos 30 segundos, con barra de progreso); nada de lo
-  que hay en tu caché se cambia ni se borra, y el siguiente inicio no hace nada extra.
-- Un shader que viene de la lista de un jugador ahora se reconstruye en vez de descartarse como "distinto".
+- **OWL incluye una lista de shaders mucho más completa**: 8.464 variantes de shader y 10.501 pipelines (antes 3.662
+  y 3.467), hecha con las listas que enviaron 11 de vosotros en GitHub, más mis propias pruebas. ¡Gracias! La meta es
+  menos esperas de compilación la primera vez que un nivel muestra algo nuevo.
+- **Primer inicio tras actualizar:** OWL añade a tu caché de shaders lo que falta, una sola vez (de medio minuto a un
+  minuto, con barra de progreso). Nada de lo que hay en tu caché se cambia ni se borra, y los siguientes inicios no
+  lo repiten.
+- **En cada inicio** pasan de 14 a 21 segundos más con **Precompilar shaders al iniciar** activado (Avanzado),
+  porque OWL prepara tus shaders antes de abrir el juego. Puedes desactivarlo ahí si prefieres no esperar.
+- **En un PC con poca memoria libre** la preparación de shaders es más ligera o se omite (el launcher te lo dice),
+  para que el juego pueda arrancar. Los shaders se compilan entonces cuando hacen falta.
 
-### Launcher: Revisar mi equipo
-- **Revisión de complementos (DLC)**: muestra los que encuentra y avisa de una carpeta vacía o ausente,
-  complementos de otro juego o región, paquetes incompletos o el mismo paquete dos veces.
-- **Idiomas de tu copia**, cada uno completo o incompleto, y un aviso cuando el idioma guardado en el launcher no se
-  puede usar (OWL elige otro).
-- **Memoria virtual de Windows**: compara la memoria libre (RAM más archivo de paginación) con la que necesita el
-  juego. Es solo un aviso: Jugar siempre funciona.
-- Para una copia de otra región distinta de CUSA00190, comprueba qué funciones de OWL encuentra y nombra las que no.
-  Probado solo con la copia de EE. UU.
+### Memoria
+- **Cierres por "memoria insuficiente" (issue #5, "error 3")**: el juego ya no pide toda su memoria a Windows de
+  golpe cuando hay poca libre, la toma según la necesita. Si Windows sigue diciendo que no, el juego espera 2
+  segundos y lo intenta otra vez, y luego se cierra de forma limpia con un mensaje en palabras sencillas y los pasos
+  para arreglarlo (activar el archivo de paginación administrado automáticamente, cerrar otros programas). La
+  preparación de shaders también guarda menos en memoria. En mi PC de pruebas el pico durante la carga de un nivel
+  bajó de 17,7 a 15,0 GB con un límite de 17 GB. **Los PC con 8 GB de RAM no están soportados**; sugerimos 16 GB con
+  el archivo de paginación en automático. No probado en un PC real de 16 GB.
+- **Revisar mi equipo** muestra tu procesador, la RAM y la memoria virtual libre de Windows, y avisa antes de pulsar
+  Jugar si parece poca. El registro del juego ahora empieza con una línea `Memory:` con las cifras.
+
+### Memoria de video y resolución
+- **Presupuesto de memoria de video y opciones en gris.** El launcher lee la memoria de video de tu tarjeta y
+  pone en gris las opciones que probablemente no aguante, con el motivo al lado. Puedes elegir un presupuesto menor
+  (página Gráficos) si otros programas usan parte de tu tarjeta. El juego también se mantiene dentro del presupuesto.
+  Probado solo en simulación: una tarjeta grande limitada a unos 3,5 GB jugó la primera parte del capítulo 2 a 60
+  FPS (con menos de 3 GB falla). **No se ha probado ninguna tarjeta real de 4 GB**, ni The Divide (issue #9).
+- **Menos cierres por "falta de memoria gráfica" en tarjetas de 8 GB al cargar un nivel** (issue #18). Probado en
+  una RTX 4090 simulando 8 GB. **No probado en una tarjeta real de 8 GB ni en una AMD.**
+- **720p** en la lista de Resolución de render: una opción de velocidad para tarjetas más débiles (las escenas
+  llenan la imagen). **No** ahorra memoria de video, y la generación de fotogramas se apaga con ella.
 
 ### Launcher
-- **Una alternativa para cuando la ventana del launcher se queda en negro.** OWL puede mostrar la misma página del
-  launcher en tu navegador. Se abre sola cuando la ventana no se puede usar, o haz doble clic en **OWL launcher in
-  browser.bat** en tu carpeta de OWL, o activa **Avanzado > Launcher > Abrir este launcher en mi navegador**. Cierra
-  la pestaña para cerrar el launcher. **No se ha probado en un PC donde la ventana se queda en negro de verdad.**
+- **Revisar mi equipo** también muestra una **revisión de complementos (DLC)** (lo que encontró, y avisos de carpetas
+  vacías, complementos de otro juego o región, paquetes incompletos o duplicados), los **idiomas de tu copia** con un
+  aviso cuando el idioma guardado no se puede usar, y para una copia de otra región comprueba qué funciones de OWL
+  encuentra (probado solo con la copia de EE. UU.).
+- **Una alternativa para cuando la ventana del launcher se queda en negro.** OWL puede mostrar el mismo launcher en tu
+  navegador. Se abre solo cuando la ventana no se puede usar, o haz doble clic en **OWL launcher in browser.bat** en
+  tu carpeta de OWL, o activa **Avanzado > Launcher > Abrir este launcher en mi navegador**. Cierra la pestaña para
+  cerrar el launcher. **No probado en un PC donde la ventana se queda en negro de verdad.**
 - **Desactivar overlays** (Gráficos > Compatibilidad, desactivado por defecto): inicia el juego, y solo el juego, sin
-  las capas que dejan ReShade, RivaTuner o las herramientas de grabación, que pueden causar pantalla negra. **También
-  desactiva un ReShade que hayas instalado a propósito.** Todavía no está confirmado que arregle una pantalla negra en
-  un PC real.
+  las capas que dejan ReShade, RivaTuner o las herramientas de grabación, que pueden causar pantalla negra.
+  **También desactiva un ReShade que hayas instalado a propósito.** Todavía no confirmado en un PC real.
 
 ### Arreglos
-- **Cierre por "falta de memoria" justo después de preparar los shaders** (issue #5, el "error 3"): cuando Windows
-  rechaza la memoria del juego, ahora espera 2 segundos y lo intenta otra vez, y si sigue fallando se cierra de forma
-  limpia y el launcher explica con palabras sencillas qué hacer (activar el archivo de paginación administrado
-  automáticamente, cerrar otros programas). El registro del juego ahora empieza con una línea `Memory:` con las
-  cifras. Esto no puede crear memoria que el PC no tiene.
-- **Menos cierres por "falta de memoria gráfica" en tarjetas de 8 GB al cargar un nivel** (issue #18). Probado en una
-  RTX 4090 simulando 8 GB (el capítulo 2 ahora carga donde antes se cerraba). **No se ha probado en una tarjeta real
-  de 8 GB ni en una AMD.** Las tarjetas de 4 GB o menos todavía pueden quedarse sin memoria.
-- **Una línea de registro más clara cuando el juego recibe una ruta de módulo que no puede leer** (el "error 3" al
-  iniciar visto con RecompLauncher). Ayuda a encontrar la causa; todavía no es el arreglo. Si la ves, envía tu
-  registro del juego.
+- **Una línea de registro para el "error 3" al iniciar** (issue #19 y un informe de RecompLauncher): el registro del
+  juego ahora nombra el archivo que el juego pide cuando se detiene. Esto **no arregla** ese cierre (no pudimos
+  reproducirlo); ayuda a encontrar la causa. Si te pasa, envía tu `game.log`.
 
 ### Problemas conocidos
-- Los agujeros de bala no se quedan en las paredes: se ven los restos del impacto, pero no las marcas duraderas.
-- Las copias EU (CUSA00002) todavía pueden cerrarse al empezar la campaña. Si te pasa, envía el registro del juego
-  (botón **Registros** del launcher).
-- La salida HDR y la generación de fotogramas todavía no pueden estar activas a la vez.
+- No arreglados en esta versión: algunos problemas visuales (issues #95, #116, #117 y #126) y el issue #19.
+- Los agujeros de bala no se quedan en las paredes. Las copias EU (CUSA00002) todavía pueden cerrarse al empezar la
+  campaña.
+- No probado: tarjetas AMD e Intel, Windows 10, tarjetas reales de 4, 6 u 8 GB, generación de fotogramas en RTX 50.
 
 ### Actualizar
 Usa el botón de actualización del launcher, o descarga el zip de abajo y extráelo sobre tu carpeta de OWL.
 Tus ajustes, partidas guardadas y paquetes de texturas (la carpeta `user`) se conservan.
 
 ### Análisis de virus
-Análisis de VirusTotal del zip: https://www.virustotal.com/gui/file/b237eefbde8ebcc0e492516670360d1c1fcbc727b3e0771b77f1e9283d4aea89
+Análisis de VirusTotal del zip: https://www.virustotal.com/gui/file/SHA256

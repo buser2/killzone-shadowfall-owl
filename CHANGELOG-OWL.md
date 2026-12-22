@@ -4,13 +4,12 @@ OWL, by Buser, is a fork of [lesca-191204/killzone-shadowfall-pc](https://github
 v0.8.1 (GPL-2.0). All original credits and the licence stay. No game files are included or needed
 to build.
 
-## OWL 1.3.0 (2026-12-21)
+## OWL 1.3.0 (2026-12-22)
 
-OWL 1.2.1 was never published on its own: its changes (the browser backup launcher, Turn off overlays, the 8 GB
-graphics-memory fix and the module-path message, listed in the next section) ship in 1.3.0.
-Not tested: a PC where the launcher window really stays black, a real AMD or 8 GB card, an RTX 50 card (3x and
-4x frames generated), real HDR together with frame generation. 720p rendering is not part of this release.
-
+Not tested (nobody has run these on real hardware): a PC where the launcher window really stays black, a real
+4 GB, 6 GB or 8 GB graphics card, an AMD or Intel card, an RTX 50 card (3x and 4x frames generated), real HDR
+together with frame generation, Windows 10, a PC with 8 GB of RAM (not supported), The Divide. Everything
+measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller PCs were simulated.
 
 - Game: **the pipeline warm-up no longer eats the memory the game needs afterwards** (issue #5: GTX 1070, 16 GB
   RAM, "cannot create 5632 MiB of guest memory (error 1450)" right after the shader build). The warm-up kept
@@ -66,7 +65,7 @@ Not tested: a PC where the launcher window really stays black, a real AMD or 8 G
   files) and the same pack found twice. With co-op add-ons it says co-op (Intercept) is played online. With
   no DLC folders it says so as information only, not a warning.
 - Launcher, Check my setup: **languages of your copy**, each complete or incomplete (a language counts only
-  if it has assets_description.defaultsp_defaultsp_speech.core, as in 1.2.1), and a **warning when the saved
+  if it has assets_description.defaultsp_defaultsp_speech.core, as in 1.2), and a **warning when the saved
   game language is incomplete or not in your copy** (OWL then uses another one). Not detected: the language
   stored in the game's own profile (save data); an existing save keeps it, and the warning says to try a new
   profile if the game closes at the start.
@@ -114,8 +113,24 @@ Not tested: a PC where the launcher window really stays black, a real AMD or 8 G
   Story videos and the Chapter 2 cutscene fill the whole picture at 720p (the game sized them from the
   1280 x 720 render size but projected them with the fixed 1920 x 1080 menu matrix, so they covered only the
   top left two thirds; the port now stretches that one draw). The in-game Render resolution row shows 1280 x 720.
-
-## OWL 1.2.1 (2026-12-20, never released on its own; included in 1.3.0)
+- Launcher and game, **video memory budget and greyed-out options.** The launcher reads your card's video memory
+  (Graphics page: Video memory budget, Auto by default; pick a smaller value if other programs use part of it) and
+  greys out options the card probably cannot handle, with the reason next to each ("4K: needs about 8 GB, you
+  have 4 GB"). The table is `launcher/data/vram_tiers.json` (Auto preset: Low under 6 GB, Medium from 6 GB, High from
+  10 GB, Ultra from 16 GB). On cards of 3 to 5 GB, 1080p and DLSS/FSR 4 stay selectable with a "tight" warning;
+  frame generation and 1440p are greyed under 5 GB, 4K under 7.5 GB, texture pack Balanced under 7.5 GB and Best
+  under 12 GB. The game uses the budget too (`GOW3_VRAM_BUDGET_MB`): the texture cache and the staging buffers
+  stay under it. Measured only in simulation on the RTX 4090 (a cap that makes it behave like a smaller card):
+  chapter 2 held 60 FPS at 1080p with about 3.5 GB free; under 3 GB it fails. **No real 4 GB card has been
+  tested**, and The Divide (issue #9) was not tried. 720p does not save video memory.
+- Launcher, Check my setup and next to Play: a note when the free memory makes the shader warm-up lighter or
+  skipped (see the first item of this release).
+- Check my setup now lists the processor (name, cores and threads), the RAM and the free virtual memory; game.log
+  starts with a "CPU: name, n cores / m threads" line. The FPS log line also shows the 99.9th percentile frame time.
+- Game, **issue #19 / RecompLauncher "code 3"**: every `sceKernelLoadStartModule` request is now written to the log
+  (the path and where in the game it came from) before it is served, so a log from an affected PC names the file
+  the game was asking for. This is a diagnostic, **not a fix**: the crash is not understood yet (it could not be
+  reproduced).
 
 - Launcher: **a backup for PCs where the launcher window stays black** (Edge WebView2 problems; reported on an
   RTX 5090 PC on Windows build 26300). The same launcher page now opens in your web browser, served by a small
