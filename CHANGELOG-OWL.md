@@ -6,6 +6,8 @@ to build.
 
 ## OWL 1.3 (unreleased)
 
+- Launcher + game: **choose where the shader cache and the saves live** (Advanced > Storage). Pick a folder on another drive; OWL makes its own sub-folder in it (OWL-shader-cache / OWL-saves), copies your data, checks the copy and only then switches. The old folder is never deleted; a half-done move can be resumed; network folders, game folders and paths the game cannot read are refused; an unplugged drive falls back to the default folder with a visible warning. Nothing changes unless you choose a folder. Saves folder = saves, backups, screenshots, trophy progress.
+
 - Game: **the pipeline warm-up no longer eats the memory the game needs afterwards** (issue #5: GTX 1070, 16 GB
   RAM, "cannot create 5632 MiB of guest memory (error 1450)" right after the shader build). The warm-up kept
   every pipeline it built alive in the driver: with the shipped list (10,216 pipelines) that was up to 28 GiB

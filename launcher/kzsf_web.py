@@ -22,6 +22,7 @@ import zipfile
 
 import kzsf_browser
 import kzsf_health
+import kzsf_paths
 
 import kzsf_shaders
 import kzsf_trophy_page
@@ -465,6 +466,8 @@ class Api:
         self._run_dir = None
         self._update = None
         self._updating = False
+        self._paths_move = None  # a move of the shader cache / saves folder in progress (kzsf_paths)
+        self._paths_cancel = False
         self._fsr4_busy = False
         self._texpack_stop = None  # threading.Event while a pack builds
         self._texpack_view = None
@@ -706,6 +709,8 @@ class Api:
                     {'type': 'button', 'label': t('shortcut'), 'help': t('shortcut_help'),
                      'button': t('shortcut_create'), 'id': 'create_shortcut', 'icon': 'home'}]),
             ]},
+            {'title': kzsf_paths.tr(c, 'sec_storage'), 'items': [
+                {'type': 'paths', 'kind': 'cache'}, {'type': 'paths', 'kind': 'save'}]},
             {'title': t('sec_maint'), 'items': [
                 {'type': 'toggle', 'key': 'shader_share', 'label': kzsf_shaders.tr(c, 'toggle'),
                  'help': kzsf_shaders.tr(c, 'toggle_help')},
@@ -817,7 +822,8 @@ class Api:
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
                 'dlc': self._dlc(), 'trophy': self._trophy(), 'vram': self._vram_view(),
                 'warmup': kzsf_health.warmup_note(c),
-                'online': self.online_info(), 'health': self._health, 'shader': self._shader_view()}
+                'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
+                'paths': self.paths_view()}
 
     # -- check my setup (kzsf_health.py) -------------------------------------------------------
 
@@ -1155,8 +1161,8 @@ class Api:
 
     def open(self, name):
         c = self._core
-        path = {'saves': c.PS4_DIR / 'savedata', 'shots': c.PS4_DIR / 'screenshots', 'logs': c.LOGS_DIR,
-                'run_logs': self._run_dir or c.LOGS_DIR}.get(name)
+        path = {'saves': c.save_root() / 'savedata', 'shots': c.save_root() / 'screenshots', 'logs': c.LOGS_DIR,
+                'run_logs': self._run_dir or c.LOGS_DIR, 'cache': c.cache_root()}.get(name)
         if path:
             c.open_folder(path)
 
@@ -1191,6 +1197,137 @@ class Api:
                'notes': (self._update or {}).get('page'), 'trophy_key': c.kzsf_trophy.KEY_HELP_URL}.get(name)
         if url:
             webbrowser.open(url)
+
+    # -- storage folders (kzsf_paths.py) ------------------------------------------------------
+
+    def paths_view(self):
+        """What the Storage rows show: per folder its place, its state and the texts; plus a move in progress."""
+        c, kp = self._core, kzsf_paths
+        found = kp.effective(c, self._settings)
+        journal = kp.unfinished(c)
+        view = {}
+        for kind in ('cache', 'save'):
+            custom = bool((self._settings.get(kind + '_dir') or '').strip())
+            gone = kind in found['fallback']
+            half = bool(journal and journal.get('kind') == kind)
+            name = kp.CACHE_NAME if kind == 'cache' else kp.SAVE_NAME
+            warn = ''
+            if gone:
+                warn = kp.fallback_texts(c, {kind + '_dir': self._settings.get(kind + '_dir')})[0]
+            elif half:
+                warn = kp.tr(c, 'unfinished', target=journal.get('target', ''))
+            view[kind] = {'title': kp.tr(c, kind + '_title'), 'help': kp.tr(c, kind + '_help', name=name),
+                          'folder': str(found[kind]), 'custom': custom, 'warn': warn, 'half': half,
+                          'chip': kp.tr(c, 'state_fallback' if gone else 'state_custom' if custom else 'state_default'),
+                          'chip_state': 'error' if gone else 'ok' if custom else '',
+                          'resume_target': journal.get('target', '') if half else ''}
+        view['labels'] = {k: kp.tr(c, k) for k in ('change', 'use_default', 'open', 'cancel', 'resume')}
+        view['move'] = self._paths_move
+        return view
+
+    def _paths_plan_text(self, kind, plan):
+        c, kp = self._core, kzsf_paths
+        extra = ''.join(kp.tr(c, key, **values) for key, values in plan['warnings'])
+        values = {'target': plan['folder'], 'source': plan['source'], 'size': c.human_size(plan['bytes']),
+                  'free': c.human_size(plan['free']), 'extra': ('\n\n' + extra.strip()) if extra else ''}
+        return kp.tr(c, {'move': 'confirm_move', 'use': 'confirm_use', 'fresh': 'confirm_fresh'}[plan['mode']], **values)
+
+    def paths_choose(self, kind):
+        """The folder dialog, then the plan for that folder: {'confirm': text, 'chosen': path} or {'error': text}."""
+        c, kp = self._core, kzsf_paths
+        if kind not in ('cache', 'save'):
+            return {}
+        if self._process is not None or self._updating:
+            return {'error': kp.tr(c, 'busy_game')}
+        current = self._settings.get(kind + '_dir') or ''
+        folder = self._ask_folder(current or str(kp.effective(c, self._settings)[kind]))
+        if not folder:
+            return {}
+        return self.paths_plan(kind, str(folder))
+
+    def paths_plan(self, kind, chosen):
+        c, kp = self._core, kzsf_paths
+        try:
+            plan = kp.plan(c, self._settings, kind, chosen)
+        except kp.Rejected as error:
+            return {'error': kp.tr(c, error.key, **error.values)}
+        return {'confirm': self._paths_plan_text(kind, plan), 'chosen': chosen}
+
+    def paths_reset(self, kind):
+        c, kp = self._core, kzsf_paths
+        if kind not in ('cache', 'save'):
+            return {}
+        if self._process is not None or self._updating:
+            return {'error': kp.tr(c, 'busy_game')}
+        try:
+            plan = kp.reset_plan(c, self._settings, kind)
+        except kp.Rejected as error:
+            return {'error': kp.tr(c, error.key, **error.values)}
+        return {'confirm': self._paths_plan_text(kind, plan), 'chosen': '', 'reset': True}
+
+    def paths_resume(self, kind):
+        """Continue a move left half done (same target, same checks)."""
+        journal = kzsf_paths.unfinished(self._core)
+        if not journal or journal.get('kind') != kind:
+            return {}
+        target = Path(journal['target'])
+        return self.paths_apply(kind, str(target.parent) if target.name in (kzsf_paths.CACHE_NAME, kzsf_paths.SAVE_NAME) else str(target), False)
+
+    def paths_cancel(self):
+        self._paths_cancel = True
+
+    def paths_apply(self, kind, chosen, reset=False):
+        """Starts the move (or just the switch) in the background; the page hears 'paths' events."""
+        c, kp = self._core, kzsf_paths
+        if kind not in ('cache', 'save'):
+            return {}
+        if self._process is not None or self._updating:
+            return {'error': kp.tr(c, 'busy_game')}
+        if self._paths_move:
+            return {'error': kp.tr(c, 'busy_move')}
+        try:  # checked again: the answer to the question may have come a minute later
+            plan = kp.reset_plan(c, self._settings, kind) if reset else kp.plan(c, self._settings, kind, chosen)
+        except kp.Rejected as error:
+            return {'error': kp.tr(c, error.key, **error.values)}
+        self._paths_cancel = False
+        self._paths_move = {'kind': kind, 'text': kp.tr(c, 'progress', done=0, total=plan['files'], size='0 B',
+                                                       size_total=c.human_size(plan['bytes'])), 'pct': 0}
+        threading.Thread(target=self._paths_work, args=(kind, plan), daemon=True).start()
+        return {'started': True, 'view': self.paths_view()}
+
+    def _paths_work(self, kind, plan):
+        c, kp = self._core, kzsf_paths
+        last = [0.0]
+
+        def progress(info):
+            if info.get('verifying'):
+                self._paths_move = {'kind': kind, 'text': kp.tr(c, 'verifying'), 'pct': 100}
+            else:
+                self._paths_move = {'kind': kind, 'pct': int(100 * info['bytes'] / max(1, info['bytes_total'])),
+                                    'text': kp.tr(c, 'progress', done=info['done'], total=info['total'],
+                                                  size=c.human_size(info['bytes']), size_total=c.human_size(info['bytes_total']))}
+            if time.time() - last[0] > 0.25:
+                last[0] = time.time()
+                self._emit('paths', {'move': self._paths_move})
+        text, ok = '', True
+        try:
+            if plan['mode'] == 'move':
+                result = kp.move(c, self._settings, kind, plan['folder'], progress, lambda: self._paths_cancel, c.save_launcher)
+            else:
+                kp.switch(c, self._settings, kind, plan['folder'], c.save_launcher)
+                result = {'source': plan['source'], 'target': str(plan['folder']), 'links': 0}
+            text = kp.tr(c, 'done', target=result['target'], source=result['source']) + (
+                kp.tr(c, 'done_links', n=result['links']) if result['links'] else '')
+        except kp.Cancelled:
+            text, ok = kp.tr(c, 'cancelled'), False
+        except RuntimeError as error:
+            n, first = error.args[1:3] if error.args and error.args[0] == 'verify' else (0, '')
+            text, ok = kp.tr(c, 'verify_failed', n=n, first=first), False
+        except OSError as error:
+            text, ok = kp.tr(c, 'failed', error=error), False
+        self._paths_move = None
+        self._emit('paths', {'move': None, 'text': text, 'ok': ok, 'view': self.paths_view()})
+        self.cache_size()  # the cache line of Maintenance follows the folder
 
     def cache_size(self):
         c = self._core

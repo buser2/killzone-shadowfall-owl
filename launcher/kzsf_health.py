@@ -236,6 +236,8 @@ TEXTS = {
                    'cambia por ti (calidad de escalado y resolución en Nativa, generación de frames en Desactivada).',
 
         'disk_title': 'Espacio libre',
+        'paths_title': 'Carpetas de caché y partidas',
+        'paths_fix': 'Conecta la unidad o elige otra carpeta en Avanzado > Almacenamiento.',
         'disk_ok': '{free} libres en la unidad de OWL.',
         'disk_low': 'Quedan {free} libres en la unidad de OWL; la caché de shaders puede llegar a ocupar unos '
                     '10 GB.',
@@ -456,6 +458,8 @@ TEXTS = {
                    '(upscaling quality and resolution on Native, frame generation on Off).',
 
         'disk_title': 'Free disk space',
+        'paths_title': 'Cache and saves folders',
+        'paths_fix': 'Plug the drive in, or pick another folder in Advanced > Storage.',
         'disk_ok': '{free} free on the OWL drive.',
         'disk_low': '{free} free on the OWL drive; the shader cache can grow to about 10 GB.',
         'disk_full': 'Only {free} free on the OWL drive: the cache and your saves can fail.',
@@ -844,6 +848,20 @@ def free_space(folder):
     while not path.exists() and path != path.parent:
         path = path.parent
     return shutil.disk_usage(path).free
+
+
+def check_paths(ctx):
+    """The shader cache and saves folders the player chose (kzsf_paths): a missing drive is a problem for the saves
+    (the game would show the default folder's older saves), a warning for the cache."""
+    core, kp = ctx.core, ctx.core.kzsf_paths
+    info = kp.report_lines(core, ctx.settings)
+    if 'save' in core.PATHS_FALLBACK:
+        return ctx.check('paths', PROBLEM, ' '.join(info['fallback']), ctx.t('paths_fix'))
+    if info['fallback'] or info['unfinished']:
+        return ctx.check('paths', WARN, ' '.join(info['fallback'] + [info['unfinished']]).strip(), ctx.t('paths_fix'))
+    if any(info['custom'].values()):
+        return ctx.check('paths', OK, kp.tr(core, 'health_ok_custom', cache=info['cache'], save=info['save']))
+    return ctx.check('paths', OK, kp.tr(core, 'health_ok_default'))
 
 
 def check_disk(ctx):
@@ -1378,11 +1396,11 @@ def check_cpu(ctx):
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_path_length, check_names,
-          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info)
+          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_paths, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
 # play_warning also runs this one: its warning (never a problem) is shown before PLAY, once, and PLAY still works.
-PLAY_CHECKS = PROBLEM_CHECKS + (check_memory,)
+PLAY_CHECKS = PROBLEM_CHECKS + (check_paths, check_memory)
 
 
 def run_checks(context, checks=CHECKS):
@@ -1447,7 +1465,7 @@ def play_warning(core, settings, graphics, ui):
     remembered in launcher.json until it goes away). Never stops PLAY from working."""
     try:
         results = run_checks(Context(core, settings, graphics, ui), PLAY_CHECKS)
-        problems = [r for r in results if r.status == PROBLEM or (r.id == 'memory' and r.status == WARN)]
+        problems = [r for r in results if r.status == PROBLEM or (r.id in ('memory', 'paths') and r.status == WARN)]
         keys = sorted(f"{r.id}|{settings.get('game_dir', '')}" for r in problems)
         seen = settings.get('health_seen') or []
         if keys != seen:

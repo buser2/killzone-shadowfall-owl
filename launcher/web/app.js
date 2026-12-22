@@ -215,6 +215,47 @@ function colorControl(item) {
   } }, h('span.swatch', { style: `background:${hex(value)}` }), label))];
 }
 
+// Storage (kzsf_paths.py): the folder of the shader cache / the saves, with its state, Change, Use default and
+// Open. A move in progress shows its progress line and Cancel in place of the buttons.
+function pathsRow(kind) {
+  const p = S.paths && S.paths[kind];
+  if (!p) return null;
+  const labels = S.paths.labels;
+  const move = S.paths.move && S.paths.move.kind === kind ? S.paths.move : null;
+  const busyOther = S.paths.move && !move;
+  const chip = h(`span.status-chip${p.chip_state ? '.' + p.chip_state : ''}`, p.chip);
+  let control;
+  if (move) {
+    control = [h('div.progress', h('div.progress-bar', { style: `width:${move.pct}%` })), h('span.paths-line', move.text),
+      h('button.btn.ghost', { onclick: () => api().paths_cancel() }, labels.cancel)];
+  } else {
+    control = [chip,
+      h('button.btn', { disabled: busyOther, onclick: () => pathsAsk(kind, api().paths_choose(kind)) }, icon('folder'), labels.change),
+      p.half ? h('button.btn', { disabled: busyOther, onclick: async () => pathsStart(kind, await api().paths_resume(kind)) }, labels.resume) : null,
+      p.custom ? h('button.btn.ghost', { disabled: busyOther, onclick: () => pathsAsk(kind, api().paths_reset(kind)) }, labels.use_default) : null,
+      h('button.btn.ghost', { onclick: () => api().open(kind === 'cache' ? 'cache' : 'saves') }, labels.open)];
+  }
+  // The buttons sit under the text (three of them would squeeze the text column to a sliver).
+  return h('div.row.wide', h('div', h('div.row-label', p.title), helpText(p.help),
+    h('div.help', { style: 'font-family:monospace;word-break:break-all' }, p.folder),
+    p.warn ? h('div.vram-note', p.warn) : null, h('div.paths-controls', control)));
+}
+
+async function pathsAsk(kind, pending) {
+  const r = await pending;
+  if (!r) return;
+  if (r.error) return message(r.error);
+  if (!r.confirm || !await confirmBox(r.confirm)) return;
+  pathsStart(kind, await api().paths_apply(kind, r.chosen, !!r.reset));
+}
+
+function pathsStart(kind, r) {
+  if (!r) return;
+  if (r.error) return message(r.error);
+  if (r.view) S.paths = r.view;
+  renderPage();
+}
+
 function row(item) {
   if (item.type === 'help') return h('div.row-help', helpText(item.help));
   let control;
@@ -230,6 +271,7 @@ function row(item) {
     case 'fsr4': control = fsr4Control(); wide = true; break;
     case 'texpack': control = texpackControl(item); wide = true; break;
     case 'keys_info': control = h('div.keys-row', item.keys.map(k => h('span.keycap.static', k))); wide = true; break;
+    case 'paths': return pathsRow(item.kind);
     case 'cache':
       control = [h('button.btn', { onclick: () => action('clear_cache') }, icon('trash'), item.button)];
       wide = true;
@@ -989,6 +1031,11 @@ window.kz = {
     if (!S) return;
     switch (kind) {
       case 'health': S.health = data; ui.healthBusy = false; if (ui.page === 'health') renderPage(); break;
+      case 'paths':
+        if (data.view) S.paths = data.view; else if (S.paths) S.paths.move = data.move;
+        if (ui.page === 'advanced') renderPage();
+        if (data.text) message(data.text);
+        break;
       case 'cache': ui.cache = data.size; ui.cacheText = data.text; if (ui.page === 'advanced') renderPage(); break;
       case 'fsr4': ui.fsr4 = data; if (data.state === 'ready') S.fsr4_ready = true; renderPage(); break;
       case 'texpack': ui.texpack = data; renderPage(); break;

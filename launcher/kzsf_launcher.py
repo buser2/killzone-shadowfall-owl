@@ -30,6 +30,7 @@ import time
 import kzsf_dlc
 import kzsf_fsr4
 import kzsf_health
+import kzsf_paths
 import kzsf_report
 import kzsf_shaders
 import kzsf_trophy
@@ -1097,6 +1098,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
+                     'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
                      'vram_override': False}  # "I know what I'm doing": greyed-out video memory limits unlocked
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
@@ -1450,6 +1452,7 @@ def load_launcher():
             settings[key] = parse_map_spec(ini[key], column)
     if settings.get('res_method') == 'patch':
         settings['res_method'] = 'dlss'
+    kzsf_paths.activate(sys.modules[__name__], settings)
     # Upscaler / frame generation chosen in the in-game menu (gow3_overlay.cpp UpscalingSection).
     if ini.get('upscaling_from_menu') == '1':
         if ini.get('frame_gen') in FRAME_GENS:
@@ -1554,8 +1557,22 @@ def parse_map_spec(spec, column):
 # ---------------------------------------------------------------------------------------------
 # Folders.
 
+# The shader cache and the saves: user/ps4/cache and user/ps4 unless the player chose other folders
+# (Advanced > Storage; kzsf_paths.activate moves these at every load_launcher).
+CACHE_ROOT = SAVE_ROOT = None  # None = the default (read from PS4_DIR each time)
+PATHS_FALLBACK = {}
+
+
+def cache_root():
+    return CACHE_ROOT or PS4_DIR / 'cache'
+
+
+def save_root():
+    return SAVE_ROOT or PS4_DIR
+
+
 def cache_paths():
-    return [USER_DIR / 'out', PS4_DIR / 'cache']
+    return [USER_DIR / 'out', cache_root()]
 
 
 def folder_size(path):
@@ -1589,7 +1606,7 @@ def open_folder(path):
 def adopt_region_saves():
     """Copies saves of another release (CUSA00002/...) into the shared CUSA00190 folder for each user
     that has none there yet (GOW3_SAVEDATA_ID). Nothing is moved or overwritten."""
-    for user in (PS4_DIR / 'savedata').glob('*'):
+    for user in (save_root() / 'savedata').glob('*'):
         target = user / TITLE_ID
         if not user.is_dir() or target.exists():
             continue
@@ -1657,6 +1674,7 @@ def game_env(settings, graphics, needs_update):
             'GOW3_RWLOCK_FAST', '1' if settings.get('fast_locks', True) else '0'),
         # One save folder for every release of the game: switching region keeps the saves.
         'GOW3_SAVEDATA_ID': TITLE_ID,
+        **kzsf_paths.game_env(sys.modules[__name__], settings),  # GOW3_CACHE_DIR / GOW3_SAVE_DIR when chosen
         'GOW3_LANGUAGE': os.environ.get('GOW3_LANGUAGE', str(game_language_id(settings))),
     })
     # Upscaling method (any saved value but 'patch'): above 1080p the game stays at 1080p (run.py
@@ -1766,6 +1784,7 @@ def launch_online_game(settings, graphics, online):
     # mode the respawn menu drew its 3D background in a corner (gameplay was fine).
     options = json.loads((user / 'launcher.json').read_text(encoding='utf-8')) if (user / 'launcher.json').is_file() else {}
     options['upscale_quality'] = 'native'
+    options['cache_dir'] = options['save_dir'] = ''  # the room has a profile and cache of its own (kzsf_paths)
     (user / 'launcher.json').write_text(json.dumps(options, indent=2), encoding='utf-8')
     if (user / 'settings.ini').is_file():
         ini = [line for line in (user / 'settings.ini').read_text(encoding='utf-8').splitlines()
@@ -1789,6 +1808,9 @@ def launch_game(settings, graphics, needs_update):
     env = game_env(settings, graphics, needs_update)
     out = open(run_dir / 'game.log', 'w', encoding='utf-8')
     err = open(run_dir / 'errors.log', 'w', encoding='utf-8')
+    for line in kzsf_paths.fallback_texts(sys.modules[__name__], settings):
+        out.write(f'Folders: {line}\n')
+        out.flush()
     try:
         process = subprocess.Popen(run_command(), cwd=str(PORT_DIR), env=env, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=err, creationflags=NO_WINDOW)

@@ -106,10 +106,32 @@ void runtime_file_unmount(const char *guest) {
     pthread_mutex_unlock(&lock);
 }
 static char user_root[512]="user";
+static char save_root[512]="";
 const char *runtime_file_user_dir(void) { return user_root; }
+/* OWL: where saves and trophy progress live. GOW3_SAVE_DIR (the launcher's "Save folder") when set and
+ * usable, else the user folder exactly as before. An unusable folder is reported and not used: the
+ * launcher checks it first, so this is the second line of defence (a drive removed after the check). */
+const char *runtime_file_save_dir(void) { return save_root[0] ? save_root : user_root; }
+static void configure_save_dir(void) {
+    save_root[0]=0;
+    const char *want=getenv("GOW3_SAVE_DIR");
+    if (!want || !*want) return;
+    char path[700];
+    snprintf(path,sizeof(path),"%s",want);
+    for (char *p=path+1;*p;++p) if (*p=='/' || *p=='\\') { char c=*p; *p=0; mkdir(path,0755); *p=c; }
+    mkdir(path,0755);
+    char probe[760];
+    snprintf(probe,sizeof(probe),"%s/.owl-write-test",path);
+    FILE *f=fopen(probe,"wb");
+    if (!f) { printf("Save folder: %s cannot be written (%s); using %s instead\n",want,strerror(errno),user_root); return; }
+    fclose(f); remove(probe);
+    snprintf(save_root,sizeof(save_root),"%s",want);
+    printf("Save folder: %s\n",save_root);
+}
 void runtime_file_configure(const char *app0,const char *user) {
     char path[600];
     snprintf(user_root,sizeof(user_root),"%s",user);
+    configure_save_dir();
     runtime_file_mount("/app0",app0);
     runtime_file_mount("/hostapp",app0);
     const char *writable[]={"temp0","download0","data"};

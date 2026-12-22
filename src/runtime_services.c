@@ -858,7 +858,7 @@ static pthread_mutex_t trophy_lock=PTHREAD_MUTEX_INITIALIZER;
 static int trophy_loaded;
 static int64_t trophy_time[TROPHY_MAX]; /* unix time of the unlock, 0 while locked */
 static void trophy_file(char *out,size_t size,int dir_only) {
-    snprintf(out,size,dir_only ? "%s/trophy/1" : "%s/trophy/1/unlocked.txt",runtime_file_user_dir());
+    snprintf(out,size,dir_only ? "%s/trophy/1" : "%s/trophy/1/unlocked.txt",runtime_file_save_dir());
 }
 static void trophy_save(int id,int64_t when);
 static void trophy_load(void) { /* trophy_lock held */
