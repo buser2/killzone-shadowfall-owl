@@ -939,8 +939,9 @@ class Api:
         mb, source = kzsf_vram.budget_mb(setting, info)
         info_line = kzsf_vram.summary(info, setting, c.LANG, self._settings.get('vram_override', False))
         choices = kzsf_vram.load_table()['budget_choices_mb']
-        if source == 'detected':
-            auto = t('vram_budget_auto', gb=kzsf_vram.gb_text(mb))
+        auto_mb, auto_source = kzsf_vram.budget_mb('auto', info)   # what Auto would plan with, whatever is chosen now
+        if auto_source == 'detected':
+            auto = t('vram_budget_auto', gb=kzsf_vram.gb_text(auto_mb))
         else:
             auto = t('vram_budget_auto_shared' if info['kind'] == 'integrated' else 'vram_budget_auto_unknown')
         labels = [auto] + [t('vram_budget_gb_plus' if mb_ == choices[-1] else 'vram_budget_gb', gb=kzsf_vram.gb_text(mb_))

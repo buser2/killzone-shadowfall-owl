@@ -406,6 +406,8 @@ class PageTests(unittest.TestCase):
         item = self.item({'pages': answer['pages']}, 'render_resolution')
         self.assertEqual(self.greyed(item), ['1440p', '1800p', '4K'])
         self.assertIn('your budget is 4 GB', item['options'][4][2]['why'])
+        # Auto keeps saying what it would use (the card's 24 GB) while a budget is chosen.
+        self.assertEqual(self.item({'pages': answer['pages']}, 'vram_budget')['options'][0][1], 'Auto (24 GB detected)')
         self.assertIn('vram_budget=4096', core.SETTINGS_FILE.read_text(encoding='utf-8'))
         # Auto's preset follows the budget: Low (the card is not 4 GB, the player said so).
         self.assertEqual(core.auto_preset(api._card())[0], 'low')
