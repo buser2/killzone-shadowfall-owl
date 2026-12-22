@@ -535,6 +535,12 @@ public:
         return user_vram_budget;
     }
 
+    /// gow3 (Low VRAM mode): the largest side, in texels, a block-compressed texture keeps on
+    /// the device; bigger ones skip their top mip levels (Image). 0 = the mode is off.
+    [[nodiscard]] u32 GetLowVramMaxDim() const {
+        return low_vram_max_dim;
+    }
+
     /// Determines if a format is supported for a set of feature flags.
     [[nodiscard]] bool IsFormatSupported(vk::Format format, vk::FormatFeatureFlags2 flags) const;
 
@@ -552,6 +558,7 @@ private:
     /// gow3: GOW3_VRAM_LIMIT_MB=N holds device memory back so the card behaves like an N MiB one.
     void ApplyVramLimit();
     void ApplyVramBudget();
+    void ApplyLowVramMode(u64 budget_mb);
     void CollectImageFormatInfo();
     void CollectToolingInfo() const;
 
@@ -633,6 +640,7 @@ private:
     u64 total_memory_budget{};
     std::vector<size_t> valid_heaps;
     u64 user_vram_budget{}; ///< gow3: GOW3_VRAM_BUDGET_MB in bytes, 0 when Auto
+    u32 low_vram_max_dim{}; ///< gow3: Low VRAM mode texture side cap, 0 = off
     u64 vram_ballast{}; ///< gow3: bytes held back by GOW3_VRAM_LIMIT_MB (not counted as usage)
     std::vector<vk::DeviceMemory> vram_ballast_blocks;
 };

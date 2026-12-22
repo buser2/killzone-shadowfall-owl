@@ -1053,6 +1053,7 @@ void Instance::ApplyVramBudget() {
     // GPUs only (an integrated GPU shares system memory, the number would mean something else).
     const char* env = std::getenv("GOW3_VRAM_BUDGET_MB");
     const u64 mb = env ? std::strtoull(env, nullptr, 10) : 0;
+    ApplyLowVramMode(mb);
     if (mb == 0 || IsIntegrated()) {
         return;
     }
@@ -1068,6 +1069,32 @@ void Instance::ApplyVramBudget() {
     total_memory_budget = wanted;
     std::printf("GPU: GOW3_VRAM_BUDGET_MB=%llu: memory budget lowered to %llu MiB (device staging ring capped)\n",
                 (unsigned long long)mb, (unsigned long long)mb);
+}
+
+void Instance::ApplyLowVramMode(u64 budget_mb) {
+    // gow3 (Low VRAM mode): block-compressed textures bigger than a side cap skip their top mip
+    // levels on the device (Image: the host image starts at a lower level; sampling then reads
+    // the same texture at a lower resolution). On only when the player's budget
+    // (GOW3_VRAM_BUDGET_MB) is at or below LowVramMaxBudgetMb, or GOW3_LOW_VRAM_MODE=1;
+    // GOW3_LOW_VRAM_MODE=0 turns it off. GOW3_LOW_VRAM_MAX_DIM=N overrides the side cap.
+    // Auto (nothing set) leaves low_vram_max_dim 0 and every texture path as it was.
+    constexpr u64 LowVramMaxBudgetMb = 3072;
+    const char* mode = std::getenv("GOW3_LOW_VRAM_MODE");
+    const bool mode_set = mode && mode[0] != '\0';
+    const bool on = mode_set ? mode[0] != '0'
+                             : budget_mb != 0 && budget_mb <= LowVramMaxBudgetMb && !IsIntegrated();
+    if (!on) {
+        return;
+    }
+    const char* dim_env = std::getenv("GOW3_LOW_VRAM_MAX_DIM");
+    u64 dim = dim_env ? std::strtoull(dim_env, nullptr, 10) : 0;
+    if (dim == 0) {
+        dim = budget_mb != 0 && budget_mb <= 2304 ? 512 : 1024;
+    }
+    low_vram_max_dim = static_cast<u32>(std::clamp<u64>(dim, 64, 8192));
+    std::printf("GPU: Low VRAM mode on (budget %llu MiB): block-compressed textures keep at most %u "
+                "texels per side on the device\n",
+                (unsigned long long)budget_mb, low_vram_max_dim);
 }
 
 void Instance::ApplyVramLimit() {

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <functional>
 #include "common/types.h"
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/renderer_vulkan/vk_barrier_tracker.h"
@@ -91,7 +92,22 @@ public:
     void ClearImage(VideoCore::Image* dst, const VideoCore::SubresourceRange& range,
                     const vk::ClearValue& clear_value);
 
-    void SetBackingSamples(VideoCore::Image* image, u32 num_samples, bool copy_backing = true);
+    void SetBackingSamples(VideoCore::Image* image, u32 num_samples, bool copy_backing = true,
+                           bool keep_reduced = false);
+
+    /// gow3 (Low VRAM mode): `image` left its top mip levels out of the device image
+    /// (host_mip_base); an operation that needs the whole image calls this first (every transfer
+    /// does, through EnsureFullImage). The image gets a full device image and is uploaded again.
+    void PromoteImage(VideoCore::Image* image, bool storage);
+    void EnsureFullImage(VideoCore::Image* image) {
+        if (image->host_mip_base != 0) [[unlikely]] {
+            PromoteImage(image, false);
+        }
+    }
+    /// The texture cache uploads a promoted image from guest memory right away.
+    void SetPromotedImageRefresh(std::function<void(VideoCore::Image&)> refresh) {
+        promoted_image_refresh = std::move(refresh);
+    }
 
     void AccessBuffer(const VideoCore::Buffer* handle, u64 offset, u64 size,
                       vk::PipelineStageFlags2 src_stage, vk::AccessFlags2 src_access);
@@ -114,6 +130,7 @@ public:
     }
 
 private:
+    std::function<void(VideoCore::Image&)> promoted_image_refresh;
     void (*image_access_hook)(void*) = nullptr;
     void* image_access_context = nullptr;
     const Instance& instance;

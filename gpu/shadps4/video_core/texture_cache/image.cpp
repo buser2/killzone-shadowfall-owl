@@ -115,7 +115,20 @@ void NoteImage(VmaAllocator allocator, VmaAllocation allocation, vk::Format form
 }
 } // namespace
 
+LowVramStats& LowVramCounters() {
+    static LowVramStats stats;
+    return stats;
+}
+
 void ReportImageMemory() {
+    if (const auto& low = LowVramCounters(); low.reduced.load() != 0) {
+        std::printf("VRAM:   low VRAM mode: %llu images without their top mips (about %llu MiB "
+                    "saved), %llu back to full (storage), %llu back to full (copy/clear)\n",
+                    (unsigned long long)low.reduced.load(),
+                    (unsigned long long)(low.saved_bytes.load() >> 20),
+                    (unsigned long long)low.promoted_storage.load(),
+                    (unsigned long long)low.promoted_runtime.load());
+    }
     auto& m = LiveImages();
     std::vector<std::pair<u64, std::pair<u32, u64>>> formats;
     {
@@ -220,6 +233,31 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
         }
     }
 
+    // gow3 (Low VRAM mode): a big block-compressed 2D texture leaves out its top mip levels, so
+    // the device image holds at most Instance::GetLowVramMaxDim() texels per side. Guest mip m
+    // is device mip m - host_mip_base (uploads, views and barriers translate; anything that
+    // needs the whole image makes it full again: Runtime::PromoteImage).
+    if (const u32 cap = instance.GetLowVramMaxDim();
+        cap != 0 && info.props.is_block && !info.props.is_depth && !info.props.is_volume &&
+        info.type == AmdGpu::ImageType::Color2D && info.resources.layers == 1 &&
+        info.num_samples == 1 && info.guest_samples == 1) {
+        u32 base = 0;
+        while (base + 4 < info.resources.levels &&
+               (std::max(info.size.width, info.size.height) >> base) > cap) {
+            ++base;
+        }
+        host_mip_base = static_cast<u8>(base);
+        if (base != 0) {
+            u64 saved = 0;
+            for (u32 m = 0; m < base; ++m) {
+                saved += info.mips_layout[m].size;
+            }
+            auto& low = LowVramCounters();
+            low.reduced.fetch_add(1, std::memory_order_relaxed);
+            low.saved_bytes.fetch_add(saved, std::memory_order_relaxed);
+        }
+    }
+
     constexpr auto tiling = vk::ImageTiling::eOptimal;
     const auto supported_format = instance.GetSupportedFormat(info.pixel_format, format_features);
     vk::PhysicalDeviceImageFormatInfo2 format_info{
@@ -259,11 +297,11 @@ Image::Image(const Vulkan::Instance& instance, Vulkan::Runtime& runtime_,
         .imageType = ConvertImageType(info.type),
         .format = supported_format,
         .extent{
-            .width = info.size.width,
-            .height = info.size.height,
+            .width = std::max(info.size.width >> host_mip_base, 1u),
+            .height = std::max(info.size.height >> host_mip_base, 1u),
             .depth = info.size.depth,
         },
-        .mipLevels = static_cast<u32>(info.resources.levels),
+        .mipLevels = HostLevels(),
         .arrayLayers = static_cast<u32>(info.resources.layers),
         .samples = LiverpoolToVK::NumSamples(info.num_samples, supported_samples),
         .tiling = tiling,
@@ -311,14 +349,27 @@ void Image::GetBarriers(Barriers& barriers, vk::ImageLayout dst_layout, vk::Acce
     auto& last_state = backing->state;
     auto& subresource_states = backing->subresource_states;
 
+    // gow3 (Low VRAM mode): ranges come in guest levels; the device image starts at host_mip_base
+    // (a range that only covers the left-out levels reads the device image's first one).
+    SubresourceExtent host_resources = info.resources;
+    host_resources.levels = HostLevels();
+    if (subres_range && host_mip_base != 0) {
+        const u32 first = subres_range->base.level;
+        const u32 last = first + subres_range->extent.levels;
+        const u32 host_first = first > host_mip_base ? first - host_mip_base : 0;
+        const u32 host_last = last > host_mip_base ? last - host_mip_base : 1;
+        subres_range->base.level = host_first;
+        subres_range->extent.levels = host_last - host_first;
+    }
+
     const bool needs_partial_transition =
         subres_range &&
-        (subres_range->base != SubresourceBase{} || subres_range->extent != info.resources);
+        (subres_range->base != SubresourceBase{} || subres_range->extent != host_resources);
     const bool partially_transited = !subresource_states.empty();
 
     if (needs_partial_transition || partially_transited) {
         if (!partially_transited) {
-            subresource_states.resize(info.resources.levels * info.resources.layers);
+            subresource_states.resize(host_resources.levels * info.resources.layers);
             std::fill(subresource_states.begin(), subresource_states.end(), last_state);
         }
 
@@ -329,7 +380,7 @@ void Image::GetBarriers(Barriers& barriers, vk::ImageLayout dst_layout, vk::Acce
             needs_partial_transition
                 ? std::ranges::views::iota(subres_range->base.level,
                                            subres_range->base.level + subres_range->extent.levels)
-                : std::views::iota(0u, info.resources.levels);
+                : std::views::iota(0u, host_resources.levels);
         const auto layers =
             needs_partial_transition
                 ? std::ranges::views::iota(subres_range->base.layer,
