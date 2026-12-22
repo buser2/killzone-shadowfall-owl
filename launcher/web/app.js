@@ -68,6 +68,10 @@ function previewApi() {
     set: (key, value) => { s.values[key] = value; return value; },
     assign_key: (name, key) => s.reserved.includes(key) ? { ok: false } : (s.key_map[name] = key, { ok: true, key_map: s.key_map }),
     play: () => ({ playing: true }),
+    support_prepare: () => s.support,
+    support_show: () => ({}),
+    support_create: () => ({ text: s.texts.sf_done.replace('{name}', s.support.support.name_hint).replace('{where}', s.support.support.where) }),
+    support_cancel: () => ({}),
     health_run: () => { setTimeout(() => window.kz.event('health', s.health), 50); },
     cache_confirm_text: () => s.texts.clear_confirm,
     clear_cache: () => ({ ok: true }),
@@ -470,7 +474,7 @@ function healthPage() {
     h(`div.game-state.grow${level ? `.${level}` : ''}`, icon(mark),
       h('div', ui.healthBusy || !health ? T('health_running') : health.summary)),
     h('button.btn', { disabled: ui.healthBusy, onclick: runHealth }, icon('reset'), T('health_again')));
-  if (!health) return [summary];
+  if (!health) return [summary, supportCard()];
   return [summary, h('section.card', health.items.map(item => {
     const [cls, sign] = HEALTH_LOOK[item.status];
     return h(`div.check.${cls}`, icon(sign),
@@ -480,7 +484,50 @@ function healthPage() {
         item.fix ? h('div.check-fix', h('b', T('health_fix_label')), ' ', item.fix) : null),
       item.action ? h('button.btn', { disabled: ui.healthBusy, onclick: () => healthAction(item.action) },
         item.action_label) : null);
-  }))];
+  })), supportCard()];
+}
+
+// Create support file (kzsf_support.py): one zip made on this PC for the GitHub issue. Hook points for another
+// look: this card, supportFile() below, and the api calls support_prepare / support_show / support_create / support_cancel.
+function supportCard() {
+  return h('section.card', h('div.card-head', h('div.card-title', T('sf_card_title'))),
+    h('div.card-help', T('sf_card_help')),
+    h('div.shader-buttons',
+      h('button.btn.primary', { disabled: ui.supportBusy, onclick: supportFile }, icon('file'),
+        ui.supportBusy ? T('sf_preparing') : T('sf_button'))));
+}
+
+async function supportFile() {
+  if (ui.supportBusy) return;
+  ui.supportBusy = true;
+  renderPage();
+  const r = await api().support_prepare();
+  ui.supportBusy = false;
+  renderPage();
+  if (!r) return;
+  if (r.error) return message(r.error);
+  if (!r.support) return;
+  const v = r.support;
+  for (;;) {
+    const body = h('div.support-dialog', h('div.card-title', T('sf_title')),
+      h('p', fmt(T('sf_intro'), { where: v.where })),
+      h('div.support-list-title', h('b', T('sf_in_title')), ' ', v.size),
+      h('ul.support-list', v.files.map(f => h('li', h('b', f.name), ' ', f.what))),
+      v.missing.length ? h('ul.support-list.missing', v.missing.map(m => h('li', m))) : null,
+      v.shortened ? h('p', T('sf_too_big_note')) : null,
+      h('p', T('sf_out_title')), h('p', T('sf_check')),
+      h('div.support-list-title', h('b', T('sf_steps_title'))),
+      h('div.support-steps', fmt(T('sf_steps'), { name_hint: v.name_hint })));
+    const choice = await modal(body, [{ label: T('sf_cancel'), value: 'cancel' }, { label: T('sf_see'), value: 'see' },
+      { label: T('sf_create'), value: 'create', primary: true }], true);
+    if (choice === 'see') { await api().support_show(); continue; }
+    if (choice !== 'create') { api().support_cancel(); return; }
+    ui.supportBusy = true; renderPage();
+    const done = await api().support_create();
+    ui.supportBusy = false; renderPage();
+    if (done) await message(done.error || done.text);
+    return;
+  }
 }
 
 // -- pages --------------------------------------------------------------------------------------

@@ -24,6 +24,7 @@ import kzsf_browser
 import kzsf_health
 
 import kzsf_shaders
+import kzsf_support
 import kzsf_trophy_page
 import kzsf_undo
 import kzsf_vram
@@ -478,6 +479,8 @@ class Api:
         self._shader_busy = False
         self._shader_sent = None  # the P lines of the last send, for "I sent it"
         self._shader_sent_rl = False
+        self._support = kzsf_support.Session(core)  # Create support file (kzsf_support.py)
+        self._support_busy = False
         self._ready_at = None  # when the page drew itself (time.monotonic)
         self._touched = False  # the player used the page (a call beyond opening it)
         self._vram_late = False  # the page drew before the graphics probe answered: redraw when it does
@@ -733,6 +736,7 @@ class Api:
         texts.update({k: t(k) for k in self._core.kzsf_trophy.TEXTS['en']})
         texts.update(kzsf_trophy_page.texts(self._core))
         texts.update(kzsf_shaders.texts(self._core))
+        texts.update(kzsf_support.texts(self._core))
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
 
@@ -839,6 +843,54 @@ class Api:
     def health_action(self, action):
         kzsf_health.perform(self._core, action, self._settings, self._graphics)
         return {'values': self._values()}
+
+    # -- create support file (kzsf_support.py) --------------------------------------------------
+
+    def support_prepare(self):
+        """Builds the support file's contents (a few seconds: the graphics card is asked) and writes the exact
+        files to user/support/what-is-sent/. Nothing is zipped or sent yet. The page shows the list."""
+        c = self._core
+        if self._support_busy:
+            return {'busy': True}
+        self._support_busy = True
+        try:
+            return {'support': self._support.prepare(self._settings, self._graphics)}
+        except Exception as error:  # noqa: BLE001  (the page shows it)
+            return {'error': kzsf_support.tr(c, 'failed', error=f'{type(error).__name__}: {error}')}
+        finally:
+            self._support_busy = False
+
+    def support_show(self):
+        """\"See what's sent\": opens the folder with the exact files."""
+        folder = self._support.preview_folder()
+        if folder.is_dir() and not os.environ.get(kzsf_support.NO_OPEN_ENV):
+            self._core.open_folder(folder)
+        return {}
+
+    def support_create(self):
+        """Writes the zip (Desktop, else the OWL folder) and opens its folder. Nothing leaves the PC."""
+        c = self._core
+        if self._support_busy:
+            return {'busy': True}
+        self._support_busy = True
+        try:
+            path, label = self._support.create(self._settings, self._graphics)
+            self._support.cancel()
+            try:
+                if not os.environ.get(kzsf_support.NO_OPEN_ENV):
+                    c.kzsf_report.show_in_folder(path)
+            except OSError:
+                pass
+            where = kzsf_support.tr(c, 'desktop' if label == 'desktop' else 'owl_folder')
+            return {'text': kzsf_support.tr(c, 'done', name=path.name, where=where)}
+        except (OSError, ValueError) as error:
+            return {'error': kzsf_support.tr(c, 'failed', error=f'{type(error).__name__}: {error}')}
+        finally:
+            self._support_busy = False
+
+    def support_cancel(self):
+        self._support.cancel()
+        return {}
 
     # -- options ------------------------------------------------------------------------------
 

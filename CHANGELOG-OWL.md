@@ -6,6 +6,11 @@ to build.
 
 ## OWL 1.3 (unreleased)
 
+- Launcher: **Check my setup > Create support file.** One click builds ONE zip (OWL-support-DATE-TIME.zip, on the
+  Desktop or in the OWL folder, and opens that folder) with the logs of the last two runs (last 5 MB of each),
+  settings.ini, launcher.json, the Check my setup report, the shader cache status and a MANIFEST.txt, for the
+  GitHub issue. "See what's sent" opens the exact files first. Made on your PC only, never sent by OWL; your
+  Windows user name and PC name read <user> and <pc>; no saves, screenshots, game files or trophy key.
 - Game: **the pipeline warm-up no longer eats the memory the game needs afterwards** (issue #5: GTX 1070, 16 GB
   RAM, "cannot create 5632 MiB of guest memory (error 1450)" right after the shader build). The warm-up kept
   every pipeline it built alive in the driver: with the shipped list (10,216 pipelines) that was up to 28 GiB
