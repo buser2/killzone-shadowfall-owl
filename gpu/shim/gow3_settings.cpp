@@ -11,6 +11,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Gow3Settings {
 
@@ -450,7 +451,81 @@ bool ResolutionNeedsRestart() {
          (v.upscaler == UpscalerTaa) != (v.startup_upscaler == UpscalerTaa));
 }
 
+namespace {
+
+// "key=value" lines of the file as it is now (comments and blank lines left out).
+std::vector<std::string> ReadKeyLines() {
+    std::vector<std::string> lines;
+    if (FILE* file = std::fopen(Path(), "r")) {
+        char line[4096];
+        while (std::fgets(line, sizeof(line), file)) {
+            std::string text{line};
+            text.erase(text.find_last_not_of(" \t\r\n") + 1);
+            if (!text.empty() && text[0] != '#' && text.find('=') != std::string::npos) {
+                lines.push_back(std::move(text));
+            }
+        }
+        std::fclose(file);
+    }
+    return lines;
+}
+
+std::string KeyOf(const std::string& line) {
+    std::string key = line.substr(0, line.find('='));
+    key.erase(key.find_last_not_of(" \t") + 1);
+    return key;
+}
+
+// Keys the game itself used to write and has retired: a save still drops these, as before.
+bool RetiredKey(const std::string& key) {
+    static const char* const retired[] = {
+        "engine_fps",          "enemy_health_bar",   "damage_dealt",        "damage_taken",
+        "cheat_health",        "red_orb_multiplier", "green_orb_multiplier", "blue_orb_multiplier",
+        "gold_orb_multiplier",
+    };
+    for (const char* name : retired) {
+        if (key == name) return true;
+    }
+    return false;
+}
+
+} // namespace
+
+void SaveKnown();
+
 void Save() {
+    // OWL: settings.ini is shared with the launcher, which keeps keys the game does not know
+    // (vram_budget, the launcher's own options): a save keeps those lines instead of dropping
+    // them (an in-game save used to reset the video memory budget to auto).
+    const std::vector<std::string> before = ReadKeyLines();
+    SaveKnown();
+    const std::vector<std::string> written = ReadKeyLines();
+    if (written.empty()) {
+        return; // could not write: nothing to add to
+    }
+    std::vector<std::string> known;
+    known.reserve(written.size());
+    for (const auto& line : written) {
+        known.push_back(KeyOf(line));
+    }
+    std::string kept;
+    for (const auto& line : before) {
+        const std::string key = KeyOf(line);
+        if (!RetiredKey(key) && std::find(known.begin(), known.end(), key) == known.end()) {
+            known.push_back(key); // once: a key written twice by hand is kept once (the first)
+            kept += line;
+            kept += '\n';
+        }
+    }
+    if (!kept.empty()) {
+        if (FILE* file = std::fopen(Path(), "a")) {
+            std::fputs(kept.c_str(), file);
+            std::fclose(file);
+        }
+    }
+}
+
+void SaveKnown() {
     const auto& v = Get();
     FILE* file = std::fopen(Path(), "w");
     if (!file) {
