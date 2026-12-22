@@ -20,13 +20,13 @@ were only *simulated* (a big card made to behave like a small one). Please tell 
   than 2x. **3x and 4x are untested**: no RTX 50 card was available.
 
 ### Shaders
-- **A much fuller shader list ships with OWL**: 8,464 shader variants and 10,501 pipelines (was 3,662 and 3,467),
+- **A much fuller shader list ships with OWL**: 9,274 shader variants and 11,977 pipelines (was 3,662 and 3,467),
   made from the lists 11 of you sent on GitHub, plus my own runs. Thank you! The goal is fewer waits for shaders to
   compile the first time a level shows something new.
 - **First start after updating:** OWL adds what's missing to your shader cache once (about half a minute to a
   minute, with a progress bar). Nothing in your cache is changed or removed, and later starts don't repeat it.
-- **Every start** takes 14 to 21 seconds more with **Precompile shaders at startup** on (Advanced), because OWL
-  prepares your shaders before the game opens. You can turn it off there if you'd rather skip the wait.
+- **Every start** takes about 20 seconds more with **Precompile shaders at startup** on (Advanced), because OWL
+  prepares your shaders before the game opens. You can turn it off there if you'd rather skip the wait; the cost is a few small, brief waits (tens of milliseconds) when new things show up in a level.
 - **On a PC with little free memory** the shader preparation is lighter or skipped (the launcher tells you), so
   the game can still start. Shaders then compile when needed.
 
