@@ -47,9 +47,13 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
   light flicker several times a second).
 
 **Smoothness**
-- **First-run shader warm-up:** before the first frame, about 3,300 shaders are built from your own
-  game files (about 45 seconds, once), so they don't compile while you play.
+- **Shaders built ahead of time:** OWL ships a list of 9,433 shader variants and 12,156 pipelines (made from players'
+  lists and a sweep of every chapter) and builds them from your own game files before the first frame: about a
+  minute once, then about 20 seconds more at each start (it can be switched off). That means fewer compile pauses
+  when a level shows something new; it does not remove every stutter.
 - **Share your shader list** (see below): each release builds more shaders ahead of time.
+- **Frame generation** (DLSS and FSR 3.1) that really adds frames: about twice the FPS on screen. HDR output is switched
+  off while it is on. 3x and 4x are offered on GeForce RTX 50 cards and are untested.
 - **Even frame pacing**, uncapped loading screens, and on Intel hybrid CPUs (12th gen and later) the
   graphics threads get performance cores of their own.
 
@@ -90,15 +94,28 @@ The [changelog](CHANGELOG-OWL.md) has every change, with how each one was found 
 
 <p align="center"><img src="docs/images/owl/launcher-graphics.png" alt="The OWL launcher: Graphics page with the Ultra preset" width="800"></p>
 
-## Getting started
+## What you need
 
-| | |
-|---|---|
-| System | Windows 10 (1903+) or 11, 64-bit |
-| Graphics | Vulkan 1.3. About 6 GB of video memory for 1080p-1440p, 8 GB or more for 4K; the AI texture pack needs more |
-| Memory | 16 GB |
-| Game | Your own dump of Killzone Shadow Fall, **version 01.81** (CUSA00190 tested; other regions untested) |
-| Tested on | GeForce RTX 4090 at 4K: true 4K (DLAA) with the Best texture pack runs at about 77-93 FPS in chapter 2 |
+OWL runs on Windows PCs with a Vulkan 1.3 graphics card. So far it has been tested on one PC, so the table says honestly what was really tried.
+"Simulated" means a big card was made to behave like a smaller one for a test; "estimate" means a careful guess from how the game works, not a test.
+
+| | Minimum | Recommended | Best |
+|---|---|---|---|
+| Aim | It starts and plays at 1080p on the Low preset. No promises. | 1080p, aiming for 60 FPS | 1440p or 4K, upscalers, the AI texture pack |
+| Graphics card | Vulkan 1.3, 6 GB of video memory. *4 GB: simulated only, experimental.* | Vulkan 1.3, 8 GB of video memory. *Simulated; not yet confirmed on a real 8 GB card.* | 12 GB or more. *Tested on a GeForce RTX 4090 only.* |
+| Processor | 6 cores / 12 threads (about Ryzen 5 3600 or Core i5-10400). *Estimate.* 4-core processors are not recommended; reports welcome. | 8 cores. *Estimate.* | Ryzen 7 5800X3D or faster. *Tested (the only processor tried).* |
+| Memory (RAM) | 16 GB, Windows page file on automatic. *8 GB not tested.* | 16 GB | 32 GB. *Tested.* |
+| Disk space | About 55 GB for the game dump, plus OWL and its shader cache (size: to measure) | same | plus the AI texture pack (size: to measure) |
+| System | Windows 10 (1903+) 64-bit. *Not tested on Windows 10.* | Windows 11 64-bit | Windows 11 64-bit |
+| Game | Your own dump of Killzone Shadow Fall, version 01.81 (US, CUSA00190). Other versions and regions are untested. | | |
+
+- **Tested on:** GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB RAM, Windows 11. True 4K (DLAA) with the Best texture pack runs at about 77-93 FPS in chapter 2. We cannot say what other hardware will do. **NVIDIA is what we tested; AMD and Intel reports are welcome.**
+- **Small graphics cards:** with a 4090 held to 4 GB, the first part of chapter 2 ran at 60 FPS without running out of memory. That is a simulation: a real 4 GB card may still struggle or close.
+- **720p:** the *Render resolution* list has 720p. It makes the game lighter for the graphics card's speed; it does not save video memory.
+- **Windows memory:** the game asks Windows for about 5.5 GB at start and needs a lot of free virtual memory (RAM plus page file) while a level loads, up to about 15-18 GB on our PC. If the game closes with "error 1450", turn on *Automatically manage paging file size for all drives* (Settings > System > About > Advanced system settings > Advanced > Performance Settings > Advanced > Virtual memory) and restart, and keep some free space on drive C:. With little free memory the first-run shader warm-up is shortened or skipped on its own.
+- The launcher's **Check my setup** shows your video memory, free disk space and Windows virtual memory, and greys out options your card probably cannot handle. Leave the preset on **Auto**.
+
+## Getting started
 
 1. Download the latest zip from [Releases](../../releases/latest) and unzip it anywhere outside
    "Program Files".
@@ -135,25 +152,24 @@ you drag the file in and submit. **See what's sent** shows the exact list first 
 settings in hex, no personal data or game files). Each release then builds more shaders ahead of
 time, so everyone gets fewer stutters.
 
-## What's next (OWL 1.3)
+## What's next
 
-1. **Frame generation that works**, plus multi frame generation (2x/3x/4x where the card supports it).
-2. **A shader list for every level:** automated runs through each chapter, players' lists merged in,
-   and new entries added to existing shader caches.
-3. **Check my setup:** DLC, region, language and long-path checks.
+1. **Real-hardware tests:** 4, 6 and 8 GB graphics cards, AMD and Intel, Windows 10, RTX 50 frame generation (3x/4x).
+2. **More shader coverage** from the lists players send.
+3. **Visual bugs:** bullet holes, the over-bright room, close-up NPC faces and a few lighting differences
+   (issues #95, #116, #117, #126).
 4. **Third-person camera.**
-5. **Visual bugs:** bullet holes, the over-bright room and close-up NPC faces.
 
 ## Known issues
 
-- **Frame generation (DLSS and FSR 3.1) adds no frames yet**: it caps the game a little under half
-  the refresh rate. Turn it off until 1.3.
-- Bullet holes don't stay on walls (the impact debris shows). Being looked into for 1.3.
+- Not fixed: the visual problems above, and issue #19 (the game closing right after the shader step on one
+  PC; OWL 1.3 adds a log line to help find it).
 - EU copies (CUSA00002) may still close at the campaign start: please send the game log.
-- The first time you reach an area, effects can appear a moment late while their shaders compile.
+- The first time you reach an area, effects can appear a moment late while their shaders compile (fewer than before).
+- HDR output is not possible together with frame generation yet.
 - FSR 4 freezes for a few seconds the first time you enter a level.
 - Multiplayer is a beta, tested between copies on one PC; don't open the Co-op (Intercept) tab.
-- Tested mostly on NVIDIA; AMD and Intel reports are very welcome.
+- Tested on one PC (NVIDIA RTX 4090); AMD and Intel reports are very welcome. PCs with 8 GB of RAM are not tested.
 
 ## Reporting bugs
 
