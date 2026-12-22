@@ -1210,6 +1210,9 @@ static void sample(PadData *d) {
         if (d->buttons) d->buttons=0;
         else hold_after_capture=0;
     }
+    /* OWL page in the game's Options closed (src/runtime_owl_menu.c): one Circle press so the
+     * game's own page under it goes back to Options. */
+    if (gow3gpu_owl_back_tap()) d->buttons|=BTN_CIRCLE;
 }
 
 static ABI int32_t pad_init(void) { pthread_mutex_lock(&lock); initialized=1; pthread_mutex_unlock(&lock); return 0; }

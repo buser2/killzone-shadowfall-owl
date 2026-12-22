@@ -83,6 +83,13 @@ int gow3gpu_sound_output(void);
 int gow3gpu_adaptive_triggers(void);
 /* Opens the quick menu (Resume / Settings / Exit game) over the game. */
 void gow3gpu_quick_menu_open(void);
+/* OWL in the game's own Options (src/runtime_owl_menu.c, prototype): whether the OWL tab is on
+ * (owl_menu / GOW3_OWL_MENU); the game opened the OWL page (page 0 settings, 1 Check my setup);
+ * and, for runtime_pad.c, 1 while the game should see Circle (the OWL page closed: the game's
+ * page under it goes back to Options). */
+int gow3gpu_owl_menu_enabled(void);
+void gow3gpu_owl_page_open(int page);
+int gow3gpu_owl_back_tap(void);
 /* The FOV hook's float (pi/180 times the FOV scale) that the menu rewrites when the FOV changes. */
 void gow3gpu_fov_register(float *cell);
 /* The LOD distance hook's float (scale of the game's LOD distance multipliers) the menu rewrites. */

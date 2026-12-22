@@ -6,6 +6,8 @@
 #include <array>
 #include <atomic>
 #include <cfloat>
+#include <cstdarg>
+#include <functional>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -49,6 +51,8 @@ asm(".section .rdata,\"dr\"\n"
     ".global gow3_system_font_ttf\n"
     "gow3_system_font_ttf:\n"
     ".incbin \"" GOW3_SYSTEM_FONT_PATH "\"\n"
+    ".global gow3_system_font_ttf_end\n"
+    "gow3_system_font_ttf_end:\n"
     ".text\n");
 #else
 asm(".section .rodata\n"
@@ -64,6 +68,10 @@ asm(".section .rodata\n"
 #endif
 extern "C" const unsigned char gow3_font_ttf[];
 extern "C" const unsigned char gow3_font_ttf_end[];
+#ifdef _WIN32
+extern "C" const unsigned char gow3_system_font_ttf[];
+extern "C" const unsigned char gow3_system_font_ttf_end[];
+#endif
 
 namespace Gow3Overlay {
 
@@ -1131,6 +1139,10 @@ void OverlayTab() {
     auto& s = Gow3Settings::Get();
     if (BeginRows("##overlay_on")) {
         CheckRow("Show overlay", s.show_fps, "The performance overlay in a corner of the screen.");
+        static const char* const owl_labels[] = {"Off", "On (prototype)"};
+        ChoiceRow("OWL tab in the game's Options", s.owl_menu, owl_labels, nullptr, 2,
+                  "Prototype: an OWL tab in the game's own Options (pause menu and main menu Settings) "
+                  "with the main OWL settings and Check my setup. Applies on the next launch.");
         ImGui::EndTable();
     }
     ImGui::BeginDisabled(!s.show_fps);
@@ -1646,6 +1658,695 @@ void Menu() {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// OWL page (prototype): opened from the OWL tab that src/runtime_owl_menu.c adds to the game's own
+// Options menus (owl_menu=1 / GOW3_OWL_MENU=1). The game shows its own blurred page under it; this
+// draws the OWL settings over it in the game's menu style (Killzone's 1920x1080 layout, its colours
+// sampled from the main menu: cyan focus bar with dark text, slate rows, thin grey anchor lines),
+// driven by the D-pad / left stick / arrows, Cross / Enter, Circle / Esc, and the mouse. Leaving it
+// taps Circle for the game (TakeOwlBackTap) so its page goes back to Options.
+
+ImFont* owl_font = nullptr;                // Noto Sans (Windows), else the menu font
+std::atomic<int> owl_page{-1};              // -1 closed, 0 settings, 1 Check my setup
+std::atomic<s64> owl_back_tap_until{0};    // steady ms: the game sees Circle until then
+int owl_focus = 0;                          // index into the page's rows (a selectable one)
+float owl_scroll = 0.0f;                    // first row shown, in rows (smoothed)
+s64 owl_opened_ms = 0;
+bool owl_last_pad = false;                  // the last input came from a controller (legend glyphs)
+int owl_stick_x = 0, owl_stick_y = 0;       // left stick as D-pad presses while the page is open
+
+s64 OwlNowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+bool OwlSpanish() {
+    static const bool spanish = [] {
+        const char* v = std::getenv("GOW3_LANGUAGE");
+        const int id = v ? std::atoi(v) : 1;
+        return id == 3 || id == 20;
+    }();
+    return spanish;
+}
+const char* T(const char* en, const char* es) {
+    return OwlSpanish() ? es : en;
+}
+
+void CloseOwlPage() {
+    if (owl_page.exchange(-1) < 0) {
+        return;
+    }
+    if (dirty) {
+        dirty = false;
+        Gow3Settings::Save();
+    }
+    // A short Circle press for the game: its OWL page (under this one) goes back to Options.
+    owl_back_tap_until = OwlNowMs() + 120;
+    ImGui::GetIO().MouseDrawCursor = false;
+    std::puts("OWL menu: OWL page closed (back to the game's Options)");
+    std::fflush(stdout);
+}
+
+// The game's colours (sampled from its main menu at 4K).
+namespace OwlColor {
+constexpr ImU32 Cyan = IM_COL32(118, 245, 251, 255);      // focus bar
+constexpr ImU32 CyanText = IM_COL32(147, 255, 255, 255);  // captions, titles
+constexpr ImU32 FocusText = IM_COL32(14, 58, 62, 255);    // text on the focus bar
+constexpr ImU32 Slate = IM_COL32(49, 61, 64, 235);        // caption button
+constexpr ImU32 Header = IM_COL32(63, 68, 70, 235);       // panel header
+constexpr ImU32 Panel = IM_COL32(24, 30, 36, 215);        // box_bg
+constexpr ImU32 Line = IM_COL32(112, 121, 120, 255);      // anchor lines
+constexpr ImU32 White = IM_COL32(255, 255, 255, 255);
+constexpr ImU32 Grey = IM_COL32(170, 178, 178, 255);
+constexpr ImU32 Amber = IM_COL32(236, 182, 96, 255);      // applies next launch (changed)
+constexpr ImU32 Dim = IM_COL32(120, 128, 128, 255);
+} // namespace OwlColor
+
+ImU32 WithAlpha(ImU32 color, float alpha) {
+    const int a = int(((color >> IM_COL32_A_SHIFT) & 0xff) * std::clamp(alpha, 0.0f, 1.0f));
+    return (color & ~IM_COL32_A_MASK) | (ImU32(a) << IM_COL32_A_SHIFT);
+}
+
+enum class OwlStatus { None, Live, NextLaunch, Pending, Unavailable, Launcher };
+
+struct OwlRow {
+    enum Kind { Header, Choice, Action, Info } kind = Info;
+    std::string label, value, help;
+    std::vector<std::string> options;
+    int index = 0;
+    std::function<void(int)> set;   // Choice: apply option `index`
+    std::function<void()> act;      // Action
+    OwlStatus status = OwlStatus::None;
+    bool enabled = true;
+};
+
+const char* StatusText(OwlStatus status) {
+    switch (status) {
+    case OwlStatus::Live: return T("Live", "Al momento");
+    case OwlStatus::NextLaunch: return T("Applies next launch", "Al reiniciar");
+    case OwlStatus::Pending: return T("Changed: applies next launch", "Cambiado: al reiniciar");
+    case OwlStatus::Unavailable: return T("Unavailable", "No disponible");
+    case OwlStatus::Launcher: return T("Set in the launcher", "Se cambia en el launcher");
+    default: return "";
+    }
+}
+
+std::string Fmt(const char* format, ...) __attribute__((format(printf, 1, 2)));
+std::string Fmt(const char* format, ...) {
+    char text[256];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    return text;
+}
+
+// A launcher key of settings.ini the game does not keep in Values (vram_budget): read on open.
+std::string IniValue(const char* key) {
+    const char* path = std::getenv("GOW3_CONFIG");
+    FILE* file = std::fopen(path && *path ? path : "gow3.ini", "r");
+    if (!file) {
+        return "";
+    }
+    std::string found;
+    char line[4096];
+    const size_t n = std::strlen(key);
+    while (std::fgets(line, sizeof(line), file)) {
+        if (!std::strncmp(line, key, n) && line[n] == '=') {
+            found = line + n + 1;
+            found.erase(found.find_last_not_of(" \t\r\n") + 1);
+        }
+    }
+    std::fclose(file);
+    return found;
+}
+
+std::vector<OwlRow> OwlSettingsRows() {
+    namespace G = Gow3Graphics;
+    auto& s = Gow3Settings::Get();
+    std::vector<OwlRow> rows;
+    const auto header = [&](const char* text) {
+        OwlRow r;
+        r.kind = OwlRow::Header;
+        r.label = text;
+        rows.push_back(r);
+    };
+    const auto choice = [&](std::string label, std::vector<std::string> options, int index,
+                            std::function<void(int)> set, OwlStatus status, std::string help) {
+        OwlRow r;
+        r.kind = OwlRow::Choice;
+        r.label = std::move(label);
+        r.options = std::move(options);
+        r.index = std::clamp(index, 0, int(r.options.size()) - 1);
+        r.set = std::move(set);
+        r.status = status;
+        r.help = std::move(help);
+        rows.push_back(std::move(r));
+    };
+    const auto info = [&](std::string label, std::string value, OwlStatus status, std::string help) {
+        OwlRow r;
+        r.kind = OwlRow::Info;
+        r.label = std::move(label);
+        r.value = std::move(value);
+        r.status = status;
+        r.help = std::move(help);
+        rows.push_back(std::move(r));
+    };
+    const auto index_of = [](const auto& values, int value) {
+        for (size_t i = 0; i < values.size(); ++i) {
+            if (values[i] == value) return int(i);
+        }
+        return 0;
+    };
+
+    header(T("PERFORMANCE", "RENDIMIENTO"));
+    {
+        static const bool vblank_paced = [] {
+            const char* v = std::getenv("GOW3_VBLANK_HZ");
+            return !v || std::atoi(v) > 0;
+        }();
+        const std::vector<std::string> labels = {"30 FPS", "60 FPS", "120 FPS", "144 FPS", "240 FPS",
+                                                 T("Unlimited", "Sin l\xc3\xadmite")};
+        const int limit = s.fps_limit;
+        const bool above = limit == 0 || limit > 60;
+        choice(T("Frame rate limit", "L\xc3\xadmite de FPS"), labels, index_of(G::FpsLimits, limit),
+               [&s](int i) { Store(s.fps_limit, G::FpsLimits[size_t(i)], true); },
+               vblank_paced && above ? OwlStatus::Pending : OwlStatus::Live,
+               vblank_paced && above
+                   ? T("This launch is paced at 60: above 60 FPS takes effect next launch.",
+                       "Esta sesi\xc3\xb3n va a 60: m\xc3\xa1s de 60 FPS se aplica al reiniciar.")
+                   : T("Caps the frames shown. With frame generation it counts generated frames too.",
+                       "Limita los fotogramas mostrados (con generaci\xc3\xb3n de fotogramas cuenta tambi\xc3\xa9n los generados)."));
+    }
+    choice(T("Performance overlay", "Overlay de rendimiento"), {T("Off", "No"), T("On", "S\xc3\xad")},
+           s.show_fps ? 1 : 0, [&s](int i) { Store(s.show_fps, i == 1, true); }, OwlStatus::Live,
+           T("FPS, frame time and upscaler in a corner of the screen.",
+             "FPS, tiempo por fotograma y escalado en una esquina de la pantalla."));
+    choice(T("Overlay position", "Posici\xc3\xb3n del overlay"),
+           {T("Top left", "Arriba izquierda"), T("Top right", "Arriba derecha"),
+            T("Bottom left", "Abajo izquierda"), T("Bottom right", "Abajo derecha")},
+           s.overlay_corner, [&s](int i) { Store(s.overlay_corner, i, true); }, OwlStatus::Live,
+           T("Where the performance overlay sits.", "D\xc3\xb3nde aparece el overlay de rendimiento."));
+
+    header(T("IMAGE", "IMAGEN"));
+    static const bool session = [] {
+        const char* output = std::getenv("GOW3_OUTPUT_RES");
+        const char* upscaler = std::getenv("GOW3_UPSCALER");
+        return output && *output && upscaler && std::strcmp(upscaler, "none") != 0 &&
+               std::strcmp(upscaler, "off") != 0;
+    }();
+    if (session) {
+        std::vector<std::string> labels = {"FSR 3.1"};
+        std::vector<int> values = {Gow3Settings::UpscalerFsr3};
+        if (s.fsr4_supported) {
+            labels.push_back("FSR 4");
+            values.push_back(Gow3Settings::UpscalerFsr4);
+        }
+        if (s.dlss_supported) {
+            labels.push_back("DLSS");
+            values.push_back(Gow3Settings::UpscalerDlss);
+        }
+        choice(T("Upscaler", "Escalado"), labels, index_of(values, s.upscaler),
+               [&s, values](int i) {
+                   Store(s.upscaler, values[size_t(i)], true);
+                   s.upscaling_from_menu = true;
+               },
+               OwlStatus::Live,
+               s.dlss_supported ? T("Switches at once.", "Cambia al momento.")
+                                : T("DLSS needs an NVIDIA RTX card and its files.",
+                                    "DLSS necesita una NVIDIA RTX y sus archivos."));
+        std::vector<std::string> quality;
+        static const char* const names_en[] = {"Native", "Quality", "Balanced", "Performance", "Ultra performance",
+                                               "Full (DLAA)"};
+        static const char* const names_es[] = {"Nativo", "Calidad", "Equilibrado", "Rendimiento",
+                                               "Ultra rendimiento", "Completo (DLAA)"};
+        for (int q = 0; q < Gow3Settings::UpscaleQualityCount; ++q) {
+            const auto size = QualitySceneSize(q);
+            quality.push_back(Fmt("%s  %dx%d", OwlSpanish() ? names_es[q] : names_en[q], size.width, size.height));
+        }
+        choice(T("Upscaling quality", "Calidad de escalado"), quality, s.upscale_quality,
+               [&s](int i) { Store(s.upscale_quality, i, true); },
+               QualityNeedsRestart() ? OwlStatus::Pending : OwlStatus::Live,
+               T("The 3D scene drawn smaller and rebuilt by FSR / DLSS: more FPS, softer image. Between the "
+                 "reduced modes it switches at once; Native and Full need a restart.",
+                 "La escena 3D m\xc3\xa1s peque\xc3\xb1""a, reconstruida por FSR / DLSS: m\xc3\xa1s FPS, imagen m\xc3\xa1s suave. "
+                 "Entre los modos reducidos cambia al momento; Nativo y Completo necesitan reiniciar."));
+    } else {
+        info(T("Upscaler", "Escalado"), T("Off (1080p)", "Desactivado (1080p)"), OwlStatus::Launcher,
+             T("FSR and DLSS are chosen in the launcher (Graphics): the game starts with them.",
+               "FSR y DLSS se eligen en el launcher (Gr\xc3\xa1""ficos): el juego arranca con ellos."));
+    }
+    {
+        const bool dlssg = s.dlssg_max_multiplier.load() >= 2;
+        std::vector<std::string> labels = {T("Off", "No"), "FSR 3.1"};
+        std::vector<int> values = {Gow3Settings::FrameGenOff, Gow3Settings::FrameGenFsr3};
+        if (dlssg) {
+            labels.push_back("DLSS");
+            values.push_back(Gow3Settings::FrameGenDlss);
+        }
+        const bool pending = s.startup_frame_gen == Gow3Settings::FrameGenOff && s.frame_gen != Gow3Settings::FrameGenOff;
+        const char* problem = s.frame_gen_problem.load();
+        choice(T("Frame generation", "Generaci\xc3\xb3n de fotogramas"), labels, index_of(values, s.frame_gen),
+               [&s, values](int i) {
+                   Store(s.frame_gen, values[size_t(i)], true);
+                   s.upscaling_from_menu = true;
+               },
+               pending ? OwlStatus::Pending
+               : s.startup_frame_gen == Gow3Settings::FrameGenOff ? OwlStatus::NextLaunch
+                                                                  : OwlStatus::Live,
+               problem ? std::string(problem)
+               : s.startup_frame_gen == Gow3Settings::FrameGenOff
+                   ? T("This launch started without it: turning it on applies next launch. Best above 60 FPS.",
+                       "Esta sesi\xc3\xb3n arranc\xc3\xb3 sin ella: activarla se aplica al reiniciar. Mejor por encima de 60 FPS.")
+                   : T("Switches at once. Doubles the frames shown; HDR output is off with it.",
+                       "Cambia al momento. Duplica los fotogramas mostrados; sin salida HDR."));
+    }
+    {
+        static const int strengths[] = {0, 25, 50, 75, 100};
+        int index = 0;
+        if (s.rcas) {
+            index = 1;
+            for (int i = 1; i < 5; ++i) {
+                if (std::abs(strengths[i] - s.rcas_strength) < std::abs(strengths[index] - s.rcas_strength)) index = i;
+            }
+        }
+        const bool blocked = s.rcas && !s.rcas_applied;
+        choice(T("Sharpening", "Nitidez"), {T("Off", "No"), "25%", "50%", "75%", "100%"}, index,
+               [&s](int i) {
+                   Store(s.rcas, i > 0, true);
+                   if (i > 0) Store(s.rcas_strength, strengths[i], true);
+               },
+               blocked ? OwlStatus::Unavailable : OwlStatus::Live,
+               blocked ? T("No effect at this output size (the game's image and the window differ).",
+                           "Sin efecto con este tama\xc3\xb1o de salida (la imagen del juego y la ventana no coinciden).")
+                       : T("RCAS sharpening of the final image, the launcher's Sharpening setting.",
+                           "Nitidez RCAS de la imagen final (el ajuste Nitidez del launcher)."));
+    }
+    {
+        std::vector<std::string> labels;
+        for (int f = 80; f <= 150; f += 5) labels.push_back(Fmt("%d%%", f));
+        const bool hook = fov_cell.load() != nullptr;
+        choice(T("Field of view", "Campo de visi\xc3\xb3n"), labels, (std::clamp(s.fov.load(), 80, 150) - 80) / 5,
+               [&s](int i) { Store(s.fov, 80 + i * 5, true); }, hook ? OwlStatus::Live : OwlStatus::Unavailable,
+               hook ? T("Wider or narrower view (100% = as on PS4).", "Vista m\xc3\xa1s amplia o estrecha (100% = como en PS4).")
+                    : T("Unavailable: the game's FOV code was not found.",
+                        "No disponible: no se encontr\xc3\xb3 el c\xc3\xb3""digo de FOV del juego."));
+    }
+
+    header(T("NEXT LAUNCH", "AL REINICIAR"));
+    choice(T("Motion blur", "Desenfoque de movimiento"), {T("Off", "No"), T("On", "S\xc3\xad")},
+           s.motion_blur ? 1 : 0, [&s](int i) { Store(s.motion_blur, i == 1, true); },
+           s.motion_blur != s.startup_motion_blur ? OwlStatus::Pending : OwlStatus::NextLaunch,
+           T("Blur of fast camera and object motion.", "Desenfoque de la c\xc3\xa1mara y objetos r\xc3\xa1pidos."));
+    {
+        const std::string budget = IniValue("vram_budget");
+        info(T("Video memory budget", "Presupuesto de VRAM"),
+             budget.empty() || budget == "auto" ? T("Auto", "Autom\xc3\xa1tico") : budget + " MB", OwlStatus::Launcher,
+             T("Set in the launcher (Graphics), which checks it against your graphics card.",
+               "Se cambia en el launcher (Gr\xc3\xa1""ficos), que lo comprueba con tu tarjeta gr\xc3\xa1""fica."));
+    }
+    {
+        const char* output = std::getenv("GOW3_OUTPUT_RES");
+        const char* p720 = std::getenv("GOW3_GAME_720P");
+        info(T("Output resolution", "Resoluci\xc3\xb3n de salida"),
+             p720 && *p720 == '1' ? "1280 x 720" : output && *output ? output : "1920x1080", OwlStatus::Launcher,
+             T("Chosen in the launcher; the game starts with it.", "Se elige en el launcher; el juego arranca con ella."));
+    }
+    {
+        const char* pre = std::getenv("GOW3_PRECOMPILE");
+        info(T("Shader precompile", "Precompilar shaders"),
+             pre && *pre == '0' ? T("Off", "No") : T("On", "S\xc3\xad"), OwlStatus::Launcher,
+             T("Compiles the shipped shader list while loading: fewer stutters, a longer first load.",
+               "Compila la lista de shaders al cargar: menos tirones, primera carga m\xc3\xa1s larga."));
+    }
+    if (const int changes = RestartChanges(); changes > 0) {
+        OwlRow r;
+        r.kind = OwlRow::Action;
+        r.label = T("Apply and restart", "Aplicar y reiniciar");
+        r.value = OwlSpanish() ? Fmt("%d cambio(s): se pierde el progreso sin guardar", changes)
+                               : Fmt("%d change%s: unsaved progress is lost", changes, changes == 1 ? "" : "s");
+        r.enabled = std::getenv("GOW3_RESTART_COMMAND") != nullptr;
+        r.help = r.enabled ? T("Restarts the game now with the changes marked \"applies next launch\".",
+                               "Reinicia el juego ahora con los cambios marcados \"al reiniciar\".")
+                           : T("Start the game from the launcher to restart from here.",
+                               "Inicia el juego desde el launcher para reiniciar desde aqu\xc3\xad.");
+        r.act = [&s] {
+            s.restart_unconfirmed = true;
+            Gow3Settings::Save();
+            runtime_restart();
+        };
+        rows.push_back(std::move(r));
+    }
+    {
+        OwlRow r;
+        r.kind = OwlRow::Action;
+        r.label = T("All OWL settings", "Todos los ajustes de OWL");
+        r.value = T("The full settings menu (Insert)", "El men\xc3\xba completo de ajustes (Insert)");
+        r.help = T("Every OWL setting, in the port's own menu.", "Todos los ajustes de OWL, en el men\xc3\xba propio del port.");
+        r.act = [] { SetOpen(true); };
+        rows.push_back(std::move(r));
+    }
+    return rows;
+}
+
+std::vector<OwlRow> OwlSetupRows() {
+    namespace P = Gow3PerfStats;
+    auto& s = Gow3Settings::Get();
+    if (overlay_instance) {
+        P::Start(*overlay_instance);
+    }
+    const P::Sample sample = P::Latest();
+    std::vector<OwlRow> rows;
+    const auto header = [&](const char* text) {
+        OwlRow r;
+        r.kind = OwlRow::Header;
+        r.label = text;
+        rows.push_back(r);
+    };
+    const auto info = [&](std::string label, std::string value, std::string help = {}) {
+        OwlRow r;
+        r.kind = OwlRow::Info;
+        r.label = std::move(label);
+        r.value = std::move(value);
+        r.help = std::move(help);
+        rows.push_back(std::move(r));
+    };
+    header(T("THIS PC", "ESTE PC"));
+    info(T("Graphics card", "Tarjeta gr\xc3\xa1""fica"), sample.gpu_name.empty() ? T("measuring...", "midiendo...") : sample.gpu_name);
+    info(T("Video memory", "Memoria de v\xc3\xad""deo"),
+         sample.vram_total_gb > 0 ? Fmt("%.1f / %.1f GB", sample.vram_used_gb, sample.vram_total_gb) : "n/a");
+    info("RAM", sample.ram_total_gb > 0 ? Fmt("%.1f / %.1f GB", sample.ram_used_gb, sample.ram_total_gb) : "n/a");
+    header(T("PICTURE", "IMAGEN"));
+    info(T("Window", "Ventana"), Fmt("%d x %d", s.window_width.load(), s.window_height.load()));
+    info(T("Game image", "Imagen del juego"), Fmt("%d x %d", s.image_width.load(), s.image_height.load()));
+    info(T("3D scene", "Escena 3D"), Fmt("%d x %d", s.active_render_width.load(), s.active_render_height.load()));
+    {
+        const char* name = UpscalerLabel(s.upscaler);
+        info(T("Upscaler", "Escalado"), *name ? name : T("Off", "No"));
+    }
+    info("DLSS", s.dlss_supported ? T("available", "disponible")
+                 : s.dlss_problem.load() ? std::string(s.dlss_problem.load())
+                                         : std::string(T("not available", "no disponible")));
+    info("FSR 4", s.fsr4_supported ? T("available", "disponible")
+                  : s.fsr4_problem.load() ? std::string(s.fsr4_problem.load())
+                                          : std::string(T("not available", "no disponible")));
+    info(T("Frame generation", "Generaci\xc3\xb3n de fotogramas"),
+         s.frame_gen_problem.load() ? std::string(s.frame_gen_problem.load())
+                                    : std::string(Gow3Settings::FrameGenName(s.frame_gen)));
+    header(T("PACING", "RITMO"));
+    info("FPS", Fmt("%.0f (%s %s)", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f, T("limit", "l\xc3\xadmite"),
+                    s.fps_limit ? std::to_string(s.fps_limit.load()).c_str() : T("none", "ninguno")));
+    {
+        static const char* const modes[] = {"Auto", "VSync (FIFO)", "Mailbox", "Immediate"};
+        info(T("Present mode", "Modo de presentaci\xc3\xb3n"), modes[std::clamp(s.present_mode_used.load(), 0, 3)]);
+    }
+    info("NVIDIA Reflex", s.reflex_supported ? (s.reflex ? T("on", "activado") : T("off", "desactivado"))
+                                             : T("not supported", "no compatible"));
+    info("HDR", s.hdr_available ? (s.hdr_output ? T("on", "activado") : T("available, off", "disponible, desactivado"))
+                                : T("display without HDR10", "pantalla sin HDR10"));
+    header(T("FILES", "ARCHIVOS"));
+    {
+        const char* path = std::getenv("GOW3_CONFIG");
+        info(T("Settings file", "Archivo de ajustes"), path && *path ? path : "gow3.ini",
+             T("Shared by the launcher and this page.", "Compartido por el launcher y esta p\xc3\xa1gina."));
+    }
+    return rows;
+}
+
+void OwlLegendGlyph(ImDrawList* draw, ImFont* font, ImVec2 at, float u, int which, float alpha) {
+    const float fs = 18.0f * u;
+    // which: 0 accept, 1 back, 2 change (left/right)
+    const ImU32 white = WithAlpha(OwlColor::White, alpha);
+    const float r = 15.0f * u;
+    const ImVec2 c(at.x + r, at.y + r);
+    if (owl_last_pad) {
+        static const char* style = std::getenv("GOW3_GLYPHS");
+        const bool xbox = style && !std::strcmp(style, "xbox");
+        if (which == 2) {  // D-pad left/right
+            draw->AddTriangleFilled(ImVec2(c.x - r, c.y), ImVec2(c.x - r * 0.35f, c.y - r * 0.6f),
+                                    ImVec2(c.x - r * 0.35f, c.y + r * 0.6f), white);
+            draw->AddTriangleFilled(ImVec2(c.x + r, c.y), ImVec2(c.x + r * 0.35f, c.y - r * 0.6f),
+                                    ImVec2(c.x + r * 0.35f, c.y + r * 0.6f), white);
+            return;
+        }
+        draw->AddCircle(c, r, white, 32, 2.0f * u);
+        if (xbox) {
+            const char* letter = which == 0 ? "A" : "B";
+            const ImVec2 size = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, letter);
+            draw->AddText(font, fs, ImVec2(c.x - size.x * 0.5f, c.y - size.y * 0.5f), white, letter);
+        } else if (which == 0) {  // Cross
+            const float k = r * 0.45f;
+            draw->AddLine(ImVec2(c.x - k, c.y - k), ImVec2(c.x + k, c.y + k), white, 2.5f * u);
+            draw->AddLine(ImVec2(c.x - k, c.y + k), ImVec2(c.x + k, c.y - k), white, 2.5f * u);
+        } else {  // Circle
+            draw->AddCircle(c, r * 0.5f, white, 24, 2.5f * u);
+        }
+        return;
+    }
+    // Keyboard: the game's key caps (a white outlined box with the key's name).
+    const char* key = which == 0 ? "ENTER" : which == 1 ? "ESC" : "< >";
+    const ImVec2 size = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, key);
+    const ImVec2 box(std::max(size.x + 16.0f * u, 2.0f * r), 2.0f * r);
+    draw->AddRect(at, ImVec2(at.x + box.x, at.y + box.y), white, 2.0f * u, 0, 2.0f * u);
+    draw->AddText(font, fs, ImVec2(at.x + (box.x - size.x) * 0.5f, at.y + (box.y - size.y) * 0.5f), white, key);
+}
+
+void OwlPage() {
+    auto& s = Gow3Settings::Get();
+    const int page = owl_page.load();
+    std::vector<OwlRow> rows = page == 1 ? OwlSetupRows() : OwlSettingsRows();
+    // Focus: a row that is not a header (Info rows can hold it: their help is shown).
+    const auto selectable = [&](int i) { return i >= 0 && i < int(rows.size()) && rows[size_t(i)].kind != OwlRow::Header; };
+    if (!selectable(owl_focus)) {
+        int i = std::clamp(owl_focus, 0, int(rows.size()) - 1);
+        while (i < int(rows.size()) && !selectable(i)) ++i;
+        if (i >= int(rows.size())) {
+            i = 0;
+            while (i < int(rows.size()) && !selectable(i)) ++i;
+        }
+        owl_focus = i;
+    }
+    const ImGuiIO& io = ImGui::GetIO();
+    const auto pressed = [](ImGuiKey a, ImGuiKey b, bool repeat = true) {
+        return ImGui::IsKeyPressed(a, repeat) || ImGui::IsKeyPressed(b, repeat);
+    };
+    const auto move_focus = [&](int step) {
+        int i = owl_focus;
+        for (int n = 0; n < int(rows.size()); ++n) {
+            i += step;
+            if (i < 0 || i >= int(rows.size())) return;
+            if (selectable(i)) {
+                owl_focus = i;
+                return;
+            }
+        }
+    };
+    const auto change = [&](OwlRow& row, int step) {
+        if (row.kind != OwlRow::Choice || !row.set || row.options.empty()) return;
+        const int next = std::clamp(row.index + step, 0, int(row.options.size()) - 1);
+        if (next != row.index) {
+            row.set(next);
+            row.index = next;
+        }
+    };
+    bool close = false;
+    if (pressed(ImGuiKey_GamepadDpadDown, ImGuiKey_DownArrow)) move_focus(1);
+    if (pressed(ImGuiKey_GamepadDpadUp, ImGuiKey_UpArrow)) move_focus(-1);
+    if (selectable(owl_focus)) {
+        OwlRow& row = rows[size_t(owl_focus)];
+        if (pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_RightArrow)) change(row, 1);
+        if (pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_LeftArrow)) change(row, -1);
+        if (pressed(ImGuiKey_GamepadFaceDown, ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) {
+            if (row.kind == OwlRow::Action && row.enabled && row.act) {
+                row.act();
+            } else if (row.kind == OwlRow::Choice && !row.options.empty()) {
+                change(row, row.index + 1 < int(row.options.size()) ? 1 : -row.index);
+            }
+        }
+    }
+    if (pressed(ImGuiKey_GamepadFaceRight, ImGuiKey_Escape, false)) {
+        close = true;
+    }
+    if (io.MouseWheel != 0.0f) move_focus(io.MouseWheel < 0.0f ? 1 : -1);
+
+    // Geometry: Killzone lays its menus out at 1920x1080, centred (letterboxed on other shapes).
+    const ImVec2 display = io.DisplaySize;
+    const float u = std::min(display.x / 1920.0f, display.y / 1080.0f);
+    const ImVec2 origin((display.x - 1920.0f * u) * 0.5f, (display.y - 1080.0f * u) * 0.5f);
+    const auto P = [&](float x, float y) { return ImVec2(origin.x + x * u, origin.y + y * u); };
+    const float alpha = std::clamp(float(OwlNowMs() - owl_opened_ms) / 150.0f, 0.0f, 1.0f);
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(display);
+    ImGui::Begin("##owl_page", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoNav |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImFont* font = owl_font ? owl_font : ImGui::GetFont();
+    const auto text = [&](float x, float y, float size, ImU32 color, const std::string& t, float wrap = 0.0f) {
+        draw->AddText(font, size * u, P(x, y), WithAlpha(color, alpha), t.c_str(), nullptr, wrap * u);
+    };
+    const auto text_width = [&](float size, const std::string& t) {
+        return font->CalcTextSizeA(size * u, FLT_MAX, 0.0f, t.c_str()).x / u;
+    };
+    const auto rect = [&](float x0, float y0, float x1, float y1, ImU32 color) {
+        draw->AddRectFilled(P(x0, y0), P(x1, y1), WithAlpha(color, alpha));
+    };
+    const auto line = [&](float x0, float y0, float x1, float y1, ImU32 color, float width = 1.5f) {
+        draw->AddLine(P(x0, y0), P(x1, y1), WithAlpha(color, alpha), width * u);
+    };
+    // The game's "anchor" lines: a thin top line with short ticks, as on its panels.
+    const auto anchors = [&](float x0, float y0, float x1) {
+        line(x0, y0, x1, y0, OwlColor::Line);
+        line(x0, y0, x0, y0 + 8, OwlColor::Line);
+        line(x1, y0, x1, y0 + 8, OwlColor::Line);
+    };
+
+    const float left = 420.0f, width = 1080.0f;
+    // Title bar (the tab box of the game's Options: 1080 x 92 at y 110).
+    rect(left, 110, left + width, 202, OwlColor::Header);
+    anchors(left - 10, 104, left + width + 10);
+    text(left + 30, 122, 46, OwlColor::CyanText, "OWL");
+    text(left + 30 + text_width(46, "OWL") + 18, 140, 26, OwlColor::White,
+         page == 1 ? T("Check my setup", "Revisar mi equipo") : T("PC port settings", "Ajustes del port de PC"));
+    text(left + width - 30 - text_width(20, "Killzone Shadow Fall OWL"), 150, 20, OwlColor::Grey, "Killzone Shadow Fall OWL");
+
+    // Rows: 1080 wide, the caption panel (510) and the value panel (560) as in the game's lists.
+    const float top = 222.0f, row_h = 74.0f, header_h = 44.0f, bottom = 870.0f;
+    std::vector<float> ys(rows.size());
+    float y = 0.0f;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        ys[i] = y;
+        y += rows[i].kind == OwlRow::Header ? header_h : row_h;
+    }
+    const float total = y, view = bottom - top;
+    float want = owl_scroll;
+    if (selectable(owl_focus)) {
+        const float fy = ys[size_t(owl_focus)];
+        if (fy - want < 0.0f) want = fy - (owl_focus > 0 && rows[size_t(owl_focus - 1)].kind == OwlRow::Header ? header_h : 0.0f);
+        if (fy + row_h - want > view) want = fy + row_h - view;
+    }
+    want = std::clamp(want, 0.0f, std::max(0.0f, total - view));
+    owl_scroll += (want - owl_scroll) * std::min(1.0f, io.DeltaTime * 18.0f);
+    if (std::abs(want - owl_scroll) < 0.5f) owl_scroll = want;
+    draw->PushClipRect(P(left - 20, top - 4), P(left + width + 20, bottom), true);
+    const ImVec2 mouse = io.MousePos;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        OwlRow& row = rows[i];
+        const float ry = top + ys[i] - owl_scroll;
+        if (ry > bottom || ry + row_h < top - 4) continue;
+        if (row.kind == OwlRow::Header) {
+            text(left + 8, ry + 10, 22, OwlColor::Grey, row.label);
+            line(left + 8 + text_width(22, row.label) + 14, ry + 24, left + width, ry + 24, OwlColor::Line, 1.0f);
+            continue;
+        }
+        const bool focused = int(i) == owl_focus;
+        // Mouse: hovering a row focuses it; a click on the value's arrows or the caption acts.
+        const ImVec2 a = P(left, ry), b = P(left + width, ry + row_h - 6);
+        if (mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y && mouse.y < P(0, bottom).y &&
+            (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)) {
+            owl_focus = int(i);
+        }
+        if (focused && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && mouse.y >= a.y && mouse.y < b.y) {
+            const float mx = (mouse.x - origin.x) / u;
+            if (row.kind == OwlRow::Choice && mx >= left + 520) {
+                change(row, mx < left + 520 + 280 ? -1 : 1);
+            } else if (row.kind == OwlRow::Action && row.enabled && row.act) {
+                row.act();
+            }
+        }
+        rect(left, ry, left + width, ry + row_h - 6, OwlColor::Panel);
+        anchors(left, ry, left + 510);
+        anchors(left + 520, ry, left + width);
+        // Caption button (440 x 50): the cyan bar when focused, slate with cyan text otherwise.
+        const float bx = left + 14, by = ry + 10, bw = 482, bh = 48;
+        const bool active = row.enabled && row.status != OwlStatus::Unavailable;
+        if (focused) {
+            rect(bx, by, bx + bw, by + bh, OwlColor::Cyan);
+            text(bx + 20, by + 9, 27, OwlColor::FocusText, row.label);
+        } else {
+            rect(bx, by, bx + bw, by + bh, OwlColor::Slate);
+            line(bx, by + 4, bx, by + bh - 4, OwlColor::CyanText, 2.0f);
+            line(bx + bw, by + 4, bx + bw, by + bh - 4, OwlColor::CyanText, 2.0f);
+            text(bx + 20, by + 9, 27, active ? OwlColor::CyanText : OwlColor::Dim, row.label);
+        }
+        // Value panel (560): "< value >" for choices, text for the others; the status under it.
+        const float vx = left + 520, vw = 560;
+        std::string value = row.kind == OwlRow::Choice ? row.options[size_t(row.index)] : row.value;
+        const float vsize = 25.0f;
+        float vwidth = text_width(vsize, value);
+        if (row.kind == OwlRow::Choice) {
+            const ImU32 arrow = focused ? OwlColor::White : OwlColor::Dim;
+            const float cy = ry + 26;
+            if (row.index > 0) {
+                draw->AddTriangleFilled(P(vx + 24, cy), P(vx + 38, cy - 10), P(vx + 38, cy + 10), WithAlpha(arrow, alpha));
+            }
+            if (row.index + 1 < int(row.options.size())) {
+                draw->AddTriangleFilled(P(vx + vw - 24, cy), P(vx + vw - 38, cy - 10), P(vx + vw - 38, cy + 10),
+                                        WithAlpha(arrow, alpha));
+            }
+            text(vx + (vw - vwidth) * 0.5f, ry + 11, vsize, active ? OwlColor::White : OwlColor::Dim, value);
+        } else {
+            const float max_w = vw - 30;
+            while (vwidth > max_w && value.size() > 4) {  // long paths: keep the end
+                value = "..." + value.substr(std::min(value.size(), size_t(8)));
+                vwidth = text_width(vsize - 3, value);
+            }
+            text(vx + 14, ry + 11, row.kind == OwlRow::Action ? 21.0f : vsize - 3,
+                 row.kind == OwlRow::Action ? OwlColor::Grey : OwlColor::White, value);
+        }
+        if (const char* status = StatusText(row.status); *status) {
+            const ImU32 color = row.status == OwlStatus::Pending ? OwlColor::Amber
+                                : row.status == OwlStatus::Live ? WithAlpha(OwlColor::CyanText, 0.7f)
+                                                                : OwlColor::Dim;
+            const float sw = text_width(17, status);
+            text(row.kind == OwlRow::Choice ? vx + (vw - sw) * 0.5f : vx + 14, ry + 42, 17, color, status);
+        }
+    }
+    draw->PopClipRect();
+    // Scroll hints.
+    if (owl_scroll > 1.0f) {
+        draw->AddTriangleFilled(P(960, top - 12), P(950, top - 2), P(970, top - 2), WithAlpha(OwlColor::Line, alpha));
+    }
+    if (owl_scroll + view < total - 1.0f) {
+        draw->AddTriangleFilled(P(960, bottom + 12), P(950, bottom + 2), P(970, bottom + 2), WithAlpha(OwlColor::Line, alpha));
+    }
+    // Help of the focused row (the game shows descriptions in the panel beside the caption).
+    rect(left, 888, left + width, 968, OwlColor::Panel);
+    anchors(left, 888, left + width);
+    if (selectable(owl_focus)) {
+        text(left + 20, 900, 21, OwlColor::White, rows[size_t(owl_focus)].help, width - 40);
+    }
+    // Legend bar (bottom line and button prompts, as on every page of the game).
+    line(60, 1000, 1860, 1000, OwlColor::Line, 1.5f);
+    float lx = 1860;
+    const auto legend = [&](int which, const char* label) {
+        const float lw = text_width(24, label);
+        lx -= lw;
+        text(lx, 1020, 24, OwlColor::White, label);
+        float glyph_w = 30;
+        if (!owl_last_pad) {
+            const char* key = which == 0 ? "ENTER" : which == 1 ? "ESC" : "< >";
+            glyph_w = std::max(text_width(18, key) + 16, 30.0f);
+        }
+        lx -= glyph_w + 12;
+        OwlLegendGlyph(draw, font, P(lx, 1017), u, which, alpha);
+        lx -= 40;
+    };
+    legend(1, T("Back", "Atr\xc3\xa1s"));
+    if (page == 0) {
+        legend(2, T("Change", "Cambiar"));
+    }
+    if (selectable(owl_focus) && rows[size_t(owl_focus)].kind == OwlRow::Action) {
+        legend(0, T("Select", "Seleccionar"));
+    }
+    ImGui::End();
+    (void)s;
+    if (close) {
+        CloseOwlPage();
+    }
+}
+
 // The game's text dialog: what is typed, and how to finish (keyboard or controller).
 void TextEntryBox() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -2013,6 +2714,14 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
     font_config.FontDataOwnedByAtlas = false;
     io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(gow3_font_ttf),
                                    int(gow3_font_ttf_end - gow3_font_ttf), 18.0f, &font_config);
+#ifdef _WIN32
+    // OWL page: Noto Sans (the port's stand-in for the PS4 system font), closer to the game's menus.
+    ImFontConfig owl_config;
+    owl_config.FontDataOwnedByAtlas = false;
+    owl_font = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(gow3_system_font_ttf),
+                                              int(gow3_system_font_ttf_end - gow3_system_font_ttf), 18.0f,
+                                              &owl_config);
+#endif
 
     const vk::Instance vk_instance = instance.GetInstance();
     ImGui_ImplVulkan_LoadFunctions(
@@ -2227,7 +2936,7 @@ bool HandleEvent(const SDL_Event& event) {
         return true;
     }
     ImGuiIO& io = ImGui::GetIO();
-    const bool is_open = menu_open || quick_open;
+    const bool is_open = menu_open || quick_open || owl_page >= 0;
     // Insert / R3+L2: the settings menu (from the quick menu too); Esc closes either.
     const auto toggle_menu = [] {
         if (quick_open) {
@@ -2261,14 +2970,17 @@ bool HandleEvent(const SDL_Event& event) {
                 toggle_menu();
             } else if (quick_open) {
                 SetQuickOpen(false);
+            } else if (menu_open) {
+                SetOpen(false); // back to the OWL page when it is open under the menu
             } else {
-                SetOpen(false);
+                CloseOwlPage();
             }
             return true;
         }
         if (!is_open) {
             return false;
         }
+        owl_last_pad = false;
         io.AddKeyEvent(ImGuiMod_Ctrl, (event.key.mod & SDL_KMOD_CTRL) != 0);
         io.AddKeyEvent(ImGuiMod_Shift, (event.key.mod & SDL_KMOD_SHIFT) != 0);
         io.AddKeyEvent(ImGuiMod_Alt, (event.key.mod & SDL_KMOD_ALT) != 0);
@@ -2305,6 +3017,7 @@ bool HandleEvent(const SDL_Event& event) {
         if (!is_open) {
             return false;
         }
+        owl_last_pad = true;
         if (const ImGuiKey key = KeyFromGamepad(button); key != ImGuiKey_None) {
             io.AddKeyEvent(key, down);
         }
@@ -2319,6 +3032,23 @@ bool HandleEvent(const SDL_Event& event) {
                 return true;
             }
             l2_down = down;
+        }
+        // OWL page: the left stick moves like the D-pad (as in the game's own menus).
+        if (owl_page >= 0 && !menu_open && !quick_open &&
+            (event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX || event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY)) {
+            const bool x = event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX;
+            int& held = x ? owl_stick_x : owl_stick_y;
+            const int v = event.gaxis.value;
+            const int dir = v > 20000 ? 1 : v < -20000 ? -1 : (std::abs(v) < 12000 ? 0 : held);
+            if (dir != held) {
+                const ImGuiKey neg = x ? ImGuiKey_GamepadDpadLeft : ImGuiKey_GamepadDpadUp;
+                const ImGuiKey pos = x ? ImGuiKey_GamepadDpadRight : ImGuiKey_GamepadDpadDown;
+                if (held) io.AddKeyEvent(held < 0 ? neg : pos, false);
+                if (dir) io.AddKeyEvent(dir < 0 ? neg : pos, true);
+                held = dir;
+            }
+            owl_last_pad = true;
+            return true;
         }
         return false;
     }
@@ -2335,6 +3065,7 @@ bool HandleEvent(const SDL_Event& event) {
         if (!is_open) {
             return false;
         }
+        owl_last_pad = false;
         const float density = PixelDensity(event.motion.windowID);
         io.AddMousePosEvent(event.motion.x * density, event.motion.y * density);
         return true;
@@ -2397,13 +3128,31 @@ void SetLoadingStage(const char* stage) {
 
 bool Visible() {
     const auto& s = Gow3Settings::Get();
-    return initialized && (loading || background_total || menu_open || quick_open || text_entry_active ||
+    return initialized && (loading || background_total || menu_open || quick_open || owl_page >= 0 || text_entry_active ||
                            choice_active || choice_retiring || s.show_fps || NoticeActive() || HintActive() ||
                            toast_active || Gow3Trophy::HasToast());
 }
 
 bool CapturesInput() {
-    return menu_open || quick_open || text_entry_active || choice_active;
+    return menu_open || quick_open || owl_page >= 0 || text_entry_active || choice_active;
+}
+
+void OpenOwlPage(int page) {
+    std::scoped_lock lock{imgui_mutex};
+    if (!initialized) {
+        return;
+    }
+    owl_focus = 0;
+    owl_scroll = 0.0f;
+    owl_stick_x = owl_stick_y = 0;
+    owl_opened_ms = OwlNowMs();
+    owl_page = page == 1 ? 1 : 0;
+    std::printf("OWL menu: OWL page opened (%s)\n", page == 1 ? "Check my setup" : "settings");
+    std::fflush(stdout);
+}
+
+bool TakeOwlBackTap() {
+    return OwlNowMs() < owl_back_tap_until.load();
 }
 
 void OpenQuickMenu() {
@@ -2654,13 +3403,15 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     if (loading) {
         LoadingScreen();
     }
-    io.MouseDrawCursor = menu_open || quick_open;
+    io.MouseDrawCursor = menu_open || quick_open || owl_page >= 0;
     if (menu_open) {
         Menu();
     } else if (quick_open) {
         QuickMenu();
+    } else if (owl_page >= 0) {
+        OwlPage();
     }
-    if (!menu_open && !quick_open) {
+    if (!menu_open && !quick_open && owl_page < 0) {
         QuickHint();
     }
     if (Gow3Settings::Get().show_fps && !menu_open) {
