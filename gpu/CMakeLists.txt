@@ -492,6 +492,10 @@ add_executable(graphics-settings-test EXCLUDE_FROM_ALL ../tests/test_graphics_se
     shim/gow3_settings.cpp)
 target_include_directories(graphics-settings-test PRIVATE shim)
 target_compile_options(graphics-settings-test PRIVATE -UNDEBUG)
+add_executable(settings-save-keys-test EXCLUDE_FROM_ALL ../tests/test_settings_save_keys.cpp
+    shim/gow3_settings.cpp)
+target_include_directories(settings-save-keys-test PRIVATE shim)
+target_compile_options(settings-save-keys-test PRIVATE -UNDEBUG)
 add_executable(bindings-test EXCLUDE_FROM_ALL ../tests/test_bindings.cpp shim/gow3_settings.cpp)
 target_include_directories(bindings-test PRIVATE shim)
 target_compile_options(bindings-test PRIVATE -UNDEBUG)
