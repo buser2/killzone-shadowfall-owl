@@ -241,6 +241,10 @@ TEXTS = {
                     '10 GB.',
         'disk_full': 'Quedan solo {free} libres en la unidad de OWL: la caché y las partidas pueden fallar.',
         'disk_fix': 'Libera espacio en esa unidad o mueve OWL a otra.',
+        'cpuinfo_title': 'Procesador y memoria',
+        'cpu_counts': '{cores} núcleos / {threads} hilos',
+        'cpu_threads': '{threads} hilos',
+        'cpu_memory': '{ram} GB de RAM, {free} GB de memoria virtual libre',
         'warmup_title': 'Precompilación de shaders',
         'warmup_skip': 'Ahora hay poca memoria libre ({free} GB). La precompilación de shaders se omitirá, así que el juego puede '
                        'dar más tirones la primera vez que pases por cada zona. No impide que el juego funcione. Cerrar otros '
@@ -456,6 +460,10 @@ TEXTS = {
         'disk_low': '{free} free on the OWL drive; the shader cache can grow to about 10 GB.',
         'disk_full': 'Only {free} free on the OWL drive: the cache and your saves can fail.',
         'disk_fix': 'Free up space on that drive or move OWL to another one.',
+        'cpuinfo_title': 'Processor and memory',
+        'cpu_counts': '{cores} cores / {threads} threads',
+        'cpu_threads': '{threads} threads',
+        'cpu_memory': '{ram} GB RAM, {free} GB free virtual memory',
         'warmup_title': 'Shader warm-up',
         'warmup_skip': 'Free memory is low right now ({free} GB). The shader warm-up will be skipped, so the game may stutter '
                        'more the first time through each area. It will not stop the game from running. Closing other '
@@ -1297,6 +1305,68 @@ def is_hybrid_cpu():
     return len(classes) > 1
 
 
+def cpu_info():
+    """{'name', 'cores', 'threads'} of this PC's processor (Windows: the registry's ProcessorNameString and
+    GetLogicalProcessorInformationEx); fields it cannot read are '' / 0. Never raises."""
+    info = {'name': '', 'cores': 0, 'threads': os.cpu_count() or 0}
+    if os.name != 'nt':
+        return info
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'HARDWARE\DESCRIPTION\System\CentralProcessor\0') as key:
+            info['name'] = ' '.join(str(winreg.QueryValueEx(key, 'ProcessorNameString')[0]).split())
+    except (OSError, ImportError, ValueError):
+        pass
+    try:
+        kernel32 = ctypes.WinDLL('kernel32')
+        query = kernel32.GetLogicalProcessorInformationEx
+        query.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        needed = ctypes.c_ulong()
+        query(0, None, ctypes.byref(needed))  # RelationProcessorCore
+        buffer = ctypes.create_string_buffer(needed.value or 1)
+        if query(0, buffer, ctypes.byref(needed)):
+            cores, threads, offset = 0, 0, 0
+            while offset + 8 <= needed.value:
+                size = ctypes.c_uint32.from_buffer(buffer, offset + 4).value
+                if not size:
+                    break
+                groups = ctypes.c_uint16.from_buffer(buffer, offset + 8 + 22).value  # PROCESSOR_RELATIONSHIP.GroupCount
+                for g in range(groups):
+                    mask = ctypes.c_uint64.from_buffer(buffer, offset + 8 + 24 + 16 * g).value  # GROUP_AFFINITY.Mask
+                    threads += bin(mask).count('1')
+                cores += 1
+                offset += size
+            if cores:
+                info['cores'], info['threads'] = cores, threads
+    except (OSError, AttributeError, ValueError, TypeError):
+        pass
+    return info
+
+
+def cpu_line(core, info=None, memory=None):
+    """The one 'CPU' line of the report: model, cores / threads, RAM and free commit (what is unknown is left out)."""
+    info = cpu_info() if info is None else info
+    if memory is None:
+        try:
+            import guest_memory
+            memory = guest_memory.memory_status()
+        except Exception:  # noqa: BLE001
+            memory = None
+    parts = [info.get('name') or '?']
+    if info.get('cores') and info.get('threads'):
+        parts.append(tr(core, 'cpu_counts', cores=info['cores'], threads=info['threads']))
+    elif info.get('threads'):
+        parts.append(tr(core, 'cpu_threads', threads=info['threads']))
+    if memory:
+        parts.append(tr(core, 'cpu_memory', ram=round(memory['ram'] / 1024, 1), free=round(memory['commit_free'] / 1024, 1)))
+    return ', '.join(parts)
+
+
+def check_cpu_info(ctx):
+    """The processor and memory, as information (what players paste into issues)."""
+    return ctx.check('cpuinfo', OK, cpu_line(ctx.core))
+
+
 def check_cpu(ctx):
     if is_hybrid_cpu():
         return ctx.check('cpu', OK, ctx.t('cpu_hybrid'))
@@ -1308,7 +1378,7 @@ def check_cpu(ctx):
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_path_length, check_names,
-          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_memory, check_warmup, check_webview, check_layers, check_cpu)
+          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
 # play_warning also runs this one: its warning (never a problem) is shown before PLAY, once, and PLAY still works.

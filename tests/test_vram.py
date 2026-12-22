@@ -489,5 +489,26 @@ class WarmupTests(unittest.TestCase):
             self.assertIsNone(health.warmup_state(core))
 
 
+class CpuLineTests(unittest.TestCase):
+    def test_line_with_fake_values(self):
+        memory = {'ram': 32768, 'commit_free': 20480}
+        with mock.patch.object(core, 'LANG', 'en'):
+            line = health.cpu_line(core, {'name': 'AMD Ryzen 7 5800X3D 8-Core Processor', 'cores': 8, 'threads': 16}, memory)
+            self.assertEqual(line, 'AMD Ryzen 7 5800X3D 8-Core Processor, 8 cores / 16 threads, 32.0 GB RAM, 20.0 GB free virtual memory')
+            self.assertEqual(health.cpu_line(core, {'name': '', 'cores': 0, 'threads': 12}, {}), '?, 12 threads')
+            self.assertEqual(health.cpu_line(core, {'name': 'X', 'cores': 0, 'threads': 0}, {}), 'X')
+        with mock.patch.object(core, 'LANG', 'es'):
+            self.assertIn('núcleos / 16 hilos', health.cpu_line(core, {'name': 'X', 'cores': 8, 'threads': 16}, memory))
+
+    def test_real_reading_never_raises_and_is_in_the_report(self):
+        info = health.cpu_info()
+        self.assertEqual(set(info), {'name', 'cores', 'threads'})
+        with mock.patch.object(health.ctypes, 'WinDLL', side_effect=OSError), mock.patch('os.cpu_count', return_value=4):
+            self.assertEqual(health.cpu_info()['threads'], 4)
+        with mock.patch.object(health, 'cpu_info', return_value={'name': 'Fake CPU 9000', 'cores': 6, 'threads': 12}):
+            text = health.report_text(core)
+        self.assertIn('Fake CPU 9000, 6', text)
+
+
 if __name__ == '__main__':
     unittest.main()

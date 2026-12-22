@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
+#include <cpuid.h>
 #include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>
@@ -1673,6 +1674,37 @@ void runtime_restart(void) {
 #endif
 }
 
+/* One startup line for bug reports: "CPU: <name>, <n> cores / <m> threads" (no behaviour change). The name is
+ * the CPUID brand string, the counts come from Windows' processor core list. */
+static void owl_log_cpu(void) {
+    char name[49] = {0};
+    unsigned regs[4];
+    if (__get_cpuid_max(0x80000000, NULL) >= 0x80000004) {
+        for (unsigned i = 0; i < 3; ++i) {
+            __get_cpuid(0x80000002 + i, &regs[0], &regs[1], &regs[2], &regs[3]);
+            memcpy(name + 16 * i, regs, 16);
+        }
+    }
+    const char *start = name;
+    while (*start == ' ') ++start;
+    for (size_t n = strlen(name); n && name[n - 1] == ' '; --n) name[n - 1] = 0;
+    unsigned cores = 0, threads = 0;
+#ifdef _WIN32
+    DWORD length = 0;
+    GetLogicalProcessorInformation(NULL, &length);
+    SYSTEM_LOGICAL_PROCESSOR_INFORMATION *info = length ? malloc(length) : NULL;
+    if (info && GetLogicalProcessorInformation(info, &length)) {
+        for (DWORD i = 0; i < length / sizeof *info; ++i) {
+            if (info[i].Relationship != RelationProcessorCore) continue;
+            ++cores;
+            for (ULONG_PTR mask = info[i].ProcessorMask; mask; mask &= mask - 1) ++threads;
+        }
+    }
+    free(info);
+#endif
+    printf("CPU: %s, %u cores / %u threads\n", *start ? start : "unknown", cores, threads);
+}
+
 /* The guest code needs the PS4's instruction sets (#33, #66); GOW3_CPU_CHECK=0 skips this. A
  * missing fatal set prints STOP and returns 0; the rewritable ones go to cpu_missing_sets, named
  * in missing. */
@@ -1768,6 +1800,7 @@ int main(int argc, char **argv) {
     }
     if (!cpu_supported(missing, sizeof missing)) return 20;
     if (cpu_missing_sets) printf("CPU: missing %s\n", missing);
+    owl_log_cpu();
     /* GOW3_ISA_REWRITE=0 never rewrites, =1 rewrites every site; by default the sets the CPU lacks. */
     const char *policy = getenv("GOW3_ISA_REWRITE");
     unsigned isa_sets = policy && !strcmp(policy, "1") ? 0xffffffffu : policy && !strcmp(policy, "0") ? 0 : cpu_missing_sets;
