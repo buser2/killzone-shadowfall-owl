@@ -14,6 +14,7 @@ param(
     [Parameter(Mandatory)][string]$GameDir,
     [int[]]$Chapters = (1..10),
     [int]$MaxSections = 8,
+    [int]$FirstSection = 0,   # for the first chapter only (to resume a sweep)
     [string]$Fly = '',
     [string]$Out = '',
     [int]$LoadSeconds = 60,
@@ -45,16 +46,21 @@ Take-Lock
 try {
     foreach ($c in $Chapters) {
         $previous = ''
-        for ($s = 0; $s -lt $MaxSections; $s++) {
+        $from = if ($c -eq $Chapters[0]) { $FirstSection } else { 0 }
+        for ($s = $from; $s -lt $MaxSections; $s++) {
             $o = "$Out\c$c-s$s"
             Say "== chapter $c section $s"
             & "$repo\tools\shader_coverage.ps1" -GameDir $GameDir -Chapters "${c}:$s" -Fly $Fly -LoadSeconds $LoadSeconds -Out $o *>&1 | Out-File "$o.out"
             $log = "$o\ch$c-$s.game.log"
             if (-not (Test-Path $log)) { Say "chapter $c section $s : no log (the run failed)"; break }
+            $lv = @(Select-String -Path $log -Pattern 'levels\.single_player\.([a-z0-9_]+)\.' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Where-Object { $_ -notin 'cinematic_only_locations' } | Select-Object -Unique)
+            $keys = (Select-String -Path "$o.out" -Pattern 'new shader keys this run: (-?\d+)' | Select-Object -Last 1)
+            Add-Content "$Out\levels.tsv" ("{0}`t{1}`t{2}`t{3}" -f $c, $s, ($lv -join ','), $(if ($keys) { $keys.Matches[0].Groups[1].Value } else { '?' }))
+            Say "chapter $c section $s : levels in the log: $($lv -join ',')"
             $names = @(Select-String -Path $log -Pattern 'levels\.single_player\.[a-z0-9_]+\.(section_(?!shared)[a-z0-9_]+?)\.' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Select-Object -Unique)
             $now = ($names -join ',')
             Say "chapter $c section $s : sections in the log: $now"
-            if ($s -gt 0 -and $now -eq $previous) { Say "chapter $c ends at section $($s - 1)"; break }
+            if ($s -gt $from -and $now -eq $previous) { Say "chapter $c ends at section $($s - 1)"; break }
             $previous = $now
         }
     }
