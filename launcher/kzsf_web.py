@@ -26,6 +26,7 @@ import kzsf_health
 import kzsf_shaders
 import kzsf_trophy_page
 import kzsf_undo
+import kzsf_vram
 
 WEB_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent)) / 'web'
 if not WEB_DIR.is_dir():
@@ -45,6 +46,23 @@ WEB_TEXTS = {
         'sec_mouse': 'Mouse', 'sec_prompts': 'Interfaz', 'sec_pad': 'Mando', 'sec_pad_extra': 'Ajustes del mando',
         'sec_aiming': 'Puntería',
         'sec_compat': 'Compatibilidad',
+        'sec_vram': 'Memoria de video',
+        'vram_budget': 'Presupuesto de memoria de video',
+        'vram_budget_auto': 'Auto ({gb} GB detectados)',
+        'vram_budget_auto_shared': 'Auto (memoria compartida: sin límites)',
+        'vram_budget_auto_unknown': 'Auto (no se pudo medir: sin límites)',
+        'vram_budget_gb': '{gb} GB',
+        'vram_budget_gb_plus': '{gb} GB o más',
+        'vram_budget_help': 'Cuánta memoria de video puede contar el lanzador. Auto usa la de tu placa. Elige un valor menor si otros '
+                            'programas usan parte, o mayor si sabes que tu placa tiene más. Decide qué opciones se ofrecen y el juego lo usa para gastar menos '
+                            'memoria (límite del búfer de copia de la GPU y de la caché de texturas). Probado con 3-4 GB; por debajo de unos 3 GB no alcanza.',
+        'vram_override': 'Sé lo que hago',
+        'vram_override_help': 'Desbloquea las opciones en gris por falta de memoria de video. Pueden cerrar el juego o dar tirones; '
+                              'Jugar nunca se bloquea.',
+        'vram_line': '{name}: {gb} GB de memoria de video (nivel {tier}).',
+        'vram_line_chosen': '{name}: presupuesto elegido de {gb} GB (nivel {tier}).',
+        'vram_line_shared': '{name}: memoria compartida con el sistema; no se puede saber cuánta es de video, así que nada se pone en gris.',
+        'vram_line_unknown': 'No se pudo medir la memoria de video, así que nada se pone en gris.',
         'overlays_off': 'Desactivar overlays',
         'overlays_off_help': 'Solo para el juego: apaga las capas de Vulkan de otros programas (ReShade, RivaTuner, '
                              'grabadores). Actívalo si la pantalla se queda negra o el juego se cierra.',
@@ -190,6 +208,23 @@ WEB_TEXTS = {
         'sec_effects': 'Effects', 'sec_shaders': 'Shaders', 'sec_perf': 'Performance',
         'sec_launcher': 'Launcher', 'sec_maint': 'Maintenance', 'sec_player': 'Player', 'sec_game': 'Game',
         'sec_compat': 'Compatibility',
+        'sec_vram': 'Video memory',
+        'vram_budget': 'Video memory budget',
+        'vram_budget_auto': 'Auto ({gb} GB detected)',
+        'vram_budget_auto_shared': 'Auto (shared memory: no limits)',
+        'vram_budget_auto_unknown': 'Auto (could not measure: no limits)',
+        'vram_budget_gb': '{gb} GB',
+        'vram_budget_gb_plus': '{gb} GB or more',
+        'vram_budget_help': 'How much video memory the launcher plans with. Auto uses your card\'s. Pick less if other programs use part '
+                            'of it, or more if you know your card has more. It decides which options are offered and the game uses it to spend less '
+                            'memory (it caps the GPU copy buffers and the texture cache). Tested at 3-4 GB; below about 3 GB it is not enough.',
+        'vram_override': 'I know what I\'m doing',
+        'vram_override_help': 'Unlocks the options greyed out for lack of video memory. They can crash the game or stutter; '
+                              'Play is never blocked.',
+        'vram_line': '{name}: {gb} GB of video memory (tier {tier}).',
+        'vram_line_chosen': '{name}: budget chosen by you, {gb} GB (tier {tier}).',
+        'vram_line_shared': '{name}: memory shared with the system; the video part cannot be known, so nothing is greyed out.',
+        'vram_line_unknown': 'Could not measure the video memory, so nothing is greyed out.',
         'overlays_off': 'Turn off overlays',
         'overlays_off_help': 'For the game only: turns off other programs\' Vulkan layers (ReShade, RivaTuner, '
                              'recorders). Turn it on if the screen stays black or the game closes.',
@@ -445,6 +480,9 @@ class Api:
         self._shader_sent_rl = False
         self._ready_at = None  # when the page drew itself (time.monotonic)
         self._touched = False  # the player used the page (a call beyond opening it)
+        self._vram_late = False  # the page drew before the graphics probe answered: redraw when it does
+        self._probe_thread = threading.Thread(target=self._probe_job, daemon=True)
+        self._probe_thread.start()
 
     # -- texts and pages ----------------------------------------------------------------------
 
@@ -465,6 +503,17 @@ class Api:
             return {'type': 'select', 'key': key, 'label': t(label), 'help': t(help_key) if help_key else help_text,
                     'options': [[v, l] for v, l in zip(values, labels)], **extra}
 
+        vram = self._vram_context()
+
+        def vselect(group, key, label, values, labels, help_key=None, help_text='', **extra):
+            """select() whose options the video memory may grey out (launcher/data/vram_tiers.json)."""
+            item = select(key, label, values, labels, help_key, help_text, **extra)
+            if vram['mb'] is not None:
+                item['options'] = kzsf_vram.annotate(group, item['options'], vram['mb'], vram['source'], c.LANG,
+                                                     vram['override'])
+                item['vram_note'] = kzsf_vram.note(item['options'], vram['mb'], c.LANG, vram['override'])
+            return item
+
         def toggle(key, label, help_key=None, **extra):
             return {'type': 'toggle', 'key': key, 'label': t(label), 'help': t(help_key) if help_key else '', **extra}
 
@@ -479,8 +528,8 @@ class Api:
                        [t('mode_windowed'), t('mode_borderless'), t('mode_fullscreen')]),
                 select('window_size', 'window_size', c.WINDOW_SIZES, [s.replace('x', ' × ') for s in c.WINDOW_SIZES],
                        'window_size_help', show_if={'key': 'display_mode', 'in': ['windowed']}),
-                select('render_resolution', 'render_res', c.RENDER_RESOLUTIONS,
-                       [t('res_native'), '1440p (2560 × 1440)', '1800p (3200 × 1800)', '4K (3840 × 2160)'],
+                vselect('render_resolution', 'render_resolution', 'render_res', c.RENDER_RESOLUTIONS,
+                       [t('res_720p'), t('res_native'), '1440p (2560 × 1440)', '1800p (3200 × 1800)', '4K (3840 × 2160)'],
                        'render_res_help'),
                 select('ultrawide', 'ultrawide', c.ULTRAWIDE,
                        [t('ultrawide_off')] + [f"{s.replace('x', ' × ')} · {aspects[s]}" for s in c.ULTRAWIDE[1:]],
@@ -505,11 +554,16 @@ class Api:
         graphics = {'id': 'graphics', 'icon': 'image', 'title': t('tab_graphics'), 'note': t('graphics_note'),
                     'sections': [
             {'title': t('graphics_preset'), 'items': [
-                select('graphics_preset', 'graphics_preset', c.GRAPHICS_PRESETS, t('gp_labels'), None,
-                       help_text=t('graphics_preset_help', gpu=self._card_text())),
+                vselect('graphics_preset', 'graphics_preset', 'graphics_preset', c.GRAPHICS_PRESETS, t('gp_labels'), None,
+                        help_text=t('graphics_preset_help', gpu=self._card_text())),
+            ]},
+            {'title': t('sec_vram'), 'help': vram['line'], 'items': [
+                select('vram_budget', 'vram_budget', ['auto'] + [str(mb) for mb in vram['choices']], vram['labels'],
+                       help_text=t('vram_budget_help')),
+                toggle('vram_override', 'vram_override', 'vram_override_help'),
             ]},
             {'title': t('sec_upscaling'), 'subtitle': t('sec_upscaling_sub'), 'items': [
-                select('res_method', 'res_method', c.RES_METHODS,
+                vselect('res_method', 'res_method', 'res_method', c.RES_METHODS,
                        [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss')],
                        help_text=t('res_method_help', pick=self._suggested_method())),
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
@@ -517,11 +571,11 @@ class Api:
                 select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
                        [t('uq_full'), t('uq_native'), t('uq_quality'), t('uq_balanced'), t('uq_performance'), t('uq_ultra')],
                        'upscale_quality_help'),
-                select('frame_gen', 'frame_gen', c.FRAME_GENS,
+                vselect('frame_gen', 'frame_gen', 'frame_gen', c.FRAME_GENS,
                        [t('frame_gen_off'), t('frame_gen_fsr3'), t('frame_gen_dlss')], 'frame_gen_help'),
                 # Only DLSS makes more than one frame; the card decides how many choices there are, and
                 # a card with only 2x gets the one choice, greyed.
-                select('frame_gen_multiplier', 'frame_gen_multiplier',
+                vselect('frame_gen_multiplier', 'frame_gen_multiplier', 'frame_gen_multiplier',
                        c.FRAME_GEN_MULTIPLIERS[:c.frame_gen_max(self._card()) - 1],
                        [f'{m}x' for m in c.FRAME_GEN_MULTIPLIERS[:c.frame_gen_max(self._card()) - 1]],
                        help_text=t('frame_gen_multiplier_help' if c.frame_gen_max(self._card()) > 2
@@ -693,7 +747,7 @@ class Api:
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
                     'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
-                    'launcher_browser'):
+                    'launcher_browser', 'vram_override'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
         values['ultrawide'] = s.get('ultrawide') if s.get('ultrawide') in c.ULTRAWIDE else 'off'
@@ -761,7 +815,8 @@ class Api:
                 'fsr4_ready': not self._core.kzsf_fsr4.missing(c.FSR4_DIR),
                 'texpack': self._texpack_view,
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
-                'dlc': self._dlc(), 'trophy': self._trophy(),
+                'dlc': self._dlc(), 'trophy': self._trophy(), 'vram': self._vram_view(),
+                'warmup': kzsf_health.warmup_note(c),
                 'online': self.online_info(), 'health': self._health, 'shader': self._shader_view()}
 
     # -- check my setup (kzsf_health.py) -------------------------------------------------------
@@ -797,6 +852,15 @@ class Api:
             if value:
                 self._shader_refresh()
             return {'values': self._values(), 'shader': self._shader_view()}
+        if key in ('vram_budget', 'vram_override'):
+            # The greyed-out options depend on both: the page gets every page again.
+            if key == 'vram_budget':
+                self._graphics[key] = kzsf_vram.normalize_budget(value)
+                c.save_graphics({key: self._graphics[key]})
+            else:
+                self._settings[key] = bool(value)
+                c.save_launcher(self._settings)
+            return {'values': self._values(), 'pages': self._pages(), 'vram': self._vram_view()}
         if key == 'graphics_preset':
             value = value if value in c.GRAPHICS_PRESETS else 'custom'
             graphics, _ = c.apply_preset(value, self._settings, self._card())
@@ -835,10 +899,73 @@ class Api:
         c.save_launcher(self._settings)
         return {'values': self._values()} if custom else value
 
-    def _card(self):
+    def _probe_job(self):
+        """Background: the graphics probe (kzsf_health.query_vulkan in a child process). A page that drew before it
+        answered used the launcher's own guess (nvidia-smi / registry): draw it again with the real numbers."""
+        kzsf_health.gpu_info(self._core)
+        if self._vram_late and self._window is not None:
+            self._vram_late = False
+            self._emit('state', self.get_state())
+
+    def _vram_info(self, wait=0.0):
+        """kzsf_vram.detect() of this PC: from the probe when it has answered (waiting up to `wait` seconds),
+        else from the launcher's own guess, which is not cached (the probe's answer replaces it)."""
+        probe = kzsf_health.probe_result()
+        if probe is None and wait:
+            self._probe_thread.join(wait)
+            probe = kzsf_health.probe_result()
+        if probe is None:
+            self._vram_late = True
+            probe = kzsf_health.probe_result()  # it may have answered just now: _probe_job then saw no late flag
+            if probe is not None:
+                self._vram_late = False
+        if probe is None:
+            return kzsf_vram.detect([], self._card_raw())
+        if not hasattr(self, '_vram_cache'):
+            self._vram_cache = kzsf_vram.detect(probe.get('devices', []), self._card_raw(), probe.get('error', ''))
+        return self._vram_cache
+
+    def _card_raw(self):
         if not hasattr(self, '_card_cache'):
             self._card_cache = self._core.graphics_card()
         return self._card_cache
+
+    def _vram_context(self, wait=3.0):
+        """What the pages need to grey options out: the MB the launcher plans with (None: nothing greyed out), where
+        it comes from, the override, the budget choices and their labels, and the one-line description."""
+        c, t = self._core, self._t
+        info = self._vram_info(wait)
+        setting = self._graphics.get('vram_budget', 'auto')
+        mb, source = kzsf_vram.budget_mb(setting, info)
+        info_line = kzsf_vram.summary(info, setting, c.LANG, self._settings.get('vram_override', False))
+        choices = kzsf_vram.load_table()['budget_choices_mb']
+        if source == 'detected':
+            auto = t('vram_budget_auto', gb=kzsf_vram.gb_text(mb))
+        else:
+            auto = t('vram_budget_auto_shared' if info['kind'] == 'integrated' else 'vram_budget_auto_unknown')
+        labels = [auto] + [t('vram_budget_gb_plus' if mb_ == choices[-1] else 'vram_budget_gb', gb=kzsf_vram.gb_text(mb_))
+                           for mb_ in choices]
+        name = info['name'] or '?'
+        if mb is None:
+            line = t('vram_line_shared', name=name) if info['kind'] == 'integrated' else t('vram_line_unknown')
+        else:
+            line = t('vram_line_chosen' if source == 'chosen' else 'vram_line', name=name, gb=info_line['gb'],
+                     tier=info_line['tier'] or '-')
+        return {'mb': mb, 'source': source, 'override': bool(self._settings.get('vram_override', False)),
+                'choices': choices, 'labels': labels, 'line': line, 'info': info, 'tier': info_line['tier']}
+
+    def _vram_view(self):
+        v = self._vram_context(0)
+        return {'mb': v['mb'], 'source': v['source'], 'kind': v['info']['kind'], 'tier': v['tier'], 'line': v['line']}
+
+    def _card(self):
+        """(name, MB) the launcher plans with: the name of the card, the video memory of the detected card or of
+        the player's budget (0 for shared / unknown memory: Auto then picks Medium, nothing is greyed out)."""
+        name, _ = self._card_raw()
+        info = self._vram_info()
+        mb, _ = kzsf_vram.budget_mb(self._graphics.get('vram_budget', 'auto'), info)
+        # The name of the card the game picks (Vulkan), the one the size belongs to.
+        return (info['name'] if info['source'] == 'vulkan' and info['name'] else name, mb or 0)
 
     def _suggested_method(self):
         """The upscaler Auto picks for this graphics card, as its menu label."""
@@ -848,7 +975,7 @@ class Api:
 
     def _card_text(self):
         name, mb = self._card()
-        return f'{name}, {round(mb / 1024)} GB' if name else '?'
+        return (f'{name}, {kzsf_vram.gb_text(mb)} GB' if mb else name) if name else '?'
 
     def assign_key(self, name, key):
         """The capture of the page: a key serves one button, whichever had it gets this one's old key."""

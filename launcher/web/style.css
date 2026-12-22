@@ -159,6 +159,13 @@ button, select, input { font: inherit; color: inherit; }
   border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg);
   pointer-events: none; }
 select option { background: #1a252d; color: var(--text); }
+/* Options the video memory cannot carry (kzsf_vram): greyed out and not pickable, or tight / unlocked in red. */
+select option.vram-off, select option:disabled { color: #6f7f8b; }
+select option.vram-warn { color: #ff9a8f; }
+.status-col { flex: 1; min-width: 0; }
+.status-col .status { flex: none; }
+.warmup-note { margin-top: 4px; font-size: 12px; line-height: 1.35; color: #d9a35a; }
+.vram-note { margin-top: 5px; font-size: 12px; line-height: 1.35; color: #d9a35a; }
 
 /* toggle */
 .switch { position: relative; width: 44px; height: 26px; flex: none; cursor: pointer; }

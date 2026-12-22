@@ -168,13 +168,18 @@ def main():
     # FSR / DLSS reach the output. No resolution patch: it shrank the UI and movies too.
     render_res = env.get('GOW3_RENDER_RES', '')
     if render_res and render_res != '1920x1080':
+        graphics = dict(graphics, render_resolution='native')
         print(f"Graphics: scene at {render_res}, output {env['GOW3_OUTPUT_RES']} by the upscaler", flush=True)
     elif env['GOW3_OUTPUT_RES'] != '1920x1080':
         env.pop('GOW3_RENDER_RES', None)
+        graphics = dict(graphics, render_resolution='native')
         print(f"Graphics: output {env['GOW3_OUTPUT_RES']} by the port (game at 1080p)", flush=True)
     else:
         env.pop('GOW3_RENDER_RES', None)
     env.update(graphics_options.environment(graphics))
+    if graphics.get('vram_budget', 'auto') != 'auto':
+        print(f"Graphics: video memory budget {graphics['vram_budget']} MB passed as GOW3_VRAM_BUDGET_MB "
+              '(this build of the game does not read it yet: no effect on memory use)', flush=True)
     if not env.get('GOW3_FSR411_DIR') and not (PORT / 'fsr4_411').is_dir() and (data / 'fsr4_411').is_dir():
         env['GOW3_FSR411_DIR'] = str(data / 'fsr4_411')
 
@@ -252,6 +257,8 @@ def main():
         env.setdefault('GOW3_READBACK_LINEAR', '1')
         if profile:
             names = selected_patches(profile[1], profile[2], env.get('GOW3_PATCHES', ''), env.get('GOW3_PATCHES_ONLY') == '1')
+            # Render resolution 720p: the game's own 720p patch (the other classic sizes are retired).
+            names = graphics_options.patch_names(names, graphics)
             # A 3D scene above 1080p (ultrawide, GOW3_RENDER_RES): the smallest "Scene memory" patch
             # for its pixels (~430 MiB of video pool per extra 1080p, tools/make_kzsf_res_patches.py).
             if (memory := scene_memory_patch(env.get('GOW3_RENDER_RES', ''))):
@@ -259,6 +266,9 @@ def main():
             names = graphics_options.restrict_to_available(names, patches.available_patches(profile[1], profile[2]))
             env['GOW3_PATCHES'] = ';'.join(names)
             env['GOW3_PATCHES_ONLY'] = '1'
+            # The port stretches the story videos for the 720p patch (gpu rasterizer MovieNeedsStretch).
+            env['GOW3_GAME_720P'] = '1' if f'{graphics_options.RESOLUTION_PREFIX} - 720p' in names else '0'
+            derived.append('GOW3_GAME_720P')
         (out / 'patch_status.json').unlink(missing_ok=True)
         run_script('patches.py', '--out', out, '--extra', env.get('GOW3_PATCHES', ''), '--game-dir', game,
                    '--patches-dir', env.get('GOW3_PATCHES_DIR', data / 'patches'),

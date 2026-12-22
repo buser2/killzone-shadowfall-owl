@@ -1106,9 +1106,14 @@ void PerformanceTab() {
             }
             InfoRow("Render resolution", text);
         } else {
-        // The classic game resolution patch is retired (run.py never applies it): sizes above
-        // 1080p go through the launcher (output resolution + FSR / DLSS quality).
-        InfoRow("Render resolution", "1920 x 1080 (higher: launcher > Graphics)");
+        // The 720p patch (run.py sets GOW3_GAME_720P) is the only classic game resolution left:
+        // sizes above 1080p go through the launcher (output resolution + FSR / DLSS quality).
+        const char* game_720p = std::getenv("GOW3_GAME_720P");
+        if (game_720p && game_720p[0] == '1') {
+            InfoRow("Render resolution", "1280 x 720 (low-end GPUs; change it in the launcher)");
+        } else {
+            InfoRow("Render resolution", "1920 x 1080 (higher: launcher > Graphics)");
+        }
         }
         }
         CheckRow("Game reads GPU data without waiting", s.stale_readback,
@@ -2567,10 +2572,18 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
             }
             std::vector<float> sorted = times;
             const size_t p99 = std::min(sorted.size() - 1, sorted.size() * 99 / 100);
+            const size_t p999 = std::min(sorted.size() - 1, sorted.size() * 999 / 1000);
             std::nth_element(sorted.begin(), sorted.begin() + p99, sorted.end());
-            std::printf("FPS log: %.1f FPS, frame %.2f ms avg, %.2f ms 99th percentile, %zu frames\n",
+            const float v99 = sorted[p99];
+            // (nth_element leaves everything above p99 unordered but >= it: the max of that part
+            // is the 99.9th percentile once the window has about 1000 frames; with fewer it is
+            // the worst frame.)
+            std::nth_element(sorted.begin() + p99, sorted.begin() + std::max(p99, p999), sorted.end());
+            const float v999 = sorted[std::max(p99, p999)];
+            std::printf("FPS log: %.1f FPS, frame %.2f ms avg, %.2f ms 99th percentile, %zu frames, "
+                        "%.2f ms 99.9th percentile\n",
                         double(times.size()) / seconds, sum / double(times.size()),
-                        double(sorted[p99]), times.size());
+                        double(v99), times.size(), double(v999));
             std::fflush(stdout);
             times.clear();
             window = now;

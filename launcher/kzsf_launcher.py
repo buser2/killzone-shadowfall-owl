@@ -36,6 +36,7 @@ import kzsf_trophy
 import kzsf_texpack
 import kzsf_undo
 import kzsf_update
+import kzsf_vram
 
 WINDOWS = sys.platform == 'win32'
 if WINDOWS:
@@ -144,7 +145,10 @@ TEXTS = {
                           '(Hor+), con el HUD, los menús y los videos en el centro en 16:9. Usa FSR / DLSS '
                           '(Escalado → Método); reemplaza la resolución de render. La escena se dibuja con '
                           'hasta 1080 líneas y FSR / DLSS la llevan a la salida. Se aplica al iniciar.',
-        'render_res_help': 'Más alta = más nítida, más GPU y VRAM. Se aplica al iniciar.',
+        'render_res_help': 'Más alta = más nítida, más GPU y VRAM. Se aplica al iniciar. 720p es para placas de video '
+                           'modestas: el juego mismo dibuja a 1280 × 720 (menos VRAM, imagen más suave, sin '
+                           'generación de cuadros).',
+        'res_720p': '720p (1280 × 720, placas modestas)',
         'fps_limit': 'Límite de FPS', 'vsync': 'VSync (sincronización vertical)',
         'fps_unlimited': 'Sin límite (experimental)', 
         'fps_limit_help': '120 / 144 / 240 / sin límite: experimental. Con monitor de 60 Hz, sin VSync.',
@@ -440,7 +444,10 @@ TEXTS = {
                           '(Hor+), with the HUD, menus and videos in the middle at 16:9. Uses FSR / DLSS '
                           '(Upscaling → Method); replaces the render resolution. The scene is drawn with up '
                           'to 1080 lines and FSR / DLSS take it to the output. Applied at start.',
-        'render_res_help': 'Higher = sharper, more GPU and VRAM. Applied at start.',
+        'render_res_help': 'Higher = sharper, more GPU and VRAM. Applied at start. 720p is for low-end graphics '
+                           'cards: the game itself draws at 1280 × 720 (less VRAM, softer picture, no frame '
+                           'generation).',
+        'res_720p': '720p (1280 × 720, low-end GPUs)',
         'fps_limit': 'Frame rate limit', 'vsync': 'VSync (vertical sync)',
         'fps_unlimited': 'Unlimited (experimental)', 
         'fps_limit_help': '120 / 144 / 240 / unlimited: experimental. On a 60 Hz monitor, no VSync.',
@@ -1068,6 +1075,9 @@ GRAPHICS_DEFAULTS = {
     'cheat_chapters': '0',
     'hdr_output': '0', 'hdr_paper_white': '200', 'reflex': '0', 'smaa': '0',
     'frame_pacer': '1', 'fast_loading': '1', 'present_mode': 'auto',
+    # Video memory budget: 'auto' or MB (2048 / 3072 / 4096 / 6144 / 8192). run.py passes a number to the
+    # game as GOW3_VRAM_BUDGET_MB, which lowers the game's memory budget (staging ring cap, texture cache).
+    'vram_budget': 'auto',
 }
 # The swapchain's present mode (vk_swapchain.cpp); 'auto' follows vsync and frame generation.
 PRESENT_MODES = ('auto', 'fifo', 'mailbox', 'immediate')
@@ -1086,7 +1096,8 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
                      'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
-                     'frame_gen_multiplier': '2'}
+                     'frame_gen_multiplier': '2',
+                     'vram_override': False}  # "I know what I'm doing": greyed-out video memory limits unlocked
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
 DISCORD_ID = '1580939961455218822'  # Buser's Discord application (OWL)
@@ -1166,7 +1177,7 @@ def fsr3_in_use(settings, graphics):
     fall back to FSR 3.1 on a card that cannot run them, so only FSR 4 is not counted."""
     frame_gen = settings.get('frame_gen') in ('fsr3', 'dlss')
     upscaling = settings.get('res_method', 'upscale') in ('upscale', 'dlss') and (
-        graphics.get('render_resolution', 'native') != 'native'
+        graphics.get('render_resolution', 'native') not in ('native', '720p')
         or settings.get('upscale_quality', 'native') != 'native')
     return upscaling, frame_gen
 
@@ -1180,8 +1191,8 @@ def auto_preset(card=None):
     upper = name.upper()
     method = ('native' if is_radeon_rdna12(name) else 'dlss' if 'RTX' in upper else
               'fsr4' if re.search(r'RX\s*9\d{3}', upper) else 'upscale')
-    preset = ('ultra' if mb >= 16000 else 'high' if mb >= 10000 else 'medium' if mb >= 6000 else
-              'low' if mb else 'medium')
+    # The limits are in launcher/data/vram_tiers.json (kzsf_vram), the same table that greys out options.
+    preset = kzsf_vram.preset_for(mb) if mb else 'medium'
     return preset, method
 
 
@@ -1252,7 +1263,7 @@ def frame_gen_multiplier(settings, card=None):
         value = 2
     return str(max(2, min(value, frame_gen_max(card))))
 RESTART_CODE = 75  # the game's exit code for "Apply and restart" (src/probe.c runtime_restart)
-# Render resolutions the port draws itself (GOW3_OUTPUT_RES) with the new method; 720p keeps the patch.
+# Render resolutions the port draws itself (GOW3_OUTPUT_RES); 720p is the game patch (run.py).
 PORT_OUTPUTS = {'1440p': '2560x1440', '1800p': '3200x1800', '4K': '3840x2160'}
 WINDOW_SIZES = ('1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160')
 DISPLAY_MODES = ('windowed', 'borderless', 'fullscreen')
@@ -1260,7 +1271,8 @@ FPS_LIMITS = ('30', '60', '120', '144', '240', '0')
 # Above 60 the game is not vblank paced: vblank runs at 480 Hz and the present thread caps the rate
 # (GOW3_FPS_LIMIT). The engine measures frame time with the guest TSC, so game speed is unchanged.
 EXPERIMENTAL_FPS = ('120', '144', '240', '0')
-RENDER_RESOLUTIONS = ('native', '1440p', '1800p', '4K')  # the output size (port-side; 720p was patch-only)
+# 1440p and up are the output size (port-side); 720p is the game's own 720p patch (low-end GPUs).
+RENDER_RESOLUTIONS = ('720p', 'native', '1440p', '1800p', '4K')
 ANISOTROPY = ('0', '2', '4', '8', '16')
 MIP_BIASES = ('-2.0', '-1.0', '-0.5', '0', '0.5', '1.0', '2.0')
 LOD_DISTANCES = ('50', '75', '100', '150', '200', '300')
@@ -1494,6 +1506,7 @@ def load_graphics():
         values['frames_queued'] = '1'
     if values['reflex'] not in ('0', '1', '2'):
         values['reflex'] = '0'
+    values['vram_budget'] = kzsf_vram.normalize_budget(values['vram_budget'])
     try:  # the in-game menu's range, in the launcher slider's steps
         values['hdr_paper_white'] = str(min(500, max(80, round(int(values['hdr_paper_white']) / 10) * 10)))
     except ValueError:
@@ -1704,7 +1717,7 @@ def game_env(settings, graphics, needs_update):
         # The mode this start applies: the in-game menu compares its choice with it.
         env['GOW3_UPSCALE_QUALITY'] = quality
     else:
-        # The classic resolution patch and 720p have no port-side frame path: no frame generation.
+        # 720p (the game's own patch) has no port-side frame path: no frame generation.
         env['GOW3_OUTPUT_RES'] = '1920x1080'
         env['GOW3_FRAME_GEN'] = 'off'
         for key in ('GOW3_UPSCALER', 'GOW3_SCENE_NATIVE', 'GOW3_JITTER', 'GOW3_NATIVE_AA', 'GOW3_RENDER_RES'):

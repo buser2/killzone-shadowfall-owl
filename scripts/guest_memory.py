@@ -36,7 +36,7 @@ def pool_mb(dmem_mb):
 
 
 def memory_status():
-    """GlobalMemoryStatusEx in MiB: {'ram', 'commit_limit', 'commit_free'}, or None off Windows."""
+    """GlobalMemoryStatusEx in MiB: {'ram', 'commit_limit', 'commit_free', 'ram_free'}, or None off Windows."""
     if sys.platform != 'win32':
         return None
     import ctypes
@@ -53,7 +53,7 @@ def memory_status():
         return None
     # ullTotalPageFile / ullAvailPageFile are the commit limit and what is left of it (RAM + page file).
     return {'ram': status.ullTotalPhys >> 20, 'commit_limit': status.ullTotalPageFile >> 20,
-            'commit_free': status.ullAvailPageFile >> 20}
+            'commit_free': status.ullAvailPageFile >> 20, 'ram_free': status.ullAvailPhys >> 20}
 
 
 def physical_memory_mb():

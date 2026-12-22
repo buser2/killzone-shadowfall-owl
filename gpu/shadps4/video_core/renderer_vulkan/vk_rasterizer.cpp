@@ -348,6 +348,32 @@ VideoCore::ImageId Rasterizer::FindTargetMemoized(VideoCore::TextureCache::Image
     return image_id;
 }
 
+// gow3: OWL's 720p game patch (GOW3_GAME_720P=1, run.py) makes the game draw at 1280x720. Its movie
+// pass (Scaleform movie vertex shader 6a09714a with the YUV pixel shader bf7b761a: the story videos
+// and the logos) sizes its quad from that 1280x720 render size but projects it with the fixed
+// 1920x1080 UI matrix, so the video filled only 2/3 of the picture (top left). Its viewport is
+// stretched about the origin by 1920/1280 for that draw only; other passes and sizes are untouched.
+bool Rasterizer::MovieNeedsStretch(const GraphicsPipeline* pipeline) {
+    static const bool game_720p = [] {
+        const char* env = std::getenv("GOW3_GAME_720P");
+        return env && env[0] == '1';
+    }();
+    if (!game_720p || target_scale[0] != 1.0f || target_scale[1] != 1.0f) {
+        return false;
+    }
+    const auto* vs = pipeline->GetStages()[u32(Shader::SwStage::Vertex)];
+    const auto* ps = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
+    if (!vs || !ps || u32(vs->pgm_hash) != 0x6a09714a || u32(ps->pgm_hash) != 0xbf7b761a) {
+        return false;
+    }
+    const auto& color = cb_descs[0].first;
+    if (!color) {
+        return false;
+    }
+    const auto& size = texture_cache.GetImage(color).info.size;
+    return size.width == 1280 && size.height == 720;
+}
+
 void Rasterizer::PrepareRenderState(const GraphicsPipeline* pipeline) {
     // Prefetch render targets to handle overlaps with bound textures (e.g. mipgen)
     const auto& key = pipeline->GetGraphicsKey();
@@ -1252,6 +1278,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     motion_geometry = 0;
 
     PrepareRenderState(pipeline);
+    movie_stretch = MovieNeedsStretch(pipeline);
     if (upscaler->Enabled() && std::popcount(pipeline->GetGraphicsKey().mrt_mask) == 1) {
         const auto& viewport = Regs().viewports[0];
         upscaler->OnDraw(pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash,
@@ -1530,6 +1557,7 @@ void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_in
     motion_draw = false;
     motion_geometry = 0;
     PrepareRenderState(pipeline);
+    movie_stretch = MovieNeedsStretch(pipeline);
     if (upscaler->Enabled() && std::popcount(pipeline->GetGraphicsKey().mrt_mask) == 1) {
         const auto& viewport = Regs().viewports[0];
         upscaler->OnDraw(pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash,
@@ -4023,6 +4051,13 @@ void Rasterizer::UpdateViewportScissorState() const {
             viewport.y = (yoffset - yscale) * target_scale[1] + target_offset[1] + draw_jitter[1];
             viewport.width = xscale * 2.0f * target_scale[0];
             viewport.height = yscale * 2.0f * target_scale[1];
+            if (movie_stretch) {
+                constexpr float stretch = 1920.0f / 1280.0f;
+                viewport.x *= stretch;
+                viewport.y *= stretch;
+                viewport.width *= stretch;
+                viewport.height *= stretch;
+            }
         }
 
         viewports.push_back(viewport);
@@ -4038,13 +4073,15 @@ void Rasterizer::UpdateViewportScissorState() const {
             vp_scsr.bottom_right_y = std::min(AmdGpu::Scissor::Clamp(vp_scsr.bottom_right_y),
                                               regs.viewport_scissors[i].bottom_right_y);
         }
+        const float scissor_stretch = movie_stretch ? 1920.0f / 1280.0f : 1.0f;
         if (target_scale[0] != 1.0f || target_scale[1] != 1.0f || target_offset[0] != 0.0f ||
-            target_offset[1] != 0.0f) {
+            target_offset[1] != 0.0f || movie_stretch) {
             const auto scale = [](s32 v, float f, float o) { return s32(std::lround(float(v) * f + o)); };
-            const s32 x0 = scale(vp_scsr.top_left_x, target_scale[0], target_offset[0]);
-            const s32 y0 = scale(vp_scsr.top_left_y, target_scale[1], target_offset[1]);
-            const s32 x1 = scale(vp_scsr.top_left_x + s32(vp_scsr.GetWidth()), target_scale[0], target_offset[0]);
-            const s32 y1 = scale(vp_scsr.top_left_y + s32(vp_scsr.GetHeight()), target_scale[1], target_offset[1]);
+            const float fx = target_scale[0] * scissor_stretch, fy = target_scale[1] * scissor_stretch;
+            const s32 x0 = scale(vp_scsr.top_left_x, fx, target_offset[0]);
+            const s32 y0 = scale(vp_scsr.top_left_y, fy, target_offset[1]);
+            const s32 x1 = scale(vp_scsr.top_left_x + s32(vp_scsr.GetWidth()), fx, target_offset[0]);
+            const s32 y1 = scale(vp_scsr.top_left_y + s32(vp_scsr.GetHeight()), fy, target_offset[1]);
             scissors.push_back({
                 .offset = {x0, y0},
                 .extent = {u32(std::max(x1 - x0, 0)), u32(std::max(y1 - y0, 0))},

@@ -146,6 +146,9 @@ static ABI int32_t load_start_module(const char *path,uint64_t args,const void *
         return ERR(14); /* EFAULT */
     }
     path=name; /* the checked copy: find_module and the log lines below read this, not guest memory */
+    printf("Runtime: sceKernelLoadStartModule asked for %s (guest address 0x%llx)\n",path,
+           (unsigned long long)((uintptr_t)__builtin_return_address(0)-runtime_image_start));
+    fflush(stdout); /* a crash right after must not lose this line to the output buffer */
     if (flags) { fprintf(stderr,"STOP: sceKernelLoadStartModule flags 0x%x\n",flags); exit(21); }
     pthread_mutex_lock(&lock);
     Module *m=find_module(path);

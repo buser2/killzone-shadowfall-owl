@@ -24,6 +24,8 @@ import webbrowser
 from struct import error as struct_error
 from typing import NamedTuple
 
+import kzsf_vram
+
 OK, WARN, PROBLEM = 'ok', 'warn', 'problem'
 SEVERITY = {PROBLEM: 0, WARN: 1, OK: 2}
 MANIFEST = Path(__file__).resolve().parent / 'data' / 'kz_files_0181.tsv.gz'
@@ -32,9 +34,10 @@ MAX_PATH = 260
 GB = 1 << 30
 CACHE_SIZE = 10 * GB        # the shader cache and prepared image at their largest
 DISK_MINIMUM = 2 * GB
-MIN_VRAM_MB = 3800          # "4 GB" cards report a little less
-BIG_OUTPUT_VRAM_MB = 7500   # 1800p and 4K want 8 GB
-PACK_VRAM_MB = {'balanced': 7500, 'best': 12000}  # as kzsf_texpack.suggested_preset
+# The limits are in launcher/data/vram_tiers.json (kzsf_vram), one table for the greyed-out options too.
+MIN_VRAM_MB = kzsf_vram.load_table()['warn_below_mb']  # "4 GB" cards report a little less
+BIG_OUTPUT_VRAM_MB = kzsf_vram.limit('render_resolution', '4K').get('min_mb', 7500)  # 1800p and 4K want 8 GB
+PACK_VRAM_MB = {k: kzsf_vram.pack_min_mb(k) for k in ('balanced', 'best') if kzsf_vram.pack_min_mb(k)}
 DRIVER_URLS = {0x10de: 'https://www.nvidia.com/drivers/', 0x1002: 'https://www.amd.com/support',
                0x8086: 'https://www.intel.com/content/www/us/en/download-center/home.html'}
 WEBVIEW2_URL = 'https://developer.microsoft.com/microsoft-edge/webview2/'
@@ -203,6 +206,15 @@ TEXTS = {
 
         'vram_title': 'Memoria de video',
         'vram_ok': '{gb} GB: suficiente para los ajustes elegidos.',
+        'vram_tier': '{gb} GB{chosen} (nivel {tier}). {limits}',
+        'vram_tier_chosen': ', presupuesto elegido por ti',
+        'vram_tier_greyed': 'Las opciones que piden más memoria están en gris en Gráficos.',
+        'vram_tier_override': 'Tienes «Sé lo que hago» activado: nada está en gris.',
+        'vram_tier_free': 'Nada está en gris.',
+        'vram_shared': '{name}: memoria compartida con el sistema (hasta {gb} GB para video); no se sabe cuánta es de video, así que nada se pone en gris.',
+        'vram_shared_fix': 'Si sabes cuánta memoria de video quieres usar, elige un presupuesto en Gráficos.',
+        'vram_options': '{gb} GB, y estas opciones piden más: {names}.',
+        'vram_options_fix': 'Elige otras en Gráficos (ahí están en gris), o sube el presupuesto de memoria de video.',
         'vram_low': '{gb} GB: menos de los 4 GB que el juego necesita como mínimo.',
         'vram_preset': '{gb} GB, y el ajuste «{preset}» está pensado para más (para tu tarjeta: «{auto}»).',
         'vram_resolution': '{gb} GB, y la resolución de salida {res} pide unos 8 GB.',
@@ -229,6 +241,18 @@ TEXTS = {
                     '10 GB.',
         'disk_full': 'Quedan solo {free} libres en la unidad de OWL: la caché y las partidas pueden fallar.',
         'disk_fix': 'Libera espacio en esa unidad o mueve OWL a otra.',
+        'cpuinfo_title': 'Procesador y memoria',
+        'cpu_counts': '{cores} núcleos / {threads} hilos',
+        'cpu_threads': '{threads} hilos',
+        'cpu_memory': '{ram} GB de RAM, {free} GB de memoria virtual libre',
+        'warmup_title': 'Precompilación de shaders',
+        'warmup_skip': 'Ahora hay poca memoria libre ({free} GB). La precompilación de shaders se omitirá, así que el juego puede '
+                       'dar más tirones la primera vez que pases por cada zona. No impide que el juego funcione. Cerrar otros '
+                       'programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar.)',
+        'warmup_light': 'Ahora hay algo poca memoria libre ({free} GB). La precompilación de shaders será más ligera, así que el '
+                        'juego puede dar más tirones la primera vez que pases por algunas zonas. No impide que el juego '
+                        'funcione. Cerrar otros programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar.)',
+        'warmup_fix': 'Cierra otros programas (navegador, otros juegos) antes de jugar.',
         'memory_title': 'Memoria virtual de Windows',
         'memory_ok': 'Hay {free} GB libres de memoria virtual (RAM + archivo de paginación): suficiente.',
         'memory_low': 'Solo hay {free} GB libres de memoria virtual de Windows (RAM + archivo de paginación) y el '
@@ -402,6 +426,15 @@ TEXTS = {
 
         'vram_title': 'Video memory',
         'vram_ok': '{gb} GB: enough for the chosen settings.',
+        'vram_tier': '{gb} GB{chosen} (tier {tier}). {limits}',
+        'vram_tier_chosen': ', budget chosen by you',
+        'vram_tier_greyed': 'Options that need more memory are greyed out under Graphics.',
+        'vram_tier_override': '"I know what I\'m doing" is on: nothing is greyed out.',
+        'vram_tier_free': 'Nothing is greyed out.',
+        'vram_shared': '{name}: memory shared with the system (up to {gb} GB for video); the video part cannot be known, so nothing is greyed out.',
+        'vram_shared_fix': 'If you know how much video memory you want to use, pick a budget under Graphics.',
+        'vram_options': '{gb} GB, and these options want more: {names}.',
+        'vram_options_fix': 'Pick others under Graphics (they are greyed out there), or raise the video memory budget.',
         'vram_low': '{gb} GB: less than the 4 GB the game needs at least.',
         'vram_preset': '{gb} GB, and the "{preset}" preset is meant for more (for your card: "{auto}").',
         'vram_resolution': '{gb} GB, and the {res} output resolution wants about 8 GB.',
@@ -427,6 +460,18 @@ TEXTS = {
         'disk_low': '{free} free on the OWL drive; the shader cache can grow to about 10 GB.',
         'disk_full': 'Only {free} free on the OWL drive: the cache and your saves can fail.',
         'disk_fix': 'Free up space on that drive or move OWL to another one.',
+        'cpuinfo_title': 'Processor and memory',
+        'cpu_counts': '{cores} cores / {threads} threads',
+        'cpu_threads': '{threads} threads',
+        'cpu_memory': '{ram} GB RAM, {free} GB free virtual memory',
+        'warmup_title': 'Shader warm-up',
+        'warmup_skip': 'Free memory is low right now ({free} GB). The shader warm-up will be skipped, so the game may stutter '
+                       'more the first time through each area. It will not stop the game from running. Closing other '
+                       'programs helps. (A snapshot: the game checks again when it starts.)',
+        'warmup_light': 'Free memory is a little low right now ({free} GB). The shader warm-up will run lighter, so the game '
+                        'may stutter more the first time through some areas. It will not stop the game from running. '
+                        'Closing other programs helps. (A snapshot: the game checks again when it starts.)',
+        'warmup_fix': 'Close other programs (browser, other games) before playing.',
         'memory_title': 'Windows virtual memory',
         'memory_ok': '{free} GB of virtual memory (RAM + page file) free: enough.',
         'memory_low': 'Only {free} GB of Windows virtual memory (RAM + page file) is free and the game needs about '
@@ -813,6 +858,50 @@ def check_disk(ctx):
     return ctx.check('disk', OK, ctx.t('disk_ok', free=text))
 
 
+# The shader warm-up's rule in the game (gpu/shadps4 .../vk_warmup_files.h LowCommitMiB / KeepCommitMiB /
+# KeepRamMiB), read once at game start from the whole system's free commit (RAM + page file - what is committed):
+# under 12000 MiB no warm-up, 12000..14000 the warm-up fills the driver cache but keeps nothing alive, above
+# 14000 (and more than 2500 MiB of free RAM) the old behaviour. Keep these numbers in step with the game.
+WARMUP_SKIP_MB, WARMUP_KEEP_MB, WARMUP_KEEP_RAM_MB = 12000, 14000, 2500
+
+
+def warmup_mode(commit_free, ram_free=None):
+    """'skip' | 'light' | 'keep': what the game's shader warm-up will do with this much free commit (MiB).
+    ram_free None (not known): only the commit counts."""
+    if commit_free < WARMUP_SKIP_MB:
+        return 'skip'
+    if commit_free > WARMUP_KEEP_MB and (ram_free is None or ram_free > WARMUP_KEEP_RAM_MB):
+        return 'keep'
+    return 'light'
+
+
+def warmup_state(core):
+    """(mode, free GB) now, or None when the memory cannot be read (not Windows). A snapshot: the game checks
+    again when it starts."""
+    import guest_memory
+    status = guest_memory.memory_status()
+    if not status:
+        return None
+    return warmup_mode(status['commit_free'], status.get('ram_free')), round(status['commit_free'] / 1024, 1)
+
+
+def warmup_note(core):
+    """The text for the launcher page near Play: '' when the memory is fine or unknown."""
+    state = warmup_state(core)
+    if not state or state[0] == 'keep':
+        return ''
+    return tr(core, 'warmup_' + state[0], free=state[1])
+
+
+def check_warmup(ctx):
+    """Free memory low enough that the game's shader warm-up runs lighter or not at all. Nothing when fine.
+    No promise about smoothness, and it never stops the game."""
+    state = warmup_state(ctx.core)
+    if not state or state[0] == 'keep':
+        return None
+    return ctx.check('warmup', WARN, ctx.t('warmup_' + state[0], free=state[1]), ctx.t('warmup_fix'))
+
+
 def check_memory(ctx):
     """Free commit (RAM + page file) against the guest memory pool: a warning, never a problem (the
     page file may still grow in time). Issue #5: error 1450 on a PC with the default pool."""
@@ -850,9 +939,37 @@ def driver_text(vendor, version):
     return api_text(version)
 
 
+def device_budget(vk, handle, memory, available):
+    """Bytes of device-local memory this program may use now (VK_EXT_memory_budget: the heaps' budget
+    after the desktop's and other programs' share), the sum over the device-local heaps; 0 when the
+    driver does not report it. `memory` is the VkPhysicalDeviceMemoryProperties already read."""
+    if not available:
+        return 0
+    try:
+        u32, pointer = ctypes.c_uint32, ctypes.c_void_p
+        # VkPhysicalDeviceMemoryBudgetPropertiesEXT: sType, pNext, heapBudget[16], heapUsage[16] (u64)
+        budget = ctypes.create_string_buffer(16 + 16 * 8 * 2)
+        u32.from_buffer(budget, 0).value = 1000237000
+        # VkPhysicalDeviceMemoryProperties2: sType, pNext, VkPhysicalDeviceMemoryProperties (520 bytes)
+        props = ctypes.create_string_buffer(16 + 520 + 8)
+        u32.from_buffer(props, 0).value = 1000059006
+        pointer.from_buffer(props, 8).value = ctypes.addressof(budget)
+        vk.vkGetPhysicalDeviceMemoryProperties2.argtypes = [pointer, pointer]
+        vk.vkGetPhysicalDeviceMemoryProperties2.restype = None
+        vk.vkGetPhysicalDeviceMemoryProperties2(handle, props)
+        total = 0
+        for i in range(min(u32.from_buffer(memory, 260).value, 16)):
+            if u32.from_buffer(memory, 264 + 16 * i + 8).value & 1:  # DEVICE_LOCAL
+                total += ctypes.c_uint64.from_buffer(budget, 16 + 8 * i).value
+        return total
+    except (AttributeError, OSError, ValueError):
+        return 0
+
+
 def query_vulkan():
     """{'error': '' | 'no_loader' | 'no_driver', 'devices': [{name, type, api, vendor, driver, vram_mb,
-    missing}]}. Runs in the probe process: loading drivers and layers can crash."""
+    budget_mb, missing}]}. vram_mb is the biggest device-local heap, budget_mb the device-local budget now
+    (VK_EXT_memory_budget, 0 without it). Runs in the probe process: loading drivers and layers can crash."""
     try:
         vk = ctypes.WinDLL('vulkan-1.dll') if os.name == 'nt' else ctypes.CDLL('libvulkan.so.1')
     except OSError:
@@ -907,12 +1024,32 @@ def query_vulkan():
             vk.vkEnumerateDeviceExtensionProperties(handle, None, ctypes.byref(amount), table)
             extensions = {table.raw[260 * i:260 * i + 256].split(b'\0')[0].decode('ascii', 'replace')
                           for i in range(amount.value)}
+            budget = device_budget(vk, handle, memory, 'VK_EXT_memory_budget' in extensions)
             devices.append({'name': name, 'type': kind, 'api': api, 'vendor': vendor, 'driver': driver,
-                            'vram_mb': vram >> 20,
+                            'vram_mb': vram >> 20, 'budget_mb': budget >> 20,
                             'missing': [e for e in REQUIRED_EXTENSIONS if e not in extensions]})
     finally:
         vk.vkDestroyInstance(instance, None)
-    return {'error': '', 'devices': devices}
+    return {'error': '', 'devices': fake_devices(devices)}
+
+
+def fake_devices(devices):
+    """KZSF_FAKE_GPU='name|type|MB|budget MB' (type 2 discrete, 1 integrated; budget optional; several cards
+    separated by ';'): pretend this PC has these cards, to see the launcher's video memory options on a card that
+    is not here (tests, screenshots). Unset: the real cards."""
+    text = os.environ.get('KZSF_FAKE_GPU', '').strip()
+    if not text:
+        return devices
+    fake = []
+    for entry in text.split(';'):
+        try:
+            name, kind, mb, *rest = [part.strip() for part in entry.split('|')]
+            fake.append({'name': name, 'type': int(kind), 'api': (1 << 22) | (3 << 12) | 280, 'vendor': 0x10de,
+                         'driver': 0, 'vram_mb': int(mb), 'budget_mb': int(rest[0]) if rest and rest[0] else 0,
+                         'missing': []})
+        except ValueError:
+            return devices
+    return fake
 
 
 def probe_main(args):
@@ -956,8 +1093,15 @@ def gpu_info(core, fresh=False):
 
 
 def prefetch(core):
-    """Asks in the background, so PLAY does not wait for it."""
-    threading.Thread(target=gpu_info, args=(core,), daemon=True).start()
+    """Asks in the background, so PLAY does not wait for it. The thread (join it to wait for the answer)."""
+    thread = threading.Thread(target=gpu_info, args=(core,), daemon=True)
+    thread.start()
+    return thread
+
+
+def probe_result():
+    """The probe's answer if it already came, else None (never waits)."""
+    return _probe_result
 
 
 def game_gpu(devices):
@@ -1010,17 +1154,28 @@ def active_texture_pack(core):
     return name, next((k for k, v in core.kzsf_texpack.PACK_NAMES.items() if v == name), '')
 
 
+def chosen_vram_options(ctx):
+    """[(group, value)] of the video memory limited options the player has chosen."""
+    chosen = [('render_resolution', ctx.graphics.get('render_resolution', 'native')),
+              ('res_method', ctx.settings.get('res_method', 'upscale')),
+              ('frame_gen', ctx.settings.get('frame_gen', 'off'))]
+    if ctx.settings.get('frame_gen') == 'dlss':
+        chosen.append(('frame_gen_multiplier', str(ctx.settings.get('frame_gen_multiplier', '2'))))
+    return chosen
+
+
 def check_vram(ctx):
     core = ctx.core
-    device = game_gpu(ctx.gpu().get('devices', []))
-    if device is not None:
-        if device['type'] != 2:  # integrated: shared memory, the graphics card check speaks
-            return None
-        name, mb = device['name'], device['vram_mb']
-    else:
-        name, mb = core.graphics_card()
-    if not mb:
+    devices = ctx.gpu().get('devices', [])
+    info = kzsf_vram.detect(devices, core.graphics_card())
+    mb, source = kzsf_vram.budget_mb(ctx.graphics.get('vram_budget', 'auto'), info)
+    if mb is None:
+        if info['kind'] == 'integrated':  # shared memory (Steam Deck, laptop APU): only a warning, nothing greyed out
+            return ctx.check('vram', WARN, ctx.t('vram_shared', name=info['name'] or '?',
+                                                 gb=kzsf_vram.gb_text(info['shared_mb'] or 8192)),
+                             ctx.t('vram_shared_fix'))
         return None
+    name = info['name']
     gb = round(mb / 1024)
     if mb < MIN_VRAM_MB:
         return ctx.check('vram', WARN, ctx.t('vram_low', gb=gb), ctx.t('vram_low_fix'))
@@ -1038,6 +1193,24 @@ def check_vram(ctx):
     resolution = ctx.graphics.get('render_resolution')
     if resolution in ('1800p', '4K') and mb < BIG_OUTPUT_VRAM_MB and ctx.settings.get('ultrawide', 'off') == 'off':
         return ctx.check('vram', WARN, ctx.t('vram_resolution', gb=gb, res=resolution), ctx.t('vram_resolution_fix'))
+    # The other greyed-out options (resolution below 1800p, upscaler, frame generation) the player kept.
+    table = kzsf_vram.load_table()
+    names = []
+    for group, value in chosen_vram_options(ctx):
+        state = kzsf_vram.option_state(group, value, mb, source, core.LANG, False, table)
+        if state['off']:
+            names.append(f"{value} ({state['short']})")
+    if names:
+        return ctx.check('vram', WARN, ctx.t('vram_options', gb=gb, names=', '.join(names)), ctx.t('vram_options_fix'))
+    tier = kzsf_vram.summary(info, ctx.graphics.get('vram_budget', 'auto'), core.LANG)['tier']
+    if tier:
+        override = bool(ctx.settings.get('vram_override'))
+        limits = ctx.t('vram_tier_override' if override else 'vram_tier_greyed' if any(
+            kzsf_vram.option_state(g, v, mb, source, core.LANG, False, table)['off']
+            for g, entries in table['options'].items() for v in entries) else 'vram_tier_free')
+        return ctx.check('vram', OK, ctx.t('vram_tier', gb=kzsf_vram.gb_text(mb),
+                                           chosen=ctx.t('vram_tier_chosen') if source == 'chosen' else '', tier=tier,
+                                           limits=limits))
     return ctx.check('vram', OK, ctx.t('vram_ok', gb=gb))
 
 
@@ -1132,6 +1305,68 @@ def is_hybrid_cpu():
     return len(classes) > 1
 
 
+def cpu_info():
+    """{'name', 'cores', 'threads'} of this PC's processor (Windows: the registry's ProcessorNameString and
+    GetLogicalProcessorInformationEx); fields it cannot read are '' / 0. Never raises."""
+    info = {'name': '', 'cores': 0, 'threads': os.cpu_count() or 0}
+    if os.name != 'nt':
+        return info
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'HARDWARE\DESCRIPTION\System\CentralProcessor\0') as key:
+            info['name'] = ' '.join(str(winreg.QueryValueEx(key, 'ProcessorNameString')[0]).split())
+    except (OSError, ImportError, ValueError):
+        pass
+    try:
+        kernel32 = ctypes.WinDLL('kernel32')
+        query = kernel32.GetLogicalProcessorInformationEx
+        query.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        needed = ctypes.c_ulong()
+        query(0, None, ctypes.byref(needed))  # RelationProcessorCore
+        buffer = ctypes.create_string_buffer(needed.value or 1)
+        if query(0, buffer, ctypes.byref(needed)):
+            cores, threads, offset = 0, 0, 0
+            while offset + 8 <= needed.value:
+                size = ctypes.c_uint32.from_buffer(buffer, offset + 4).value
+                if not size:
+                    break
+                groups = ctypes.c_uint16.from_buffer(buffer, offset + 8 + 22).value  # PROCESSOR_RELATIONSHIP.GroupCount
+                for g in range(groups):
+                    mask = ctypes.c_uint64.from_buffer(buffer, offset + 8 + 24 + 16 * g).value  # GROUP_AFFINITY.Mask
+                    threads += bin(mask).count('1')
+                cores += 1
+                offset += size
+            if cores:
+                info['cores'], info['threads'] = cores, threads
+    except (OSError, AttributeError, ValueError, TypeError):
+        pass
+    return info
+
+
+def cpu_line(core, info=None, memory=None):
+    """The one 'CPU' line of the report: model, cores / threads, RAM and free commit (what is unknown is left out)."""
+    info = cpu_info() if info is None else info
+    if memory is None:
+        try:
+            import guest_memory
+            memory = guest_memory.memory_status()
+        except Exception:  # noqa: BLE001
+            memory = None
+    parts = [info.get('name') or '?']
+    if info.get('cores') and info.get('threads'):
+        parts.append(tr(core, 'cpu_counts', cores=info['cores'], threads=info['threads']))
+    elif info.get('threads'):
+        parts.append(tr(core, 'cpu_threads', threads=info['threads']))
+    if memory:
+        parts.append(tr(core, 'cpu_memory', ram=round(memory['ram'] / 1024, 1), free=round(memory['commit_free'] / 1024, 1)))
+    return ', '.join(parts)
+
+
+def check_cpu_info(ctx):
+    """The processor and memory, as information (what players paste into issues)."""
+    return ctx.check('cpuinfo', OK, cpu_line(ctx.core))
+
+
 def check_cpu(ctx):
     if is_hybrid_cpu():
         return ctx.check('cpu', OK, ctx.t('cpu_hybrid'))
@@ -1143,7 +1378,7 @@ def check_cpu(ctx):
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_path_length, check_names,
-          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_memory, check_webview, check_layers, check_cpu)
+          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
 # play_warning also runs this one: its warning (never a problem) is shown before PLAY, once, and PLAY still works.

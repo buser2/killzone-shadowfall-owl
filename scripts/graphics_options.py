@@ -11,8 +11,9 @@ import json
 from pathlib import Path
 
 RESOLUTIONS = ('native', '480p', '720p', '1440p', '1800p', '4K')
+RESOLUTION_PREFIX = 'Resolution Patch'
 DEFAULTS = {'render_resolution': 'native', 'deferred_readback': '1',
-            'stale_readback': '1', 'async_shaders': '1'}
+            'stale_readback': '1', 'async_shaders': '1', 'vram_budget': 'auto'}
 
 
 def read_ini(path):
@@ -54,7 +55,20 @@ def startup_options(ini):
         options['render_resolution'] = 'native'
     for key in ('deferred_readback', 'stale_readback', 'async_shaders'):
         options[key] = '0' if options[key] == '0' else '1'
+    options['vram_budget'] = vram_budget_mb(options['vram_budget'])
     return options
+
+
+def vram_budget_mb(value):
+    """'auto' or the video memory budget in MB ('4096'; a plain '4' or '4 GB' is read as GB): anything else,
+    and numbers outside 256 MB .. 64 GB, are 'auto'."""
+    text = str(value).strip().lower().replace('gb', '').replace('mb', '').strip()
+    try:
+        number = float(text)
+    except ValueError:
+        return 'auto'
+    mb = int(round(number * 1024)) if 0 < number < 256 else int(round(number))
+    return str(mb) if 256 <= mb <= 65536 else 'auto'
 
 
 def prepare(config, state_path):
@@ -82,6 +96,15 @@ def prepare(config, state_path):
     return options, reverted
 
 
+def patch_names(names, options):
+    """The launcher's patch list plus the game's own 720p patch when `options` choose 720p (the only
+    classic resolution patch kept, for low-end GPUs; the larger ones broke the HUD and videos)."""
+    names = [n for n in names if not n.startswith(RESOLUTION_PREFIX)]
+    if options['render_resolution'] == '720p':
+        names.append(f'{RESOLUTION_PREFIX} - 720p')
+    return names
+
+
 def restrict_to_available(names, available):
     """names without the patches this XML lacks (each one is reported)."""
     kept = [n for n in names if n in available]
@@ -92,6 +115,12 @@ def restrict_to_available(names, available):
 
 
 def environment(options):
-    return {'GOW3_DEFERRED_READBACK': options['deferred_readback'],
-            'GOW3_STALE_READBACK': options['stale_readback'],
-            'GOW3_ASYNC_SHADERS': options['async_shaders']}
+    env = {'GOW3_DEFERRED_READBACK': options['deferred_readback'],
+           'GOW3_STALE_READBACK': options['stale_readback'],
+           'GOW3_ASYNC_SHADERS': options['async_shaders']}
+    # The player's video memory budget (launcher Graphics, 'Video memory budget'). The game lowers the
+    # budget its texture cache and staging ring read (vk_instance.cpp ApplyVramBudget); 'auto' sets
+    # nothing, so a value set by hand in the environment stays.
+    if options.get('vram_budget', 'auto') != 'auto':
+        env['GOW3_VRAM_BUDGET_MB'] = options['vram_budget']
+    return env

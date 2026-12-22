@@ -81,6 +81,26 @@ bool ReadWholeFile(const std::filesystem::path& path, std::vector<u8>& out);
 /// A .gz file's contents (one member).
 bool Gunzip(std::span<const u8> in, std::vector<u8>& out);
 
+/// What a pipeline recipe of the list becomes on this GPU. The recipe holds the game's own formats
+/// (depth, colour) and shader hashes, never Vulkan formats of the GPU that recorded it: those are
+/// resolved when the pipeline is built here. Two things depend on the GPU: a stage whose shader
+/// could not be rebuilt (another driver may refuse it), and a vertex layout, which a GPU without
+/// dynamic vertex input must find in the key. Such recipes are skipped, never built wrong.
+enum class RecipeUse { Write, MissingStage, NeedsVertexLayout };
+RecipeUse ClassifyRecipe(bool all_stages_available, bool has_vertex_attributes,
+                         bool dynamic_vertex_input);
+
+/// The warm-up's memory rules (MiB), pure so they can be tested. The game needs, after the warm-up,
+/// its guest memory (5632 MiB of commit, charged when the runtime starts) plus its own and the
+/// driver's memory in a level (about 4-8 GiB), and the RAM to hold them.
+inline constexpr u64 LowCommitMiB = 12000;  ///< less free commit than this: no warm-up at all
+inline constexpr u64 KeepCommitMiB = 14000; ///< preloaded pipelines stay alive while more is free
+inline constexpr u64 KeepRamMiB = 2500;     ///< ... and more free RAM than this (below it Windows would page)
+bool IsLowCommit(u64 free_commit_mib);
+bool KeepPipeline(u64 free_commit_mib, u64 free_ram_mib);
+/// Warm-up threads for the free RAM: each building pipeline holds driver memory.
+u32 ThreadsForRam(u64 free_ram_mib, u32 wanted);
+
 /// Whether a cache stamped `old_stamp` ("list <hash> binary <n> game <version>") was seeded by an
 /// older or newer list than `stamp` for the same build and game: the cache then only needs the
 /// recipes it lacks. Another build or game, or a stamp that is not one of ours, is not.

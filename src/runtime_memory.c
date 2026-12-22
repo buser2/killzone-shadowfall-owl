@@ -242,6 +242,39 @@ static int host_protect(uintptr_t address, uint64_t size, int prot) {
 }
 /* Released pages read as zero when reused, like the memfd's punched holes. */
 static void host_discard(uint64_t phys, uint64_t size) { memset(backing_base+phys,0,size); }
+/* ---- lazy commit (low commit, issue #5) ----
+ * The section is normally SEC_COMMIT: Windows charges all of it (5632 MiB) to the commit limit at
+ * once, whether the game touches it or not; Killzone maps 288 MiB of the 1 GiB flexible span.
+ * When the free commit is small (an 8 GB PC) or the section was refused (error 1450), it is a
+ * SEC_RESERVE section instead and the ranges the game allocates are committed as it asks. Commit
+ * of a section view cannot be given back (MEM_DECOMMIT fails on a mapped view), so this follows
+ * the high-water mark of what the game allocated; every mapping of the section sees the pages. */
+static int lazy_commit;
+static uint64_t lazy_committed_bytes, lazy_next_log=UINT64_C(512)<<20;
+static uint64_t committed_bitmap[(UINT64_C(17408)*1024*1024/PAGE+63)/64];
+#define LAZY_MARGIN (UINT64_C(6)*1024*1024*1024) /* free commit the rest of the game needs besides the pool */
+/* Nonzero when [phys,+size) could not be committed (the caller fails the allocation). */
+static int host_commit(uint64_t phys, uint64_t size) {
+    if (!lazy_commit) return 0;
+    uint64_t first=phys/PAGE, last=(phys+size+PAGE-1)/PAGE, fresh=0;
+    for (uint64_t p=first;p<last;++p) if (!((committed_bitmap[p/64]>>(p%64))&1)) ++fresh;
+    if (!fresh) return 0;
+    if (!VirtualAlloc(backing_base+phys,size,MEM_COMMIT,PAGE_READWRITE)) {
+        MEMORYSTATUSEX m={.dwLength=sizeof m};
+        GlobalMemoryStatusEx(&m);
+        fprintf(stderr,"Runtime: cannot commit %" PRIu64 " MiB of guest memory (error %lu); %" PRIu64 " MiB of commit free, %" PRIu64 " MiB committed so far\n",
+                size>>20,GetLastError(),(uint64_t)(m.ullAvailPageFile>>20),lazy_committed_bytes>>20);
+        return -1;
+    }
+    for (uint64_t p=first;p<last;++p) committed_bitmap[p/64]|=UINT64_C(1)<<(p%64);
+    lazy_committed_bytes+=fresh*PAGE;
+    if (lazy_committed_bytes>=lazy_next_log) {
+        printf("Runtime: guest memory committed on demand: %" PRIu64 " MiB so far\n",lazy_committed_bytes>>20);
+        fflush(stdout);
+        lazy_next_log=(lazy_committed_bytes|UINT64_C(0x1fffffff))+1; /* a line per 512 MiB */
+    }
+    return 0;
+}
 /* Direct memory occupies [0,POOL_SIZE) of the section, flexible memory [POOL_SIZE,+FLEX_SPAN). */
 /* One line in game.log with what Windows can give: a failure of the section below (error 1450,
  * issue #5) then comes with the facts that explain it. The commit limit is RAM + page file. */
@@ -254,26 +287,47 @@ static void log_memory_status(uint64_t bytes) {
     fflush(stdout);
 }
 /* GOW3_TEST_POOL_FAIL=n (testing only): the first n attempts to create the section fail with
- * error 1450 without asking Windows; 1 shows the retry working, 2 or more the clean exit 21. */
-static HANDLE create_section(uint64_t bytes) {
+ * error 1450 without asking Windows; 1 shows the retry working, 2 the fallback to commit on demand,
+ * 3 or more the clean exit 21. */
+static HANDLE create_section(uint64_t bytes, DWORD attributes) {
     static int forced=-1;
     if (forced<0) { const char *env=getenv("GOW3_TEST_POOL_FAIL"); forced=env ? atoi(env) : 0; }
     if (forced>0) { --forced; SetLastError(ERROR_NO_SYSTEM_RESOURCES); return NULL; }
-    return CreateFileMapping2(INVALID_HANDLE_VALUE,NULL,FILE_MAP_ALL_ACCESS,PAGE_EXECUTE_READWRITE,SEC_COMMIT,bytes,NULL,NULL,0);
+    return CreateFileMapping2(INVALID_HANDLE_VALUE,NULL,FILE_MAP_ALL_ACCESS,PAGE_EXECUTE_READWRITE,attributes,bytes,NULL,NULL,0);
+}
+/* GOW3_LAZY_COMMIT=1 always commits on demand, 0 never; unset: only when the free commit leaves
+ * less than LAZY_MARGIN beyond the pool (the normal path on a PC with room is unchanged). */
+static int choose_lazy(uint64_t bytes) {
+    const char *env=getenv("GOW3_LAZY_COMMIT");
+    if (env && *env) return atoi(env)!=0;
+    MEMORYSTATUSEX m={.dwLength=sizeof m};
+    return GlobalMemoryStatusEx(&m) && m.ullAvailPageFile<bytes+LAZY_MARGIN;
 }
 static int pool(void) {
     if (backing_base) return 0;
     runtime_memory_reserve();
     uint64_t bytes=POOL_SIZE+FLEX_SPAN;
     log_memory_status(bytes);
-    section=create_section(bytes);
+    if (choose_lazy(bytes)) {
+        puts("Runtime: guest memory is committed as the game allocates it (little free commit, or GOW3_LAZY_COMMIT=1)");
+        fflush(stdout);
+        section=create_section(bytes,SEC_RESERVE);
+        lazy_commit=section!=NULL;
+    }
+    if (!section) section=create_section(bytes,SEC_COMMIT);
     if (!section) {
         /* Windows may be growing the page file in the background: wait and ask once more. */
         printf("Runtime: cannot create %" PRIu64 " MiB of guest memory (error %lu); trying again in 2 s\n",bytes>>20,GetLastError());
         fflush(stdout);
         Sleep(2000);
-        section=create_section(bytes);
+        section=create_section(bytes,SEC_COMMIT);
         if (section) { puts("Runtime: guest memory created on the second try"); fflush(stdout); }
+    }
+    if (!section) {
+        /* Last resort before the exit: commit on demand, the game then needs only what it allocates. */
+        section=create_section(bytes,SEC_RESERVE);
+        lazy_commit=section!=NULL;
+        if (section) { puts("Runtime: guest memory is committed as the game allocates it (Windows refused all of it at once)"); fflush(stdout); }
     }
     if (!section) {
         /* SpartanPort b6b35ac: a clear exit (21) the launcher explains, instead of a later crash.
@@ -300,6 +354,7 @@ static int pool(void) {
     return 0;
 }
 void runtime_memory_reserve(void) {}
+static int host_commit(uint64_t phys, uint64_t size) { (void)phys; (void)size; return 0; }
 static int host_map(uintptr_t address, uint64_t size, int prot, int reserved, uint64_t phys) {
     void *mapped = !reserved
         ? mmap((void *)address,size,prot,MAP_SHARED|MAP_FIXED,pool_fd,(off_t)phys)
@@ -508,6 +563,7 @@ static ABI int32_t direct_allocate(int64_t low, int64_t high, uint64_t size,
     if (slot<0 || start > end || size > end-start) { write_unlock(); return NO_SPACE; }
     start = first_fit(start, end, size, alignment);
     if (start == UINT64_MAX) { write_unlock(); return NO_SPACE; }
+    if (host_commit(start,size)) { write_unlock(); return NO_MEMORY; }
     blocks[slot] = (Block){start, size, type, 1}; *out = (int64_t)start;
     const size_t number = ++allocations; live_bytes += size;
     write_unlock();
@@ -603,6 +659,7 @@ static int32_t map_flexible_locked(void **inout, uint64_t size, int prot, int fl
     if (flexible_bytes+size>FLEXIBLE_SIZE || pool()) return NO_MEMORY;
     uint64_t phys=flex_alloc(size);
     if (phys==UINT64_MAX) return NO_MEMORY;
+    if (host_commit(phys,size)) { flex_set((phys-POOL_SIZE)/PAGE,size/PAGE,0); return NO_MEMORY; }
     int32_t result=place(inout,size,prot,flags,PAGE,KIND_FLEXIBLE,0,phys);
     if (result) flex_free(phys,size); else ++flexible_maps;
     return result;

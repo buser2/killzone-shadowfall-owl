@@ -4,6 +4,7 @@
 #include "gow3_toggles.h"
 #include <algorithm>
 #include <bit>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -11,6 +12,7 @@
 #include "common/assert.h"
 #include "common/types.h"
 #include "core/devtools/widget/gpu_memory.h"
+#include "video_core/renderer_vulkan/vk_host_memory.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_staging_buffer_pool.h"
@@ -49,6 +51,13 @@ StagingBufferPool::StagingBufferPool(const Instance& instance_, Scheduler& sched
     keep_blocks = (env ? std::strtoull(env, nullptr, 10) : 512) * 1_MB / BLOCK_SIZE;
     const char* device_env = std::getenv("GOW3_STAGING_DEVICE_KEEP_MB");
     keep_device_blocks = (device_env ? std::strtoull(device_env, nullptr, 10) : 64) * 1_MB / BLOCK_SIZE;
+    low_threshold_mb = HostMemory::LowThresholdMb(std::getenv("GOW3_HOST_LOW_MB"));
+    if (instance.GetUserVramBudget() != 0) {
+        std::printf("Staging: device ring capped at %llu MiB (video memory budget %llu MiB)\n",
+                    (unsigned long long)(MaxDeviceBlocks() * BLOCK_SIZE >> 20),
+                    (unsigned long long)(instance.GetUserVramBudget() >> 20));
+    }
+    RefreshHostMemory();
     Ring& ring = rings[u32(MemoryType::HostUncached)];
     for (u64 i = 0; i < PREWARM_BLOCKS; ++i) {
         auto& block = ring.blocks.emplace_back(Block{
@@ -85,6 +94,17 @@ StagingBufferRef StagingBufferPool::Request(u64 size, MemoryType type, u64 align
     return RequestFromRing(ring, size, alignment, type);
 }
 
+u64 StagingBufferPool::MaxDeviceBlocks() const {
+    // Auto (no budget): unlimited, as before. With a budget B the device ring gets B / 8, between
+    // 128 MiB and 512 MiB (4096 MiB -> 512, 3072 -> 384, 2048 -> 256): the ring was 1.1-1.9 GiB
+    // in the chapter 2 load, the biggest part that can be squeezed (owl-tools/research/VRAM-4GB-TEST.md).
+    const u64 budget = instance.GetUserVramBudget();
+    if (budget == 0) {
+        return ~u64{0};
+    }
+    return std::clamp<u64>(budget / 8, 128_MB, 512_MB) / BLOCK_SIZE;
+}
+
 StagingBufferRef StagingBufferPool::RequestFromRing(Ring& ring, u64 size, u64 alignment,
                                                     MemoryType type) {
     Block* best{};
@@ -107,6 +127,40 @@ StagingBufferRef StagingBufferPool::RequestFromRing(Ring& ring, u64 size, u64 al
         // held the others, 122 blocks (1.9 GiB) in the level load of chapter 2, and nothing is
         // trimmed while submissions are slow, so the device filled up and the next allocation
         // failed. Close to the budget it waits for the block the GPU finished with first.
+        size_t oldest = 0;
+        for (size_t i = 1; i < ring.blocks.size(); ++i) {
+            if (ring.blocks[i].buffer->LastTick() < ring.blocks[oldest].buffer->LastTick()) {
+                oldest = i;
+            }
+        }
+        if (const auto offset = ring.blocks[oldest].buffer->Reserve(size, alignment, true)) {
+            ring.current = oldest;
+            best = &ring.blocks[oldest];
+            best_offset = *offset;
+        }
+    }
+
+    if (!best && type == MemoryType::DeviceLocal && !ring.blocks.empty() &&
+        ring.blocks.size() >= MaxDeviceBlocks()) {
+        // gow3 (low-VRAM budget, GOW3_VRAM_BUDGET_MB): the device ring never grows past its share of
+        // the budget; it waits for the block the GPU finished with first (recycling).
+        size_t oldest = 0;
+        for (size_t i = 1; i < ring.blocks.size(); ++i) {
+            if (ring.blocks[i].buffer->LastTick() < ring.blocks[oldest].buffer->LastTick()) {
+                oldest = i;
+            }
+        }
+        if (const auto offset = ring.blocks[oldest].buffer->Reserve(size, alignment, true)) {
+            ring.current = oldest;
+            best = &ring.blocks[oldest];
+            best_offset = *offset;
+        }
+    }
+
+    if (!best && type != MemoryType::DeviceLocal && host_low && !ring.blocks.empty()) {
+        // gow3 (issue #5, low RAM): Windows has little free commit left, so the ring does not grow.
+        // It waits for the block the GPU finished with first; a stall is cheaper than the failure of
+        // the allocation (or of a neighbour that no longer gets memory).
         size_t oldest = 0;
         for (size_t i = 1; i < ring.blocks.size(); ++i) {
             if (ring.blocks[i].buffer->LastTick() < ring.blocks[oldest].buffer->LastTick()) {
@@ -198,13 +252,30 @@ void StagingBufferPool::FreeDeferred(const StagingBufferRef& ref) {
     it->last_used_frame = frame;
 }
 
+void StagingBufferPool::RefreshHostMemory() {
+    const bool low = HostMemory::IsLow(HostMemory::FreeCommitBytes(), low_threshold_mb);
+    if (low && !host_low_logged) {
+        host_low_logged = true;
+        LOG_WARNING(Render_Vulkan,
+                    "Low free memory (under {} MiB of commit): host staging buffers stop growing and "
+                    "are given back sooner",
+                    low_threshold_mb);
+    }
+    host_low = low;
+}
+
 void StagingBufferPool::TickFrame() {
     ++frame;
+    if (frame % 60 == 0) {
+        RefreshHostMemory(); // one system call a second at 60 FPS
+    }
     for (size_t i = 0; i < NUM_TYPES; ++i) {
         const bool device = i == u32(MemoryType::DeviceLocal);
-        TrimRing(rings[i], device ? keep_device_blocks : keep_blocks,
-                 device ? DEVICE_IDLE_FRAMES : RING_IDLE_FRAMES);
-        TrimLarge(large_caches[i], device ? DEVICE_IDLE_FRAMES : LARGE_IDLE_FRAMES);
+        const bool low = host_low && !device;
+        TrimRing(rings[i], device ? keep_device_blocks : HostMemory::KeepBlocks(low, keep_blocks),
+                 device ? DEVICE_IDLE_FRAMES : HostMemory::IdleFrames(low, RING_IDLE_FRAMES));
+        TrimLarge(large_caches[i], device ? DEVICE_IDLE_FRAMES
+                                          : HostMemory::IdleFrames(low, LARGE_IDLE_FRAMES));
     }
     PublishStats();
 }

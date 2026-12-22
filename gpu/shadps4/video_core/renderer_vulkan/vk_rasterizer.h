@@ -187,6 +187,7 @@ public:
 
 private:
     void PrepareRenderState(const GraphicsPipeline* pipeline);
+    bool MovieNeedsStretch(const GraphicsPipeline* pipeline);
     RenderState BeginRendering(const GraphicsPipeline* pipeline);
     RenderState BeginRenderingFull(const GraphicsPipeline* pipeline);
     /// gow3: a draw continuing the open render pass with the same inputs gets the same render
@@ -385,6 +386,7 @@ private:
     std::array<float, 2> draw_jitter{};         ///< viewport offset of the current draw, pixels
     std::array<float, 2> target_scale{1.0f, 1.0f}; ///< pass drawn into the upscaler's output-size images
     std::array<float, 2> target_offset{};          ///< and its offset there (centred 16:9 UI), pixels
+    bool movie_stretch{false};                     ///< the 720p patch's movie draw (MovieNeedsStretch)
     const bool host_markers_enabled;
     const bool guest_markers_enabled;
 
