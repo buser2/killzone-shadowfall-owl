@@ -140,7 +140,7 @@ struct Values {
     /// OWL: counts changes of the button bindings (ButtonSpec), 0 before Load: runtime_pad.c
     /// rebuilds its maps when it changes.
     std::atomic<unsigned> bindings_generation{0};
-    std::atomic<int> prompt_style{0};         ///< button prompts: 0 auto, 1 keyboard/mouse, 2 PS4, 3 Xbox
+    std::atomic<int> prompt_style{0};         ///< button prompts: 0 auto, 1 keyboard/mouse, 2 PS4, 3 Xbox, 4 DualSense, 5 Nintendo
     std::atomic<bool> quick_menu{true};       ///< hold Select/Back/Share: quick menu (Resume / Exit)
     std::atomic<bool> quick_menu_hint{true};  ///< startup reminder of that shortcut
     std::atomic<bool> trophy_popups{true};    ///< the pop-up when a trophy is earned (gow3_trophy.h)
