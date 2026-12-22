@@ -78,13 +78,16 @@ The seed prints "pipelines left out: ..." with the three counts. Not tested on A
 
 ## The 1.3 list: sweep, measurements, limits (2026-12-22)
 
-**What shipped.** `warmup/variants.list.gz`: 9,274 shader variants and 11,977 pipelines, 739,026 bytes
+**What shipped.** `warmup/variants.list.gz`: 9,433 shader variants and 12,156 pipelines, 753,246 bytes
 compressed (list B before the sweep: 8,464 V / 10,501 P, 660 KB; the 1.2.0 list: 3,662 V / 3,467 P, 276 KB).
-`warmup/ship-locations.tsv`: 289 game files, 5,508 shaders, 193,103 bytes. The sweep added 810 variants and
+`warmup/ship-locations.tsv`: 290 game files, 5,592 shaders, 195,740 bytes. The sweep added 810 variants and
 1,476 pipelines (all `recorded.gz` of every sweep and flight merged by `shader_list_import.py` with
 `--index full-locations.tsv`: nothing dropped, nothing rejected). Offline check against the game files
-(`warmup-build-test`): 9,117 identical, 3 identical with another descriptor guess, 0 spec mismatch,
+(`warmup-build-test`): 9,276 identical, 3 identical with another descriptor guess, 0 spec mismatch,
 0 SPIR-V differs, 0 faulted, 108 motion and 46 tessellation variants counted separately.
+Issue #20 (an NVIDIA player, 1.2.0, 1,481 V / 1,827 P) was merged afterwards with the same tool and the same
+`--index`: 159 new variants and 179 new pipelines (the rest was known; 0 dropped, 0 rejected), 84 new shader
+locations; the offline check gained exactly the 159 variants (identical).
 
 **New pipelines per chapter section** (the section sweep, `levels.tsv`; the cache already held list B):
 
