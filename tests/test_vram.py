@@ -161,7 +161,10 @@ class TableTests(unittest.TestCase):
             path.write_text(json.dumps(table), encoding='utf-8')
             edited = vram.load_table(path)
         self.assertFalse(vram.option_state('render_resolution', 'native', 4096, 'detected', 'en', False, edited)['off'])
-        self.assertTrue(vram.option_state('render_resolution', 'native', 2500, 'detected', 'en', False)['off'])
+        self.assertTrue(vram.option_state('render_resolution', 'native', 1500, 'detected', 'en', False)['off'])
+        # Low VRAM mode (2026-12-22): 1080p is selectable from 2 GB, marked tight.
+        low = vram.option_state('render_resolution', 'native', 2048, 'chosen', 'en', False)
+        self.assertEqual((low['off'], low['warn']), (False, True))
 
     def test_tiers(self):
         for mb, tier in ((2048, 'minimal'), (3500, 'small'), (4096, 'small'), (6144, 'medium'), (8192, 'large'),
