@@ -12,3 +12,6 @@ Later ports (switchable in common/backports.h, GOW3_BPnn): BP03 c34ca21f EXEC af
   BP04 1c2b8f97 RCP/RSQ clamps (#5346), BP05 c4952908 NaN handling (#5257), BP06 maximal reconvergence
   (Shadow of the Colossus port 8d84cf7).
 Catch-up from upstream after that, batch by batch: gpu/CATCHUP.md.
+Catch-up B1 (2026-12-22): 612713d5 53af37af 282f6445 caeb240d 4c7b287f 3f21ee0b 259e815a 12927c1b
+  d9cf41ba 7721a1ef 10393d2c 3a9f5726 ab1dd384 603cff43 524be7c1 a808e762 6752d8b1 c1b26558 f0ea8eb7
+  de278985 0951d80f b2ad718f bf36bb1e f46a693c 1f1f4c6a (format.cpp) abe42da9 f3687cc4 312cfbae 05799981.

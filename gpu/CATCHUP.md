@@ -49,3 +49,11 @@ silently. Such picks are kept for one batch that bumps the versions once.
 
 - B0 (tooling): `tools/shadps4_pick.py`, this log, the layout checks, `VENDOR.txt` lists the
   BP03-BP06 ports that were already in the tree.
+- B1 (shader recompiler fixes that merge clean): 29 of the map's 37 taken; 8 left out because they
+  repair code of upstream refactors OWL does not have, or change the cache formats:
+  `4cbd23ef e754ce62 5ae2caf3` (need f6cd16e8, which lowers 1D images to 2D; 5ae2caf3 would
+  build 2D coordinates for OWL's real 1D images), `2b9ca0d9` (needs the shared memory segments of
+  4788f0b1), `41c0fca5` (needs the SharpFetch summary of c6b24ec1), `4ddaada8` (56 buffers: OWL's
+  push constants with the motion and scene-size words would pass 128 bytes), `8bafaa5a 340f0780`
+  (new BufferResource/ImageResource fields and SharpFetchPostOp values: shader meta format).
+  Shader gate: identical 9117, differs 0 (no shipped variant's SPIR-V changes).
