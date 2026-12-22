@@ -87,7 +87,7 @@ measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller 
   showed as code 3); the launcher then **explains it in plain words with click-only steps** (turn on the
   automatically managed page file, close other programs); and **game.log starts with a `Memory:` line** (RAM,
   commit limit and free commit, page file size, pool needed) so the next report has the facts. Testing switch:
-  `GOW3_TEST_POOL_FAIL=n` makes the first n attempts fail (1 shows the retry, 2 the clean exit).
+  `GOW3_TEST_POOL_FAIL=n` makes the first n attempts fail (1 shows the retry, 2 the fall-back to memory on demand, 3 the clean exit).
 - Launcher, Check my setup and before PLAY: a new **Windows virtual memory** item compares the free commit (RAM +
   page file) with what the game needs, and the free space of the Windows drive when the page file would have to
   grow. It is a warning only: PLAY always works.
