@@ -21,8 +21,8 @@ were only *simulated* (a big card made to behave like a small one). Please tell 
   than 2x. **3x and 4x are untested**: no RTX 50 card was available.
 
 ### Shaders
-- **A much fuller shader list ships with OWL**: 9,274 shader variants and 11,977 pipelines (was 3,662 and 3,467),
-  made from the lists 11 of you sent on GitHub, plus my own runs. Thank you! The goal is fewer waits for shaders to
+- **A much fuller shader list ships with OWL**: 9,433 shader variants and 12,156 pipelines (was 3,662 and 3,467),
+  made from the lists 12 of you sent on GitHub, plus my own runs. Thank you! The goal is fewer waits for shaders to
   compile the first time a level shows something new.
 - **First start after updating:** OWL adds what's missing to your shader cache once (about half a minute to a
   minute, with a progress bar). Nothing in your cache is changed or removed, and later starts don't repeat it.
@@ -84,10 +84,10 @@ All numbers are from one PC (GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB RAM, Windo
 **simulated**, it says so.
 - **Frame generation:** root cause found (HDR output silently skipped it). Checked with DLSS 2x: about 1.98 frames
   shown per game frame, and the log says when HDR is switched off for it.
-- **Shaders:** the list now comes from **11 player lists plus a full sweep of all 10 chapters**: **9,274 variants and
-  11,977 pipelines** (1.2.0: 3,662 and 3,467). In a 115-second flight with an empty cache, compile waits went from
-  **220 to 1** in chapter 2 and from **242 to 1** in chapter 5. A build test against the game files: 9,117
-  identical, 0 differing, 0 failed. That means **fewer compile pauses**, not a smoother game: level-streaming
+- **Shaders:** the list now comes from **12 player lists plus a full sweep of all 10 chapters**: **9,433 variants and
+  12,156 pipelines** (1.2.0: 3,662 and 3,467). In a 115-second flight with an empty cache, compile waits went from
+  **220 to 1** in chapter 2 and from **242 to 1** in chapter 5. A build test against the game files: 9,276
+  identical (3 more with another descriptor guess), 0 differing, 0 failed. That means **fewer compile pauses**, not a smoother game: level-streaming
   hitches are a separate thing we are still investigating. Cost: a fresh cache is filled once (about 1 minute),
   and every start takes about 20 seconds more with **Precompile shaders at startup** on (it can be switched off,
   which costs about 10 very small waits, 36 ms each, in a chapter 5 flight).
@@ -115,7 +115,7 @@ personal data, no game files. **AMD and Intel lists are especially welcome.**
 Seeing a stutter? Attach your `game.log` and tell us the chapter. The log's shader wait counters tell a compile
 pause from level streaming.
 
-Thank you to everyone who sent a shader list or a log, and to Lesca for the port this stands on.
+Thank you to everyone who sent a shader list or a log (including @akrasnobaev, issue #20), and to Lesca for the port this stands on.
 
 ### Updating
 Use the launcher's update button, or download the zip below and extract it over your OWL folder.

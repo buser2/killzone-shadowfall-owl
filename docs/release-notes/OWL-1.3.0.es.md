@@ -23,8 +23,8 @@ en el tuyo.
   de 2x. **3x y 4x no se han probado**: no había ninguna RTX 50 disponible.
 
 ### Shaders
-- **OWL incluye una lista de shaders mucho más completa**: 9.274 variantes de shader y 11.977 pipelines (antes 3.662
-  y 3.467), hecha con las listas que enviaron 11 de vosotros en GitHub, más mis propias pruebas. ¡Gracias! La meta es
+- **OWL incluye una lista de shaders mucho más completa**: 9.433 variantes de shader y 12.156 pipelines (antes 3.662
+  y 3.467), hecha con las listas que enviaron 12 de vosotros en GitHub, más mis propias pruebas. ¡Gracias! La meta es
   menos esperas de compilación la primera vez que un nivel muestra algo nuevo.
 - **Primer inicio tras actualizar:** OWL añade a tu caché de shaders lo que falta, una sola vez (de medio minuto a un
   minuto, con barra de progreso). Nada de lo que hay en tu caché se cambia ni se borra, y los siguientes inicios no
@@ -87,10 +87,10 @@ Todas las cifras son de un solo PC (GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB de 
 PC más pequeño, lo decimos.
 - **Generación de fotogramas:** causa encontrada (el HDR la omitía sin avisar). Comprobada con DLSS 2x: unos 1,98
   fotogramas mostrados por fotograma de juego, y el registro indica cuándo se apaga el HDR.
-- **Shaders:** la lista sale de **11 listas de jugadores más un barrido completo de los 10 capítulos**: **9.274
-  variantes y 11.977 pipelines** (1.2.0: 3.662 y 3.467). En un vuelo de 115 segundos con la caché vacía, las esperas
+- **Shaders:** la lista sale de **12 listas de jugadores más un barrido completo de los 10 capítulos**: **9.433
+  variantes y 12.156 pipelines** (1.2.0: 3.662 y 3.467). En un vuelo de 115 segundos con la caché vacía, las esperas
   de compilación pasaron de **220 a 1** en el capítulo 2 y de **242 a 1** en el capítulo 5. Prueba de construcción
-  contra los archivos del juego: 9.117 idénticos, 0 distintos, 0 fallidos. Es decir, **menos pausas de
+  contra los archivos del juego: 9.276 idénticos (3 más con otra suposición de descriptor), 0 distintos, 0 fallidos. Es decir, **menos pausas de
   compilación**, no un juego más fluido: los tirones por carga de niveles son otra cosa que seguimos investigando.
   Coste: una caché nueva se llena una vez (cerca de 1 minuto) y cada inicio tarda unos 20 segundos más con
   **Precompilar shaders al iniciar** activado (se puede desactivar; cuesta unas 10 esperas muy pequeñas, de 36 ms,
@@ -122,7 +122,7 @@ archivos del juego. **Las listas de AMD e Intel son especialmente bienvenidas.**
 ¿Ves un tirón? Adjunta tu `game.log` y dinos el capítulo. Los contadores de espera de shaders del registro distinguen
 una pausa de compilación de una carga de nivel.
 
-Gracias a todos los que enviaron una lista de shaders o un registro, y a Lesca por el port sobre el que se apoya esto.
+Gracias a todos los que enviaron una lista de shaders o un registro (incluido @akrasnobaev, problema #20), y a Lesca por el port sobre el que se apoya esto.
 
 ### Actualizar
 Usa el botón de actualización del launcher, o descarga el zip de abajo y extráelo sobre tu carpeta de OWL.
