@@ -68,6 +68,8 @@ were only *simulated* (a big card made to behave like a small one). Please tell 
   off a ReShade you installed on purpose.** Not yet confirmed to fix a black screen on a real PC.
 
 ### Fixes
+- **The video memory budget is no longer lost after quitting from the in-game menu** (Exit game, Apply and restart,
+  or closing the Insert menu after a change): it used to fall back to Auto at the next launch.
 - **A log line for the "error 3" at launch** (issue #19 and a RecompLauncher report): the game log now names the
   file the game asks for when it stops. This **does not fix** that crash (we couldn't reproduce it); it helps us
   find the cause. If it happens to you, please send your `game.log`.

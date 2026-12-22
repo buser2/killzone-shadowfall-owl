@@ -70,6 +70,8 @@ en el tuyo.
   **También desactiva un ReShade que hayas instalado a propósito.** Todavía no confirmado en un PC real.
 
 ### Arreglos
+- **El presupuesto de memoria de video ya no se pierde al salir desde el menú del juego** (Salir del juego, Aplicar y
+  reiniciar, o cerrar el menú Insert tras un cambio): antes volvía a Auto en el siguiente inicio.
 - **Una línea de registro para el "error 3" al iniciar** (issue #19 y un informe de RecompLauncher): el registro del
   juego ahora nombra el archivo que el juego pide cuando se detiene. Esto **no arregla** ese cierre (no pudimos
   reproducirlo); ayuda a encontrar la causa. Si te pasa, envía tu `game.log`.

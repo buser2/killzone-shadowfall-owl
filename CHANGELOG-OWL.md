@@ -11,6 +11,10 @@ Not tested (nobody has run these on real hardware): a PC where the launcher wind
 together with frame generation, Windows 10, a PC with 8 GB of RAM (not supported), The Divide. Everything
 measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller PCs were simulated.
 
+- Fixed: the launcher's video memory budget was lost after quitting from the in-game menu (Exit game, Apply and
+  restart, closing the Insert menu after a change): the game's save of its settings left it out, so the next
+  launch used Auto.
+
 - Game: **the pipeline warm-up no longer eats the memory the game needs afterwards** (issue #5: GTX 1070, 16 GB
   RAM, "cannot create 5632 MiB of guest memory (error 1450)" right after the shader build). The warm-up kept
   every pipeline it built alive in the driver: with the shipped list (10,216 pipelines) that was up to 28 GiB
