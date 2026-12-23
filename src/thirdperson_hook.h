@@ -7,6 +7,7 @@
 #ifndef GOW3_THIRDPERSON_HOOK_H
 #define GOW3_THIRDPERSON_HOOK_H
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,8 +33,14 @@ static const Gow3Signature gow3_third_person_sites[GOW3_THIRD_PERSON_SITES] = {
     {"48 85 c0 74 18 48 8b b8 d0 01 00 00 48 8b 07 ff 90 c8 00 00 00 88 c1 30 c0 84 c9 74 02", 5},
 };
 
-/* Shared with the stubs: force (1 = answer "not first person"), the count of true answers. */
-typedef struct { volatile uint8_t force; uint8_t pad[3]; volatile uint32_t first_person; } Gow3ThirdPersonCell;
+/* Shared with the stubs: force (1 = answer "not first person"), the count of true answers, and
+ * per site the calls and the true answers (GOW3_THIRD_PERSON_DIAG logs them once a second). */
+typedef struct {
+    volatile uint8_t force;
+    uint8_t pad[3];
+    volatile uint32_t first_person;
+    volatile uint32_t calls[GOW3_THIRD_PERSON_SITES], trues[GOW3_THIRD_PERSON_SITES];
+} Gow3ThirdPersonCell;
 
 /* The site's 16 bytes must be "mov rdi,[rbx|rax+0x1d0]; mov rax,[rdi]; call [rax+0xc8]". */
 static inline int gow3_third_person_site_ok(const unsigned char *site) {
@@ -46,20 +53,22 @@ static inline int gow3_third_person_site_ok(const unsigned char *site) {
  * (resume) is out of rel32 range. After the call only al is live (the game's code goes on with
  * "test al,al" or "mov cl,al"), so r11 is free. */
 static inline unsigned gow3_third_person_build_stub(unsigned char *out, uintptr_t out_address, const unsigned char *site,
-                                                    const Gow3ThirdPersonCell *cell, uintptr_t resume) {
-    static const unsigned char code[48] = {
+                                                    const Gow3ThirdPersonCell *cell, uintptr_t resume, int index) {
+    static const unsigned char code[58] = {
         0, 0, 0, 0, 0, 0, 0,                      /* mov rdi,[reg+0x1d0] (the site's own) */
         0x48, 0x8b, 0x07,                         /* mov rax,[rdi] */
         0xff, 0x90, 0xc8, 0x00, 0x00, 0x00,       /* call [rax+0xc8] */
         0x49, 0xbb, 0, 0, 0, 0, 0, 0, 0, 0,       /* movabs r11,cell */
+        0xf0, 0x41, 0xff, 0x43, 0,                /* lock inc dword [r11+calls[index]] */
         0x84, 0xc0,                               /* test al,al */
-        0x74, 0x05,                               /* je +5 */
+        0x74, 0x0a,                               /* je +10 */
         0xf0, 0x41, 0xff, 0x43, 0x04,             /* lock inc dword [r11+4] */
+        0xf0, 0x41, 0xff, 0x43, 0,                /* lock inc dword [r11+trues[index]] */
         0x41, 0x80, 0x3b, 0x00,                   /* cmp byte [r11],0 */
         0x74, 0x02,                               /* je +2 */
         0x31, 0xc0,                               /* xor eax,eax */
         0xe9, 0, 0, 0, 0};                        /* jmp resume */
-    if (!gow3_third_person_site_ok(site)) return 0;
+    if (!gow3_third_person_site_ok(site) || index < 0 || index >= GOW3_THIRD_PERSON_SITES) return 0;
     const int64_t back = (int64_t)resume - (int64_t)(out_address + sizeof(code));
     if (back < INT32_MIN || back > INT32_MAX) return 0;
     const int32_t rel = (int32_t)back;
@@ -67,7 +76,9 @@ static inline unsigned gow3_third_person_build_stub(unsigned char *out, uintptr_
     memcpy(out, code, sizeof(code));
     memcpy(out, site, 7);
     memcpy(out + 18, &at, 8);
-    memcpy(out + 44, &rel, 4);
+    out[30] = (unsigned char)(offsetof(Gow3ThirdPersonCell, calls) + 4 * index);
+    out[44] = (unsigned char)(offsetof(Gow3ThirdPersonCell, trues) + 4 * index);
+    memcpy(out + 54, &rel, 4);
     return sizeof(code);
 }
 
@@ -80,6 +91,7 @@ typedef struct {
     int wanted;
     float distance, height, side, converge;
     const char *file;
+    int diag, nogate;  /* GOW3_THIRD_PERSON_DIAG: log once a second; GOW3_THIRD_PERSON_NOGATE: no first-person gate */
 } Gow3ThirdPersonSettings;
 
 static inline float gow3_third_person_env(const char *name, float fallback, float low, float high) {
@@ -97,6 +109,8 @@ static inline int gow3_third_person_settings(Gow3ThirdPersonSettings *s) {
     s->height = gow3_third_person_env("GOW3_THIRD_PERSON_HEIGHT", 0.15f, -0.5f, 1.5f);
     s->side = gow3_third_person_env("GOW3_THIRD_PERSON_SIDE", 0.45f, -1.5f, 1.5f);
     s->converge = gow3_third_person_env("GOW3_THIRD_PERSON_CONVERGE", 20.0f, 2.0f, 200.0f);
+    s->diag = getenv("GOW3_THIRD_PERSON_DIAG") && *getenv("GOW3_THIRD_PERSON_DIAG") == '1';
+    s->nogate = getenv("GOW3_THIRD_PERSON_NOGATE") && *getenv("GOW3_THIRD_PERSON_NOGATE") == '1';
     return s->wanted || s->file;
 }
 
@@ -182,7 +196,7 @@ static inline int gow3_third_person_step(Gow3ThirdPersonState *st, const Gow3Thi
     int reason = GOW3_TP_ON;
     if (!switched_on) reason = GOW3_TP_SWITCHED_OFF;
     else if (free_camera) reason = GOW3_TP_FREE_CAMERA;
-    else if (st->since_first_person > 0.3f) reason = GOW3_TP_NOT_FIRST_PERSON;
+    else if (st->since_first_person > 0.3f && !s->nogate) reason = GOW3_TP_NOT_FIRST_PERSON;
     else if (!gow3_free_camera_valid(pose)) reason = GOW3_TP_BAD_POSE;
     else if (st->ads) reason = GOW3_TP_AIMING;
     if (reason != st->reason) {

@@ -76,9 +76,11 @@ int main() {
         resume[1] = 0xc3;
         const std::vector<unsigned char> bytes = Bytes(gow3_third_person_sites[i].pattern);
         assert(gow3_third_person_build_stub(stub, (uintptr_t)stub, bytes.data() + gow3_third_person_sites[i].at, cell,
-                                            (uintptr_t)resume) == 48);
+                                            (uintptr_t)resume, (int)i) == 58);
         assert(!gow3_third_person_build_stub(stub + 128, 0x10000000, bytes.data() + gow3_third_person_sites[i].at, cell,
-                                             0x10000000ull + 0x100000000ull));
+                                             0x10000000ull + 0x100000000ull, (int)i));
+        assert(!gow3_third_person_build_stub(stub + 128, (uintptr_t)stub, bytes.data() + gow3_third_person_sites[i].at, cell,
+                                             (uintptr_t)resume, GOW3_THIRD_PERSON_SITES));
         using Fn = __attribute__((sysv_abi)) uint8_t (*)(void*);
         Fn run = reinterpret_cast<Fn>(wrapper);
         const uint32_t before = cell->first_person;
@@ -92,6 +94,7 @@ int main() {
         assert(run(object) == 0 && cell->first_person == before + 2);  // forced: "not first person"
         answer = 0;
         assert(run(object) == 0);
+        assert(cell->calls[i] == 4 && cell->trues[i] == 2);  // per site: every call, the true answers
     }
     assert(queried == 12);  // the game's query always runs
 
@@ -113,7 +116,7 @@ int main() {
 
     // The boom: facing +X (right -Y, up +Z), eye at (10,20,1.7).
     const float native[16] = {0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 10, 20, 1.7f, 1};
-    Gow3ThirdPersonSettings s = {1, 1.8f, 0.15f, 0.45f, 20.0f, nullptr};
+    Gow3ThirdPersonSettings s = {1, 1.8f, 0.15f, 0.45f, 20.0f, nullptr, 0, 0};
     float m[16];
     std::memcpy(m, native, sizeof(m));
     assert(gow3_third_person_pose(m, &s, 1.0f) && gow3_free_camera_valid(m));

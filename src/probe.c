@@ -1035,6 +1035,26 @@ static void third_person_visit(uintptr_t view, float *pose, uintptr_t camera, in
     third_person_cell->force = (uint8_t)gow3_third_person_step(
         &third_person_state, &third_person, third_person.wanted, view, pose, gow3_third_person_zoom(camera),
         third_person_cell->first_person, free_cam, seconds);
+    if (third_person.diag) { /* once a second: site calls/true answers, camera and view floats */
+        static float clock;
+        static uint32_t calls[GOW3_THIRD_PERSON_SITES], trues[GOW3_THIRD_PERSON_SITES];
+        if ((clock += seconds) >= 1.f) {
+            uint32_t c[GOW3_THIRD_PERSON_SITES], t[GOW3_THIRD_PERSON_SITES];
+            for (int i = 0; i < GOW3_THIRD_PERSON_SITES; ++i) {
+                c[i] = third_person_cell->calls[i] - calls[i]; calls[i] += c[i];
+                t[i] = third_person_cell->trues[i] - trues[i]; trues[i] += t[i];
+            }
+            float cam[8] = {0}, v[8] = {0};
+            if (camera >= 0x10000) memcpy(cam, (const void *)(camera + 0x1c8), sizeof(cam));
+            memcpy(v, (const void *)(view + 0x60), sizeof(v));
+            printf("Third person diag: %.1fs calls %u/%u/%u true %u/%u/%u reason %d weight %.2f force %d | camera+1c8"
+                   " %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f | view+60 %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n",
+                   clock, c[0], c[1], c[2], t[0], t[1], t[2], third_person_state.reason, third_person_state.weight,
+                   third_person_cell->force, cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], cam[6], cam[7], v[0], v[1],
+                   v[2], v[3], v[4], v[5], v[6], v[7]);
+            clock = 0;
+        }
+    }
 }
 static LARGE_INTEGER free_camera_time;
 /* camera: 0xd92a00's first argument, passed only through the third-person trampoline. */
@@ -1207,7 +1227,7 @@ static uintptr_t install_third_person(Segment *segments, uint64_t count, uint64_
         const int64_t jump = (int64_t)(uintptr_t)own - (int64_t)(uintptr_t)(image + at[i] + 5);
         if (jump < INT32_MIN || jump > INT32_MAX ||
             !gow3_third_person_build_stub(own, (uintptr_t)own, image + at[i], cell,
-                                          (uintptr_t)(image + at[i] + GOW3_THIRD_PERSON_LENGTH))) {
+                                          (uintptr_t)(image + at[i] + GOW3_THIRD_PERSON_LENGTH), (int)i)) {
             printf("Third person: unavailable (stub outside relative range)\n");
             return visit;
         }
