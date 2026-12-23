@@ -1168,7 +1168,7 @@ void OverlayTab() {
         static const char* const owl_labels[] = {"Off", "On (experimental)"};
         ChoiceRow("OWL tab in the game's Options", s.owl_menu, owl_labels, nullptr, 2,
                   "Experimental: an OWL tab in the game's own Options (pause menu and main menu Settings) "
-                  "with the main OWL settings and Check my setup. Applies on the next launch.");
+                  "with the launcher's settings (grouped as in the launcher) and Check my setup. Applies on the next launch.");
         ImGui::EndTable();
     }
     ImGui::BeginDisabled(!s.show_fps);

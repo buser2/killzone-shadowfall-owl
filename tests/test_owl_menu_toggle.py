@@ -43,6 +43,33 @@ class OwlMenuToggleTests(unittest.TestCase):
         write_keys(core.SETTINGS_FILE, {'owl_menu': '1'})
         self.assertIs(core.load_launcher()['owl_menu'], True)
 
+    def test_launcher_start_options_set_in_game_are_read(self):
+        # The OWL pages write the launcher's own start options into settings.ini (gow3_settings.cpp
+        # SetText): the next start ("Apply and restart") uses them.
+        core.save_launcher(core.load_launcher())
+        write_keys(core.SETTINGS_FILE, {'precompile': '0', 'mouse_look': '0', 'window_size': '1280x720',
+                                        'game_language': 'spanish', 'res_method': 'fsr4', 'discord_rpc': '0'})
+        settings = core.load_launcher()
+        self.assertIs(settings['precompile'], False)
+        self.assertIs(settings['mouse_look'], False)
+        self.assertIs(settings['discord_rpc'], False)
+        self.assertEqual(settings['window_size'], '1280x720')
+        self.assertEqual(settings['game_language'], 'spanish')
+        self.assertEqual(settings['res_method'], 'fsr4')
+        # And the launcher writes them there for the game to show.
+        settings['smart_pending'] = False
+        core.save_launcher(settings)
+        ini = read_ini(core.SETTINGS_FILE)
+        self.assertEqual((ini['smart_pending'], ini['precompile'], ini['window_size']), ('0', '0', '1280x720'))
+
+    def test_bad_values_written_back_as_defaults(self):
+        settings = core.load_launcher()
+        settings.update(window_size='7x7', ultrawide='9x9', game_language='klingon', res_method='magic')
+        core.save_launcher(settings)
+        ini = read_ini(core.SETTINGS_FILE)
+        self.assertEqual((ini['window_size'], ini['ultrawide'], ini['game_language'], ini['res_method']),
+                         ('1920x1080', 'off', 'auto', 'upscale'))
+
     def test_labels_in_both_languages(self):
         for lang in ('en', 'es'):
             self.assertTrue(core.TEXTS[lang].get('owl_menu'), lang)

@@ -238,9 +238,9 @@ TEXTS = {
         'sprint_turn_help': '100 %: los giros más lentos del juego al esprintar.',
         'quick_menu': 'Mantener Select/Share: menú rápido', 'quick_menu_hint': 'Consejos al iniciar',
         'owl_menu': 'Pestaña OWL en las Opciones del juego (experimental)',
-        'owl_menu_help': 'Agrega una pestaña OWL a las Opciones del propio juego (menú principal y pausa): los '
-                         'ajustes principales de OWL y Revisar mi equipo, con el mando o el teclado. Se aplica '
-                         'al volver a iniciar el juego.',
+        'owl_menu_help': 'Agrega una pestaña OWL a las Opciones del propio juego (menú principal y pausa): '
+                         'los ajustes de este launcher que se pueden cambiar en el juego, agrupados como aquí, '
+                         'y Revisar mi equipo, con el mando o el teclado. Se aplica al volver a iniciar el juego.',
         'third_person': 'Cámara en tercera persona (experimental)',
         'third_person_help': 'Muestra a Lucas desde detrás del hombro en vez de por sus ojos. Al apuntar con la '
                              'mira, en las escenas y con la cámara libre vuelve a primera persona. La cámara no '
@@ -560,9 +560,9 @@ TEXTS = {
         'sprint_turn_help': '100%: the game\'s own, slower turns while sprinting.',
         'quick_menu': 'Hold Select/Share: quick menu', 'quick_menu_hint': 'Tips at startup',
         'owl_menu': 'OWL tab in the game\'s Options (experimental)',
-        'owl_menu_help': 'Adds an OWL tab to the game\'s own Options (main menu and pause menu): the main OWL '
-                         'settings and Check my setup, with the controller or the keyboard. Applies the next '
-                         'time the game starts.',
+        'owl_menu_help': 'Adds an OWL tab to the game\'s own Options (main menu and pause menu): the settings '
+                         'of this launcher that can change in game, grouped as here, and Check my setup, with '
+                         'the controller or the keyboard. Applies the next time the game starts.',
         'third_person': 'Third-person camera (experimental)',
         'third_person_help': 'Shows Lucas from over his shoulder instead of through his eyes. Aiming down the '
                              'sights, cutscenes and the free camera go back to first person. The camera does not '
