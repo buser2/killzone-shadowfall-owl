@@ -529,6 +529,8 @@ target_link_libraries(fsr4-bench PRIVATE ffx-vulkan::fsr4-v07-vulkan ffx-vulkan:
 
 add_executable(cheat-hook-test ../tests/test_cheat_hook.cpp)
 target_compile_options(cheat-hook-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+add_executable(third-person-test EXCLUDE_FROM_ALL ../tests/test_third_person.cpp)
+target_compile_options(third-person-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 
 # Isolated runtime tests exercise both the stock and experimental backends.
 add_executable(rwlock-isolated-test EXCLUDE_FROM_ALL ../tests/test_rwlock_isolated.c
