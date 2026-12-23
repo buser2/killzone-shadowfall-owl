@@ -46,6 +46,8 @@ void StoreSpec(int pad, const std::string& spec) {
 }
 
 constexpr const char* LightStripNames[LightStripCount] = {"game", "custom", "off"};
+constexpr const char* TriggerStyleNames[TriggerStyleCount] = {"even", "weapon"};
+constexpr const char* PlayerLightsNames[PlayerLightsCount] = {"player", "ammo", "health"};
 
 void Set(Values& v, const std::string& key, const std::string& value) {
     const float f = float(std::atof(value.c_str()));
@@ -230,6 +232,13 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.sound_output = value == "stereo" ? 1 : value == "7.1" ? 2 : 0;
     } else if (key == "adaptive_triggers") {
         v.adaptive_triggers = std::clamp(i, 0, 3);
+    } else if (key == "adaptive_trigger_style") {
+        v.adaptive_trigger_style = value == TriggerStyleNames[TriggerStyleWeapon] ? TriggerStyleWeapon : TriggerStyleEven;
+    } else if (key == "player_lights") {
+        v.player_lights = PlayerLightsPlayer;
+        for (int m = 0; m < PlayerLightsCount; ++m) {
+            if (value == PlayerLightsNames[m]) v.player_lights = m;
+        }
     } else if (key == "key_map") {
         StoreSpec(0, value);
     } else if (key == "pad_map") {
@@ -254,6 +263,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.trophy_popups = i != 0;
     } else if (key == "menu_combo") {
         v.menu_combo = std::clamp(i, 0, 3);
+    } else if (key == "owl_menu") {
+        v.owl_menu = i ? 1 : 0;
     } else if (key == "motion_blur") {
         v.motion_blur = value.empty() || i != 0;
     } else if (key == "depth_of_field") {
@@ -358,11 +369,13 @@ void Load() {
         {"GOW3_MUSIC_VOLUME", "music_volume"},      {"GOW3_SOUND_OUTPUT", "sound_output"},
         {"GOW3_PROMPT_STYLE", "prompt_style"},        {"GOW3_DLSS_PRESET", "dlss_preset"},
         {"GOW3_ADAPTIVE_TRIGGERS", "adaptive_triggers"},
+        {"GOW3_ADAPTIVE_TRIGGER_STYLE", "adaptive_trigger_style"}, {"GOW3_PLAYER_LIGHTS", "player_lights"},
         {"GOW3_KEY_MAP", "key_map"},                  {"GOW3_PAD_MAP", "pad_map"},
         {"GOW3_LIGHT_STRIP", "light_strip"},        {"GOW3_LIGHT_STRIP_COLOR", "light_strip_color"},
         {"GOW3_GYRO_AIM", "gyro_aim"},              {"GOW3_GYRO_SENS", "gyro_sens"},
         {"GOW3_GYRO_INVERT", "gyro_invert"},
         {"GOW3_QUICK_MENU_HINT", "quick_menu_hint"},  {"GOW3_MENU_COMBO", "menu_combo"},
+        {"GOW3_OWL_MENU", "owl_menu"},
         {"GOW3_MOTION_BLUR", "motion_blur"},          {"GOW3_DEPTH_OF_FIELD", "depth_of_field"},
         {"GOW3_BLOOM", "bloom"},                      {"GOW3_FILM_GRAIN", "film_grain"},
         {"GOW3_CAMERA_SHAKE", "camera_shake"},        {"GOW3_UPSCALE_QUALITY", "upscale_quality"},
@@ -427,6 +440,19 @@ void ConfigureDlssSupport(bool available, const char* problem) {
     if (v.upscaler == UpscalerDlss && !available) {
         std::printf("Upscaler: DLSS unavailable (%s); falling back to FSR 3.1\n",
                     kept.empty() ? "gow3_dlss.dll or nvngx_dlss.dll missing" : kept.c_str());
+        v.upscaler = UpscalerFsr3;
+    }
+}
+
+void ConfigureXessSupport(bool available, const char* problem) {
+    auto& v = Get();
+    v.xess_supported = available;
+    static std::string kept;
+    kept = problem ? problem : "";
+    v.xess_problem = available || kept.empty() ? nullptr : kept.c_str();
+    if (v.upscaler == UpscalerXess && !available) {
+        std::printf("Upscaler: XeSS unavailable (%s); falling back to FSR 3.1\n",
+                    kept.empty() ? "libxess.dll not found" : kept.c_str());
         v.upscaler = UpscalerFsr3;
     }
 }
@@ -599,6 +625,10 @@ void SaveKnown() {
     std::fprintf(file, "dlss_preset=%d\n", v.dlss_preset.load());
     std::fprintf(file, "texture_pack=%d\n", v.texture_pack.load());
     std::fprintf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());
+    std::fprintf(file, "owl_menu=%d\n", v.owl_menu.load());
+    std::fprintf(file, "adaptive_trigger_style=%s\nplayer_lights=%s\n",
+                 TriggerStyleNames[std::clamp(v.adaptive_trigger_style.load(), 0, TriggerStyleCount - 1)],
+                 PlayerLightsNames[std::clamp(v.player_lights.load(), 0, PlayerLightsCount - 1)]);
     const uint32_t strip = v.light_strip_color.load();
     std::fprintf(file, "light_strip=%s\nlight_strip_color=%u,%u,%u\n",
                  LightStripNames[std::clamp(v.light_strip.load(), 0, LightStripCount - 1)],
@@ -622,7 +652,8 @@ void SaveKnown() {
 }
 
 const char* UpscalerName(int upscaler) {
-    static constexpr const char* names[UpscalerCount] = {"off", "fsr3", "fsr4", "fsr411", "taa", "dlss"};
+    static constexpr const char* names[UpscalerCount] = {"off", "fsr3", "fsr4", "fsr411", "taa", "dlss",
+                                                          "xess"};
     return names[std::clamp(upscaler, 0, UpscalerCount - 1)];
 }
 

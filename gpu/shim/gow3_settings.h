@@ -14,7 +14,7 @@
 namespace Gow3Settings {
 
 enum Upscaler : int { UpscalerOff = 0, UpscalerFsr3 = 1, UpscalerFsr4 = 2, UpscalerFsr411 = 3,
-                      UpscalerTaa = 4, UpscalerDlss = 5, UpscalerCount };
+                      UpscalerTaa = 4, UpscalerDlss = 5, UpscalerXess = 6, UpscalerCount };
 /// FSR 4 v07 or FSR 4.1.1: the same inputs, settings and placement in the frame.
 inline bool IsFsr4(int upscaler) {
     return upscaler == UpscalerFsr4 || upscaler == UpscalerFsr411;
@@ -31,6 +31,10 @@ enum PresentMode : int { PresentAuto = 0, PresentFifo = 1, PresentMailbox = 2, P
 /// of the player's, or dark.
 enum LightStrip : int { LightStripGame = 0, LightStripCustom = 1, LightStripOff = 2, LightStripCount };
 inline constexpr uint32_t LightStripDefaultColor = 0xC81E14; ///< 0xRRGGBB, a Helghast red
+/// OWL, DualSense (src/runtime_pad_ds5.c): the adaptive triggers' feel (the same even pull, or one
+/// per weapon class) and what the five player lights under the touchpad show.
+enum TriggerStyle : int { TriggerStyleEven = 0, TriggerStyleWeapon = 1, TriggerStyleCount };
+enum PlayerLights : int { PlayerLightsPlayer = 0, PlayerLightsAmmo = 1, PlayerLightsHealth = 2, PlayerLightsCount };
 
 /// Live output resolutions: the upscaler's output and the UI host targets.
 inline constexpr int OutputWidths[] = {1280, 1920, 2560, 3840, 3200};
@@ -135,6 +139,8 @@ struct Values {
     std::atomic<int> music_volume{100};       ///< music percent; 100: the game's own setting (issue #4)
     std::atomic<int> sound_output{0};         ///< OWL: 0 auto, 1 stereo, 2 7.1 surround (runtime_audio.c)
     std::atomic<int> adaptive_triggers{0};    ///< OWL, DualSense: 0 off, 1 light, 2 medium, 3 strong
+    std::atomic<int> adaptive_trigger_style{TriggerStyleEven}; ///< OWL, DualSense: even or per weapon
+    std::atomic<int> player_lights{PlayerLightsPlayer};        ///< OWL, DualSense: player number, ammo, health
     std::atomic<int> light_strip{LightStripGame};
     std::atomic<uint32_t> light_strip_color{LightStripDefaultColor}; ///< 0xRRGGBB
     /// OWL: counts changes of the button bindings (ButtonSpec), 0 before Load: runtime_pad.c
@@ -145,6 +151,10 @@ struct Values {
     std::atomic<bool> quick_menu_hint{true};  ///< startup reminder of that shortcut
     std::atomic<bool> trophy_popups{true};    ///< the pop-up when a trophy is earned (gow3_trophy.h)
     std::atomic<int> menu_combo{0};           ///< controller shortcut of the menu: 0 R3+L2, 1 L3+R3, 2 Back+Start, 3 none
+    /// OWL (src/runtime_owl_menu.c): an OWL tab in the game's own Options menus that opens the
+    /// OWL page (gow3_overlay.cpp OwlPage). Experimental: 0 off (default), 1 on (the launcher's toggle). Read when the game
+    /// first opens a menu file, so a change applies on the next launch. GOW3_OWL_MENU.
+    std::atomic<int> owl_menu{0};
     /// Set when the in-game menu changed the upscaler or frame generation: the launcher adopts
     /// gow3.ini's upscaler/frame_gen into its own settings next time and clears it.
     std::atomic<bool> upscaling_from_menu{false};
@@ -189,6 +199,9 @@ struct Values {
     /// DLSS (gow3_dlss.dll, NVIDIA RTX) is ready, or why not (null before the device exists).
     std::atomic<bool> dlss_supported{false};
     std::atomic<const char*> dlss_problem{nullptr};
+    /// OWL: XeSS (Intel libxess.dll from GOW3_XESS_DIR, vk_xess.h) is ready, or why not.
+    std::atomic<bool> xess_supported{false};
+    std::atomic<const char*> xess_problem{nullptr};
     /// Frame generation (GOW3_FRAME_GEN off|fsr3|dlss): frames per game frame in all (2 with
     /// FSR 3.1, up to 4 with DLSS on RTX 50). dlssg_max_multiplier: 1 without DLSS Frame Generation.
     std::atomic<int> frame_gen{FrameGenOff};
@@ -260,6 +273,8 @@ void Load();
 void ConfigureUpscalerSupport(bool fsr4, bool fsr411);
 /// After device creation: DLSS availability; a DLSS setting falls back to FSR 3.1 without it.
 void ConfigureDlssSupport(bool available, const char* problem);
+/// OWL: the same for XeSS; a XeSS setting falls back to FSR 3.1 without it.
+void ConfigureXessSupport(bool available, const char* problem);
 /// Startup-patched scene dimensions cannot change until run.sh prepares a new image.
 bool FixedRenderSession();
 int RenderPreset();

@@ -229,16 +229,25 @@ static void StartProfileWriter() {
 #endif
 
 // OWL: a DualSense keeps its trigger effect after the program ends; free the triggers first.
+// The player lights showing ammo or health go back to the player number SDL shows.
 static void ReleaseAdaptiveTriggers() {
-    if (Gow3Settings::Get().adaptive_triggers.load() <= 0) return;
+    const bool triggers = Gow3Settings::Get().adaptive_triggers.load() > 0;
+    const bool lights = Gow3Settings::Get().player_lights.load() != Gow3Settings::PlayerLightsPlayer;
+    if (!triggers && !lights) return;
     u8 packet[DS_EFFECTS_SIZE];
-    ds_trigger_packet(packet, 0);
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     for (int i = 0; ids && i < count; ++i) {
         SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
         if (pad && SDL_GetGamepadType(pad) == SDL_GAMEPAD_TYPE_PS5) {
-            SDL_SendGamepadEffect(pad, packet, sizeof(packet));
+            if (triggers) {
+                ds_trigger_packet(packet, 0);
+                SDL_SendGamepadEffect(pad, packet, sizeof(packet));
+            }
+            if (lights) {
+                ds_player_lights_packet(packet, ds_sdl_player_lights(SDL_GetGamepadPlayerIndex(pad)));
+                SDL_SendGamepadEffect(pad, packet, sizeof(packet));
+            }
         }
     }
     SDL_free(ids);
@@ -430,8 +439,32 @@ extern "C" int gow3gpu_adaptive_triggers(void) {
     return Gow3Settings::Get().adaptive_triggers.load(std::memory_order_relaxed);
 }
 
+extern "C" int gow3gpu_adaptive_trigger_style(void) {
+    return Gow3Settings::Get().adaptive_trigger_style.load(std::memory_order_relaxed);
+}
+
+extern "C" int gow3gpu_player_lights(void) {
+    return Gow3Settings::Get().player_lights.load(std::memory_order_relaxed);
+}
+
 extern "C" void gow3gpu_quick_menu_open(void) {
     Gow3Overlay::OpenQuickMenu();
+}
+
+extern "C" int gow3gpu_owl_menu_enabled(void) {
+    return Gow3Settings::Get().owl_menu.load() ? 1 : 0;
+}
+
+extern "C" void gow3gpu_owl_page_open(int page) {
+    Gow3Overlay::OpenOwlPage(page);
+}
+
+extern "C" int gow3gpu_owl_back_tap(void) {
+    return Gow3Overlay::TakeOwlBackTap() ? 1 : 0;
+}
+
+extern "C" void gow3gpu_owl_pad_file(int bits) {
+    Gow3Overlay::OwlPadFile(bits);
 }
 
 extern "C" void gow3gpu_fov_register(float* cell) {
