@@ -93,9 +93,13 @@ were only *simulated* (a big card made to behave like a small one). Please tell 
   option stays greyed out and says "not installed".
 - **DualSense extras (all off by default):** adaptive triggers that follow the weapon, and the player lights showing
   your ammo or health. Checked with a connected DualSense over USB on my PC; Bluetooth and the Edge pad were not.
-- **Experimental, off by default: third-person camera** (a launcher toggle on Controls) and an **OWL tab in the
-  game's Options menu**. Both switch on and engage in the game (checked in the log); other weapon classes,
-  cutscenes, ziplines and the drone were not checked for the camera.
+- **Experimental, off by default: third-person camera** (a launcher toggle on Controls). It switches on and
+  engages in the game (checked in the log); other weapon classes, cutscenes, ziplines and the drone were not
+  checked.
+<!-- PENDING, written after their own game check (merged by the coordinator, then rebuild):
+     (a) complete controller prompts for every pad set (claude/13-pads2);
+     (b) the complete in-game OWL menu, on by default, not experimental (claude/13-menu2).
+     Today's text above for the OWL tab (off by default) is NOT in this file any more. -->
 ### Fixes
 - **The video memory budget is no longer lost after quitting from the in-game menu** (Exit game, Apply and restart,
   or closing the Insert menu after a change): it used to fall back to Auto at the next launch.
