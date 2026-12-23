@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// vk_low_vram.h: when Low VRAM mode is on and its texture side cap. No game or Vulkan device.
+// vk_low_vram.h: when Low VRAM mode is on and its texture side cap; image_counted_size.h: what the
+// texture cache counts for a reduced image. No game or Vulkan device.
 #include <cassert>
 #include <cstdio>
 
 #include "video_core/renderer_vulkan/vk_low_vram.h"
+#include "video_core/texture_cache/image_counted_size.h"
 
 using namespace Vulkan::LowVram;
 
@@ -46,6 +48,16 @@ int main() {
     assert(SideCap(nullptr, "100000", 2048, 0, false) == 8192);
     assert(SideCap(nullptr, "0", 2048, 0, false) == 512);
 
+    // The texture cache's count (audit K): whole images exactly as before (AlignUp to 1 KiB) ...
+    using VideoCore::CountedImageBytes;
+    for (const uint64_t size : {0ull, 1ull, 1023ull, 1024ull, 1025ull, 5592405ull, 22369621ull}) {
+        assert(CountedImageBytes(size, 0) == (size + 1023) / 1024 * 1024);
+    }
+    // ... a reduced image about a quarter per level left out (a 4096x4096 BC7 chain, 22.4 MB).
+    assert(CountedImageBytes(22369621, 1) == 5593088);
+    assert(CountedImageBytes(22369621, 2) == 1398784);
+    assert(CountedImageBytes(22369621, 2) < CountedImageBytes(22369621, 0) / 15);
+    assert(CountedImageBytes(1ull << 40, 40) == 0); // a huge shift does not wrap
     std::puts("PASS: low VRAM mode");
     return 0;
 }

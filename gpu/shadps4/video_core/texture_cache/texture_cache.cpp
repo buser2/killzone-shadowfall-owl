@@ -14,6 +14,7 @@
 #include "core/emulator_settings.h"
 #include "core/memory.h"
 #include "video_core/buffer_cache/buffer_cache.h"
+#include "video_core/texture_cache/image_counted_size.h"
 #include "video_core/page_manager.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
@@ -45,7 +46,15 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
                 deferred_readbacks ? "enabled" : "disabled",
                 stale_readbacks ? "; CPU reads use the previous frame's copy" : "");
     // gow3 (Low VRAM mode): an image that has to be whole again is uploaded from guest memory at once.
-    runtime.SetPromotedImageRefresh([this](Image& image) { RefreshImage(image); });
+    // Its count grows to the whole image (it is now whole on the device).
+    runtime.SetPromotedImageRefresh([this](Image& image) {
+        if (True(image.flags & ImageFlagBits::Registered)) {
+            const u64 whole = CountedImageBytes(image.info.guest_size, image.host_mip_base);
+            total_used_memory += whole - std::min(whole, image.counted_bytes);
+            image.counted_bytes = std::max(whole, image.counted_bytes);
+        }
+        RefreshImage(image);
+    });
 
     u32 max_samplers = instance.GetMaxSamplerAllocationCount();
     trigger_gc_samplers = max_samplers * 3 / 4;
@@ -1618,7 +1627,9 @@ void TextureCache::RegisterImage(ImageId image_id) {
     image.flags |= ImageFlagBits::Registered;
     TraceImage("registered", image);
     ++registry_generation;
-    total_used_memory += Common::AlignUp(image.info.guest_size, 1024);
+    // (A Low VRAM mode image counts the levels it keeps on the device: image_counted_size.h.)
+    image.counted_bytes = CountedImageBytes(image.info.guest_size, image.host_mip_base);
+    total_used_memory += image.counted_bytes;
     registered_image_bytes += image.info.guest_size;
     ++registered_images;
     image.lru_id = lru_cache.Insert(image_id, gc_tick);
@@ -1656,7 +1667,7 @@ void TextureCache::UnregisterImage(ImageId image_id) {
     image.flags &= ~ImageFlagBits::Registered;
     ++registry_generation;
     lru_cache.Free(image.lru_id);
-    total_used_memory -= Common::AlignUp(image.info.guest_size, 1024);
+    total_used_memory -= image.counted_bytes; // what RegisterImage (or a promotion) added
     registered_image_bytes -= image.info.guest_size;
     --registered_images;
     ForEachPage(image.info.guest_address, image.info.guest_size, [this, image_id](u64 page) {
