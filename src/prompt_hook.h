@@ -63,6 +63,12 @@ enum {
      * DualSense's Options and touchpad). Sets from GOW3_PROMPT_SET_LAZY are made on first use. */
     GOW3_PROMPT_SET_KEYBOARD = 0, GOW3_PROMPT_SET_XBOX = 1, GOW3_PROMPT_SET_NINTENDO = 2,
     GOW3_PROMPT_SET_DUALSENSE = 3, GOW3_PROMPT_SETS = 4, GOW3_PROMPT_SET_LAZY = 2,
+    /* Icons past the 16 buttons, as OWL_ICON_* of src/pad_family.h: the menus' d-pad pairs, sticks
+     * and touchpad images, and the HUD atlas's stick axes (GOW3_PROMPT_ICON_AXIS + its axis). */
+    GOW3_PROMPT_ICON_UPDOWN = 16, GOW3_PROMPT_ICON_LEFTRIGHT = 17, GOW3_PROMPT_ICON_DPAD = 18,
+    GOW3_PROMPT_ICON_LSTICK = 19, GOW3_PROMPT_ICON_RSTICK = 20, GOW3_PROMPT_ICON_TOUCHPAD = 21,
+    GOW3_PROMPT_ICON_AXIS = 24, GOW3_PROMPT_ICON_AXES = 4, GOW3_PROMPT_ICON_LIMIT = 32,
+    GOW3_PROMPT_LABEL = 24, /* a binding's label buffer */
 };
 
 typedef struct { uint32_t address; unsigned length; unsigned char bytes[27]; } Gow3PromptCode;
@@ -168,8 +174,8 @@ static inline unsigned gow3_prompt_build_text_stub(unsigned char *out, uintptr_t
 
 /* Reads guest memory without faulting on a bad pointer. */
 typedef int (*Gow3PromptRead)(uintptr_t address, void *out, size_t size);
-/* Key label (kind 1), mouse button (2 left, 3 right) or Xbox button label (4) bound to a prompt
- * icon; 0: keep PS4. */
+/* Key label (kind 1), mouse button (2 left, 3 right), pad button label (4), the mouse moved (5) or
+ * keys together (6, "W|A|S|D") bound to a prompt icon (0..GOW3_PROMPT_ICON_LIMIT-1); 0: keep PS4. */
 typedef int (*Gow3PromptBinding)(unsigned icon, char *label, size_t size);
 /* Creates a width x height RGBA game texture from the pixels; 0 on failure. */
 typedef uint64_t (*Gow3PromptCreate)(const uint32_t *pixels, unsigned width, unsigned height);
@@ -225,9 +231,12 @@ static inline int gow3_prompt_prepare(Gow3PromptAtlas *pc, uintptr_t base, uintp
         memcpy(&icon, item, 4);
         memcpy(&axis, item + 4, 4);
         memcpy(&object, item + 0x28, 8);
-        if (axis != -1 || icon < 0 || icon >= GOW3_PROMPT_ICONS) continue;
-        char label[16];
-        const int kind = binding((unsigned)icon, label, sizeof(label));
+        /* A button (EIconType 0..15) or a stick axis (axis 0..3, LeftX LeftY RightX RightY). */
+        const int logical = axis == -1 ? (icon >= 0 && icon < GOW3_PROMPT_ICONS ? icon : -1) :
+                            axis >= 0 && axis < GOW3_PROMPT_ICON_AXES ? GOW3_PROMPT_ICON_AXIS + axis : -1;
+        if (logical < 0) continue;
+        char label[GOW3_PROMPT_LABEL];
+        const int kind = binding((unsigned)logical, label, sizeof(label));
         if (!kind) continue;
         memcpy(rect, item + 0x10, sizeof(rect));
         if (object && !read(object + 0x20, rect, sizeof(rect))) goto invalid;
@@ -243,7 +252,7 @@ static inline int gow3_prompt_prepare(Gow3PromptAtlas *pc, uintptr_t base, uintp
                     goto invalid;
         if (!gow3_prompt_art(pixels, GOW3_PROMPT_ATLAS_WIDTH, GOW3_PROMPT_ATLAS_HEIGHT, rect, kind, label))
             goto invalid;
-        atlas.supported |= 1u << icon;
+        atlas.supported |= 1u << logical;
         ++atlas.glyphs;
     }
     if (!atlas.supported) goto invalid;
@@ -390,7 +399,11 @@ static inline int gow3_prompt_legend_icon(const char *id) {
         {"up", 12, 0}, {"down", 14, 0}, {"left", 15, 0}, {"right", 13, 0}, {"ok", 2, 0}, {"cancel", 1, 0},
         {"select", 9, 0}, {"start", 8, 0},
         {"triangle", 0, 1}, {"circle", 1, 1}, {"cross", 2, 1}, {"square", 3, 1}, {"touchpad", 9, 1},
-        {"options", 8, 1}, {"l2", 4, 1}, {"r2", 5, 1}, {"l1", 6, 1}, {"r1", 7, 1}, {"l3", 10, 1}, {"r3", 11, 1}};
+        {"options", 8, 1}, {"l2", 4, 1}, {"r2", 5, 1}, {"l1", 6, 1}, {"r1", 7, 1}, {"l3", 10, 1}, {"r3", 11, 1},
+        /* The d-pad pairs, the sticks moved and the touchpad (the controller page, the OWL hints). */
+        {"updown", GOW3_PROMPT_ICON_UPDOWN, 0}, {"leftright", GOW3_PROMPT_ICON_LEFTRIGHT, 0},
+        {"leftrightupdown", GOW3_PROMPT_ICON_DPAD, 0}, {"lanalog", GOW3_PROMPT_ICON_LSTICK, 0},
+        {"ranalog", GOW3_PROMPT_ICON_RSTICK, 0}, {"capacitor", GOW3_PROMPT_ICON_TOUCHPAD, 0}};
     const unsigned n = sizeof(ids) / sizeof(*ids);
     char word[64];
     int whole = 1;
@@ -450,9 +463,20 @@ static inline int gow3_prompt_prepare_menu(Gow3PromptMenu *menu, uint64_t map, G
     uint32_t *pixels[GOW3_PROMPT_SHEETS] = {NULL};
     uint32_t dims[GOW3_PROMPT_SHEETS][2];
     uint64_t resources[GOW3_PROMPT_SHEETS] = {0};
+    /* Every image's rect: an image past the buttons (the d-pad pairs, the sticks, the touchpad) is
+     * drawn only where no other image shares its rect (Killzone points updown, leftright, LAnalog,
+     * RAnalog and leftrightupdown at one rect with the cursor, the rules and the logos). */
+    int32_t (*rects)[4] = calloc((size_t)count, sizeof(*rects));
+    if (!rects) return 0;
+    for (int i = 0; i < count; ++i) {
+        uint64_t item[2];
+        rects[i][2] = -1;
+        if (read(list + (uintptr_t)i * 16, item, sizeof(item)) && item[1] && !read(item[1] + 0x20, rects[i], 16))
+            rects[i][2] = -1;
+    }
     for (int i = 0; i < count && result.images < GOW3_PROMPT_MENU_IMAGES; ++i) {
         uint64_t item[2], resource = 0, render = 0;
-        char id[64], label[16];
+        char id[64], label[GOW3_PROMPT_LABEL];
         int32_t rect[4];
         if (!read(list + (uintptr_t)i * 16, item, sizeof(item)) || !item[1] ||
             !gow3_prompt_read_string(item[0], id, sizeof(id), read)) continue;
@@ -462,6 +486,11 @@ static inline int gow3_prompt_prepare_menu(Gow3PromptMenu *menu, uint64_t map, G
             if (used + strlen(id) + 2 < sizeof(result.others))
                 memcpy(result.others + used, id, strlen(id) + 1), strcat(result.others, " ");
             continue;
+        }
+        if (icon >= GOW3_PROMPT_ICONS) {
+            int shared = 0;
+            for (int j = 0; j < count && !shared; ++j) shared = j != i && !memcmp(rects[j], rects[i], 16);
+            if (shared) continue;
         }
         if (!read(item[1] + 0x20, rect, sizeof(rect)) || !read(item[1] + 0x18, &resource, 8) || !resource ||
             !read(resource + 0x18, &render, 8) || !render) continue;
@@ -493,6 +522,7 @@ static inline int gow3_prompt_prepare_menu(Gow3PromptMenu *menu, uint64_t map, G
         }
         result.image[result.images++] = item[1];
     }
+    free(rects);
     int ready = 0;
     for (unsigned s = 0; s < result.sheets; ++s) {
         Gow3PromptAtlas *sheet = &result.sheet[s];

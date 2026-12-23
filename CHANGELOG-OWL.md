@@ -25,6 +25,18 @@ to build.
 
 ## OWL 1.3 (unreleased)
 
+- Controller: **button prompts for every pad.** Launcher Controller (and in-game Controls) > Button
+  prompts: Automatic (follows the pad you use: DualShock 4 = the game's own PS4 icons, DualSense =
+  DualSense look, Switch/Switch 2 = Nintendo letters with A/B and X/Y where a Nintendo pad prints them,
+  Xbox, Steam Controller/Deck and other pads = Xbox), Keyboard and mouse, PS4, Xbox, DualSense or
+  Nintendo. All PC art is drawn by OWL in code (no copied images, no logos). Checked in game in every
+  set: the main menu legend and tabs, Options and its Controller tab, the pause menu and its tabs. Also
+  drawn now: the menus' small touchpad image, the arrow keys as arrows on the keyboard, and the HUD's
+  stick hints (LS/RS sticks on a pad, your move keys and the mouse on the keyboard). A screen keeps the
+  icons it was opened with until the game lays it out again (open it again after switching).
+  The launcher's Controller page shows a picture of the pad found (or chosen) and lights the button
+  of the binding you point at.
+
 - Upscaler: **motion vectors now include the camera jitter** (#95). Killzone's velocity buffer leaves out
   the current frame's sub-pixel jitter; OWL now adds it back before the upscaler reads it. Measured with
   DLSS (performance) on an RTX 4090, scripted camera turns, 5-10 recorded takes per setting, medians,
