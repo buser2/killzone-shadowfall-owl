@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <map>
 #include <string>
 
 namespace Gow3Settings {
@@ -152,9 +153,9 @@ struct Values {
     std::atomic<bool> trophy_popups{true};    ///< the pop-up when a trophy is earned (gow3_trophy.h)
     std::atomic<int> menu_combo{0};           ///< controller shortcut of the menu: 0 R3+L2, 1 L3+R3, 2 Back+Start, 3 none
     /// OWL (src/runtime_owl_menu.c): an OWL tab in the game's own Options menus that opens the
-    /// OWL page (gow3_overlay.cpp OwlPage). Experimental: 0 off (default), 1 on (the launcher's toggle). Read when the game
+    /// OWL pages (gow3_overlay.cpp OwlPage). 0 off, 1 on (default; the launcher's toggle). Read when the game
     /// first opens a menu file, so a change applies on the next launch. GOW3_OWL_MENU.
-    std::atomic<int> owl_menu{0};
+    std::atomic<int> owl_menu{1};
     /// OWL (src/thirdperson_hook.h): over-the-shoulder camera, no wall collision. Experimental:
     /// 0 off (default, nothing is installed), 1 on (the launcher's toggle). Read once at start.
     /// GOW3_THIRD_PERSON.
@@ -289,6 +290,16 @@ bool GraphicsNeedRestart();
 bool EffectsNeedRestart();
 /// Writes the file (menu changes).
 void Save();
+
+/// OWL page in the game's Options (gow3_overlay.cpp): every settings.ini key as text, the way the
+/// file holds it (the launcher's own keys included). The game's keys go through the file's parser
+/// (applied at once where the game reads them live); a key the game does not know is kept and
+/// written by the next Save, for the launcher to read on the next start ("Apply and restart").
+std::map<std::string, std::string> Texts();
+/// The value of every key when this launch started (Load).
+const std::map<std::string, std::string>& StartupTexts();
+/// Returns whether the game itself knows the key.
+bool SetText(const std::string& key, const std::string& value);
 
 const char* UpscalerName(int upscaler);
 const char* FrameGenName(int frame_gen);

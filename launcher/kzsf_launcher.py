@@ -237,10 +237,10 @@ TEXTS = {
                                'defecto con el mando.',
         'sprint_turn_help': '100 %: los giros más lentos del juego al esprintar.',
         'quick_menu': 'Mantener Select/Share: menú rápido', 'quick_menu_hint': 'Consejos al iniciar',
-        'owl_menu': 'Pestaña OWL en las Opciones del juego (experimental)',
-        'owl_menu_help': 'Agrega una pestaña OWL a las Opciones del propio juego (menú principal y pausa): los '
-                         'ajustes principales de OWL y Revisar mi equipo, con el mando o el teclado. Se aplica '
-                         'al volver a iniciar el juego.',
+        'owl_menu': 'Pestaña OWL en las Opciones del juego',
+        'owl_menu_help': 'Agrega una pestaña OWL a las Opciones del propio juego (menú principal y pausa): '
+                         'los ajustes de este launcher que se pueden cambiar en el juego, agrupados como aquí, '
+                         'y Revisar mi equipo, con el mando o el teclado. Se aplica al volver a iniciar el juego.',
         'third_person': 'Cámara en tercera persona (experimental)',
         'third_person_help': 'Muestra a Lucas desde detrás del hombro en vez de por sus ojos. Al apuntar con la '
                              'mira, en las escenas y con la cámara libre vuelve a primera persona. La cámara no '
@@ -559,10 +559,10 @@ TEXTS = {
                                'the controller.',
         'sprint_turn_help': '100%: the game\'s own, slower turns while sprinting.',
         'quick_menu': 'Hold Select/Share: quick menu', 'quick_menu_hint': 'Tips at startup',
-        'owl_menu': 'OWL tab in the game\'s Options (experimental)',
-        'owl_menu_help': 'Adds an OWL tab to the game\'s own Options (main menu and pause menu): the main OWL '
-                         'settings and Check my setup, with the controller or the keyboard. Applies the next '
-                         'time the game starts.',
+        'owl_menu': 'OWL tab in the game\'s Options',
+        'owl_menu_help': 'Adds an OWL tab to the game\'s own Options (main menu and pause menu): the settings '
+                         'of this launcher that can change in game, grouped as here, and Check my setup, with '
+                         'the controller or the keyboard. Applies the next time the game starts.',
         'third_person': 'Third-person camera (experimental)',
         'third_person_help': 'Shows Lucas from over his shoulder instead of through his eyes. Aiming down the '
                              'sights, cutscenes and the free camera go back to first person. The camera does not '
@@ -1154,7 +1154,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_look_ramp': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
-                     'owl_menu': False, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
                      'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
@@ -1427,6 +1427,21 @@ SHARED_SETTINGS = {
     'prompt_style': (int, lambda v: str(int(v))),
     # Quality mode: the in-game menu switches it live between reduced modes, or for the next start.
     'upscale_quality': (str, lambda v: v if v in UPSCALE_QUALITIES else 'native'),
+    # The launcher's own start options, also on the OWL pages in the game's Options (gow3_overlay.cpp
+    # OwlSettingsRows): the game writes them here and the next start ("Apply and restart") uses them.
+    'window_size': (str, lambda v: v if v in WINDOW_SIZES else '1920x1080'),
+    'ultrawide': (str, lambda v: v if v in ULTRAWIDE else 'off'),
+    'graphics_preset': (str, lambda v: v if v in GRAPHICS_PRESETS else 'custom'),
+    'res_method': (str, lambda v: v if v in RES_METHODS else 'upscale'),
+    'overlays_off': (bool, lambda v: '1' if v else '0'),
+    'mouse_look': (bool, lambda v: '1' if v else '0'),
+    'precompile': (bool, lambda v: '1' if v else '0'),
+    'smart_pending': (bool, lambda v: '1' if v else '0'),
+    'draw_pipe': (bool, lambda v: '1' if v else '0'),
+    'nowait_writes': (bool, lambda v: '1' if v else '0'),
+    'fast_locks': (bool, lambda v: '1' if v else '0'),
+    'game_language': (str, lambda v: v if v == 'auto' or v in [lang[0] for lang in GAME_LANGUAGES] else 'auto'),
+    'discord_rpc': (bool, lambda v: '1' if v else '0'),
 }
 
 

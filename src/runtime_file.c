@@ -171,7 +171,7 @@ static int translate(const char *guest,char *out,size_t size) {
     else if ((size_t)snprintf(out,size,"%s%s",m->host,buffer+best)>=size) result=ENAMETOOLONG;
     pthread_mutex_unlock(&lock);
     if (result==ENOENT) fprintf(stderr,"Runtime: no mount for guest path %s\n",guest);
-    /* OWL in the game's Options (runtime_owl_menu.c, owl_menu, off by default): its copy of a menu file. */
+    /* OWL in the game's Options (runtime_owl_menu.c, owl_menu, on by default): its copy of a menu file. */
     if (!result) runtime_owl_menu_redirect(buffer,out,size);
     return result;
 }

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdarg>
+#include <map>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -318,6 +320,8 @@ void SetButtonSpec(bool pad, const std::string& spec) {
     ++Get().bindings_generation;
 }
 
+void SnapshotStartupTexts();
+
 void Load() {
     auto& v = Get();
     if (FILE* file = std::fopen(Path(), "r")) {
@@ -403,6 +407,7 @@ void Load() {
     v.startup_film_grain = v.film_grain;
     v.startup_upscale_quality = v.upscale_quality;
     ++v.bindings_generation;
+    SnapshotStartupTexts();
 }
 
 bool EffectsNeedRestart() {
@@ -520,6 +525,72 @@ bool RetiredKey(const std::string& key) {
 } // namespace
 
 void SaveKnown();
+std::string KnownText();
+
+namespace {
+
+void Appendf(std::string& out, const char* format, ...) __attribute__((format(printf, 2, 3)));
+void Appendf(std::string& out, const char* format, ...) {
+    char text[8192];
+    va_list args;
+    va_start(args, format);
+    const int n = std::vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    if (n > 0) out.append(text, size_t(std::min(n, int(sizeof(text)) - 1)));
+}
+
+// Keys the OWL page set that the game does not know (the launcher's own): written by Save.
+std::mutex extras_mutex;
+std::map<std::string, std::string> extras;
+std::map<std::string, std::string> startup_texts;
+
+void AddLines(std::map<std::string, std::string>& out, const std::string& text) {
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        const std::string line = text.substr(at, end - at);
+        at = end + 1;
+        const size_t eq = line.find('=');
+        if (line.empty() || line[0] == '#' || eq == std::string::npos) continue;
+        out[KeyOf(line)] = line.substr(eq + 1);
+    }
+}
+
+} // namespace
+
+std::map<std::string, std::string> Texts() {
+    std::map<std::string, std::string> out;
+    for (const auto& line : ReadKeyLines()) {
+        out.emplace(KeyOf(line), line.substr(line.find('=') + 1)); // the first, as Save keeps it
+    }
+    AddLines(out, KnownText());
+    std::scoped_lock lock{extras_mutex};
+    for (const auto& [key, value] : extras) out[key] = value;
+    return out;
+}
+
+void SnapshotStartupTexts() {
+    if (startup_texts.empty()) {
+        startup_texts = Texts();
+    }
+}
+
+const std::map<std::string, std::string>& StartupTexts() {
+    return startup_texts;
+}
+
+bool SetText(const std::string& key, const std::string& value) {
+    std::map<std::string, std::string> known;
+    AddLines(known, KnownText());
+    if (known.count(key)) {
+        Set(Get(), key, value);
+        return true;
+    }
+    std::scoped_lock lock{extras_mutex};
+    extras[key] = value;
+    return false;
+}
 
 void Save() {
     // OWL: settings.ini is shared with the launcher, which keeps keys the game does not know
@@ -537,12 +608,25 @@ void Save() {
         known.push_back(KeyOf(line));
     }
     std::string kept;
+    std::map<std::string, std::string> extra;
+    {
+        std::scoped_lock lock{extras_mutex};
+        extra = extras;
+    }
     for (const auto& line : before) {
         const std::string key = KeyOf(line);
         if (!RetiredKey(key) && std::find(known.begin(), known.end(), key) == known.end()) {
             known.push_back(key); // once: a key written twice by hand is kept once (the first)
-            kept += line;
+            const auto set = extra.find(key);
+            kept += set != extra.end() ? key + "=" + set->second : line;
             kept += '\n';
+        }
+    }
+    // OWL page: launcher keys the file did not hold yet.
+    for (const auto& [key, value] : extra) {
+        if (std::find(known.begin(), known.end(), key) == known.end()) {
+            known.push_back(key);
+            kept += key + "=" + value + "\n";
         }
     }
     if (!kept.empty()) {
@@ -553,14 +637,10 @@ void Save() {
     }
 }
 
-void SaveKnown() {
+std::string KnownText() {
     const auto& v = Get();
-    FILE* file = std::fopen(Path(), "w");
-    if (!file) {
-        std::printf("Settings: cannot write %s\n", Path());
-        return;
-    }
-    std::fprintf(file,
+    std::string file;
+    Appendf(file,
                  "# gow3 settings (in-game menu: Insert / R3+L2)\n"
                  "upscaler=%s\npreset=%d\nsharpen=%d\nsharpness=%.2f\njitter=%d\n"
                  "reactive=%d\nobject_motion=%d\nreactive_scale=%.2f\nreactive_threshold=%.2f\nreactive_max=%.2f\n"
@@ -571,13 +651,13 @@ void SaveKnown() {
                  v.reactive_scale.load(), v.reactive_threshold.load(), v.reactive_max.load(),
                  v.debug_view.load(), int(v.show_fps.load()),
                  int(v.fsr4_auto_exposure.load()), int(v.fsr4_invert_jitter.load()));
-    std::fprintf(file, "output_res=%dx%d\n", OutputWidths[v.output_res], OutputHeights[v.output_res]);
-    std::fprintf(file, "cheat_god=%d\ncheat_ammo=%d\ncheat_no_reload=%d\ncheat_sprint=%d\ncheat_echo=%d\n"
+    Appendf(file, "output_res=%dx%d\n", OutputWidths[v.output_res], OutputHeights[v.output_res]);
+    Appendf(file, "cheat_god=%d\ncheat_ammo=%d\ncheat_no_reload=%d\ncheat_sprint=%d\ncheat_echo=%d\n"
                        "cheat_chapters=%d\n",
                  int(v.cheats[GOW3_CHEAT_GOD].load()), int(v.cheats[GOW3_CHEAT_AMMO].load()),
                  int(v.cheats[GOW3_CHEAT_NO_RELOAD].load()), int(v.cheats[GOW3_CHEAT_SPRINT].load()),
                  int(v.cheats[GOW3_CHEAT_ECHO].load()), int(v.cheats[GOW3_CHEAT_CHAPTERS].load()));
-    std::fprintf(file,
+    Appendf(file,
                  "overlay_fps=%d\noverlay_frametime=%d\noverlay_upscaler=%d\noverlay_gpu=%d\n"
                  "overlay_cpu=%d\noverlay_ram=%d\noverlay_vram=%d\noverlay_scale=%d\noverlay_corner=%d\n"
                  "overlay_opacity=%d\noverlay_layout=%d\nmenu_tab=%d\n",
@@ -585,7 +665,7 @@ void SaveKnown() {
                  int(v.overlay_items >> 3 & 1), int(v.overlay_items >> 4 & 1), int(v.overlay_items >> 5 & 1),
                  int(v.overlay_items >> 6 & 1), v.overlay_scale.load(), v.overlay_corner.load(),
                  v.overlay_opacity.load(), v.overlay_layout.load(), v.menu_tab.load());
-    std::fprintf(file,
+    Appendf(file,
                  "display_mode=%s\nvsync=%d\nreflex=%d\nhdr_output=%d\nhdr_paper_white=%d\nhdr_peak=%d\nhdr_boost=%d\nfps_limit=%d\nasync_shaders=%d\n"
                  "fsr1=%d\nrcas=%d\nrcas_strength=%d\nsmaa=%d\nframes_queued=%d\n"
                  "render_resolution=%s\ndeferred_readback=%d\nstale_readback=%d\n"
@@ -597,9 +677,9 @@ void SaveKnown() {
                  Gow3Graphics::Resolutions[std::clamp(v.render_resolution.load(), 0, 5)].data(),
                  int(v.deferred_readback.load()), int(v.stale_readback.load()),
                  int(v.restart_unconfirmed.load()));
-    std::fprintf(file, "anisotropy=%d\nvibration=%d\nmip_lod_bias=%.3f\nlod_distance=%d\n",
+    Appendf(file, "anisotropy=%d\nvibration=%d\nmip_lod_bias=%.3f\nlod_distance=%d\n",
                  v.anisotropy.load(), v.vibration.load(), v.mip_lod_bias.load(), v.lod_distance.load());
-    std::fprintf(file,
+    Appendf(file,
                  "mouse_sens=%.1f\nmouse_turn_boost=%d\nmouse_invert=%d\nfov=%d\npad_dead_zone=%d\n"
                  "pad_speaker=%d\nprompt_style=%d\nquick_menu=%d\nquick_menu_hint=%d\nmenu_combo=%d\n"
                  "upscaling_from_menu=%d\ntrophy_popups=%d\n",
@@ -607,50 +687,61 @@ void SaveKnown() {
                  v.pad_dead_zone.load(), v.pad_speaker.load(), v.prompt_style.load(), int(v.quick_menu.load()),
                  int(v.quick_menu_hint.load()), v.menu_combo.load(), int(v.upscaling_from_menu.load()),
                  int(v.trophy_popups.load()));
-    std::fprintf(file, "motion_blur=%d\ndepth_of_field=%d\nbloom=%d\nfilm_grain=%d\ncamera_shake=%d\n",
+    Appendf(file, "motion_blur=%d\ndepth_of_field=%d\nbloom=%d\nfilm_grain=%d\ncamera_shake=%d\n",
                  int(v.motion_blur.load()), int(v.depth_of_field.load()), int(v.bloom.load()),
                  int(v.film_grain.load()), int(v.camera_shake.load()));
-    std::fprintf(file, "music_volume=%d\n", v.music_volume.load());
-    std::fprintf(file, "pad_look=%d\npad_look_sens=%d\npad_look_curve=%d\n", int(v.pad_look.load()),
+    Appendf(file, "music_volume=%d\n", v.music_volume.load());
+    Appendf(file, "pad_look=%d\npad_look_sens=%d\npad_look_curve=%d\n", int(v.pad_look.load()),
                  v.pad_look_sens.load(), v.pad_look_curve.load());
-    std::fprintf(file,
+    Appendf(file,
                  "mouse_look_ramp=%d\nmouse_aim_assist=%d\nmouse_ads=%d\nmouse_sprint_turn=%d\n"
                  "pad_look_ramp=%d\npad_aim_assist=%d\npad_ads=%d\npad_sprint_turn=%d\n",
                  int(v.mouse_look_ramp.load()), int(v.mouse_aim_assist.load()), v.mouse_ads.load(),
                  v.mouse_sprint_turn.load(), int(v.pad_look_ramp.load()), int(v.pad_aim_assist.load()),
                  v.pad_ads.load(), v.pad_sprint_turn.load());
     static const char* const sound_outputs[] = {"auto", "stereo", "7.1"};
-    std::fprintf(file, "sound_output=%s\n", sound_outputs[std::clamp(v.sound_output.load(), 0, 2)]);
-    std::fprintf(file, "frame_pacer=%s\nfast_loading=%s\n", v.frame_pacer ? "on" : "off",
+    Appendf(file, "sound_output=%s\n", sound_outputs[std::clamp(v.sound_output.load(), 0, 2)]);
+    Appendf(file, "frame_pacer=%s\nfast_loading=%s\n", v.frame_pacer ? "on" : "off",
                  v.fast_loading ? "on" : "off");
-    std::fprintf(file, "present_mode=%s\n", PresentModeName(v.present_mode));
-    std::fprintf(file, "dlss_preset=%d\n", v.dlss_preset.load());
-    std::fprintf(file, "texture_pack=%d\n", v.texture_pack.load());
-    std::fprintf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());
-    std::fprintf(file, "owl_menu=%d\n", v.owl_menu.load());
-    std::fprintf(file, "third_person=%d\n", v.third_person.load());
-    std::fprintf(file, "adaptive_trigger_style=%s\nplayer_lights=%s\n",
+    Appendf(file, "present_mode=%s\n", PresentModeName(v.present_mode));
+    Appendf(file, "dlss_preset=%d\n", v.dlss_preset.load());
+    Appendf(file, "texture_pack=%d\n", v.texture_pack.load());
+    Appendf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());
+    Appendf(file, "owl_menu=%d\n", v.owl_menu.load());
+    Appendf(file, "third_person=%d\n", v.third_person.load());
+    Appendf(file, "adaptive_trigger_style=%s\nplayer_lights=%s\n",
                  TriggerStyleNames[std::clamp(v.adaptive_trigger_style.load(), 0, TriggerStyleCount - 1)],
                  PlayerLightsNames[std::clamp(v.player_lights.load(), 0, PlayerLightsCount - 1)]);
     const uint32_t strip = v.light_strip_color.load();
-    std::fprintf(file, "light_strip=%s\nlight_strip_color=%u,%u,%u\n",
+    Appendf(file, "light_strip=%s\nlight_strip_color=%u,%u,%u\n",
                  LightStripNames[std::clamp(v.light_strip.load(), 0, LightStripCount - 1)],
                  (strip >> 16) & 0xff, (strip >> 8) & 0xff, strip & 0xff);
     {
         auto& b = ButtonBindings();
         std::scoped_lock lock{b.mutex};
-        if (b.known[0]) std::fprintf(file, "key_map=%s\n", b.spec[0].c_str());
-        if (b.known[1]) std::fprintf(file, "pad_map=%s\n", b.spec[1].c_str());
+        if (b.known[0]) Appendf(file, "key_map=%s\n", b.spec[0].c_str());
+        if (b.known[1]) Appendf(file, "pad_map=%s\n", b.spec[1].c_str());
     }
-    std::fprintf(file, "gyro_aim=%d\ngyro_sens=%.1f\ngyro_invert=%d\n", v.gyro_aim.load(),
+    Appendf(file, "gyro_aim=%d\ngyro_sens=%.1f\ngyro_invert=%d\n", v.gyro_aim.load(),
                  v.gyro_sens.load(), int(v.gyro_invert.load()));
-    std::fprintf(file, "upscale_quality=%s\n",
+    Appendf(file, "upscale_quality=%s\n",
                  UpscaleQualityKeys[std::clamp(v.upscale_quality.load(), 0, UpscaleQualityCount - 1)]);
-    std::fprintf(file, "frame_gen=%s\nframe_gen_multiplier=%d\n", FrameGenName(v.frame_gen),
+    Appendf(file, "frame_gen=%s\nframe_gen_multiplier=%d\n", FrameGenName(v.frame_gen),
                  v.frame_gen_multiplier.load());
     // Read by run.sh at start.
-    std::fprintf(file, "live_resolution=%s\n", v.live_resolution < 0 ? "auto"
+    Appendf(file, "live_resolution=%s\n", v.live_resolution < 0 ? "auto"
                                                   : v.live_resolution ? "1" : "0");
+    return file;
+}
+
+void SaveKnown() {
+    const std::string text = KnownText();
+    FILE* file = std::fopen(Path(), "w");
+    if (!file) {
+        std::printf("Settings: cannot write %s\n", Path());
+        return;
+    }
+    std::fputs(text.c_str(), file);
     std::fclose(file);
 }
 
