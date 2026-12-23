@@ -108,6 +108,7 @@ OPCODE(UndefU32x2,                                          U32x2,              
 OPCODE(UndefU32x3,                                          U32x3,                                                                                            )
 OPCODE(UndefU32x4,                                          U32x4,                                                                                            )
 OPCODE(UndefF32,                                            F32,                                                                                            )
+OPCODE(UndefF32x2,                                          F32x2,                                                                                          )
 OPCODE(UndefU64,                                            U64,                                                                                            )
 
 // Buffer operations
@@ -320,7 +321,6 @@ OPCODE(FPCmpClass32,                                        U1,             F32,
 // Integer operations
 OPCODE(IAdd32,                                              U32,            U32,            U32,                                                            )
 OPCODE(IAdd64,                                              U64,            U64,            U64,                                                            )
-OPCODE(IAddCarry32,                                         U32x2,          U32,            U32,                                                            )
 OPCODE(ISub32,                                              U32,            U32,            U32,                                                            )
 OPCODE(ISub64,                                              U64,            U64,            U64,                                                            )
 OPCODE(IMul32,                                              U32,            U32,            U32,                                                            )

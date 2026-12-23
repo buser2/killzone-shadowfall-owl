@@ -8,6 +8,7 @@ and hands over to a small .cmd script that waits for the launcher to exit, copie
 over the port folder (user/ is never touched: saves, settings, caches and logs stay), and starts
 the launcher again.
 """
+import http.client
 import json
 import re
 import shutil
@@ -66,14 +67,17 @@ def download(release, folder, progress=None, timeout=30):
     target = folder / release['name']
     partial = target.with_suffix('.part')
     request = urllib.request.Request(release['url'], headers={'User-Agent': USER_AGENT})
-    with urllib.request.urlopen(request, timeout=timeout) as response, open(partial, 'wb') as out:
-        total = int(response.headers.get('Content-Length') or release.get('size') or 0)
-        done = 0
-        while chunk := response.read(1 << 20):
-            out.write(chunk)
-            done += len(chunk)
-            if progress:
-                progress(done, total)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response, open(partial, 'wb') as out:
+            total = int(response.headers.get('Content-Length') or release.get('size') or 0)
+            done = 0
+            while chunk := response.read(1 << 20):
+                out.write(chunk)
+                done += len(chunk)
+                if progress:
+                    progress(done, total)
+    except http.client.HTTPException as error:  # a connection cut mid-file (IncompleteRead) is not an OSError
+        raise OSError(f'download interrupted ({type(error).__name__})') from error
     if release.get('size') and partial.stat().st_size != release['size']:
         partial.unlink(missing_ok=True)
         raise OSError('incomplete download')

@@ -58,8 +58,11 @@ enum {
     GOW3_PROMPT_LOOKUPS = 4, GOW3_PROMPT_TEXT_IMAGE = 0x51f4c0, GOW3_PROMPT_TEXTURE_WIDGET = 0x42d370,
     GOW3_PROMPT_SHEET_MAX = 4096, GOW3_PROMPT_MENU_IMAGES = 64, GOW3_PROMPT_SHEETS = 4,
     GOW3_PROMPT_MENUS = 4,
-    /* Icon sets, each with its own copies: 0 keys and mouse, 1 Xbox buttons. */
-    GOW3_PROMPT_SET_KEYBOARD = 0, GOW3_PROMPT_SET_XBOX = 1, GOW3_PROMPT_SETS = 2,
+    /* Icon sets, each with its own copies: 0 keys and mouse, 1 Xbox buttons, 2 Nintendo buttons
+     * (letters where a Nintendo pad prints them), 3 DualSense (the game's PS4 icons with the
+     * DualSense's Options and touchpad). Sets from GOW3_PROMPT_SET_LAZY are made on first use. */
+    GOW3_PROMPT_SET_KEYBOARD = 0, GOW3_PROMPT_SET_XBOX = 1, GOW3_PROMPT_SET_NINTENDO = 2,
+    GOW3_PROMPT_SET_DUALSENSE = 3, GOW3_PROMPT_SETS = 4, GOW3_PROMPT_SET_LAZY = 2,
 };
 
 typedef struct { uint32_t address; unsigned length; unsigned char bytes[27]; } Gow3PromptCode;

@@ -3,8 +3,8 @@
 
 kzsf_launcher.py keeps everything else (texts, options, game folder checks, starting the game,
 updates); this module only describes the pages and answers the page's calls (window.pywebview.api).
-WebView2 ships with Windows 10 (2021 updates) and 11; without it run() returns False and the Tk
-window opens instead.
+WebView2 ships with Windows 10 (2021 updates) and 11; without it run() returns False and the same
+page opens in the web browser instead (kzsf_browser.py; Lesca's Tk window is no longer shipped).
 
   python launcher/kzsf_web.py --preview out.html   the page with the current options and a dummy
                                                     api, to look at in a browser
@@ -22,8 +22,11 @@ import zipfile
 
 import kzsf_browser
 import kzsf_health
+import kzsf_paths
+import kzsf_pads
 
 import kzsf_shaders
+import kzsf_support
 import kzsf_trophy_page
 import kzsf_undo
 import kzsf_vram
@@ -39,6 +42,10 @@ AIM_KEYS = ('mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_tu
 # Texts of this window only (section names, buttons); the options' own texts are kzsf_launcher's.
 WEB_TEXTS = {
     'es': {
+        # The Controller page's picture (web/pads.js).
+        'pad_picture': 'Tu mando', 'pad_pic_auto': 'El conectado',
+        'pad_detected': 'Conectado: {name}.', 'pad_none': 'No hay un mando conectado.',
+        'pad_hover_help': 'Pasa el puntero por una acción para ver su botón, o por un botón para ver sus acciones.',
         'nav_home': 'Inicio', 'sec_display': 'Pantalla', 'sec_upscaling': 'Escalado',
         'sec_upscaling_sub': 'FSR, DLSS y modos de calidad', 'sec_image': 'Calidad de imagen',
         'sec_effects': 'Efectos', 'sec_shaders': 'Shaders', 'sec_perf': 'Rendimiento',
@@ -55,7 +62,8 @@ WEB_TEXTS = {
         'vram_budget_gb_plus': '{gb} GB o más',
         'vram_budget_help': 'Cuánta memoria de video puede contar el lanzador. Auto usa la de tu placa. Elige un valor menor si otros '
                             'programas usan parte, o mayor si sabes que tu placa tiene más. Decide qué opciones se ofrecen y el juego lo usa para gastar menos '
-                            'memoria (límite del búfer de copia de la GPU y de la caché de texturas). Probado con 3-4 GB; por debajo de unos 3 GB no alcanza.',
+                            'memoria (límite del búfer de copia de la GPU y de la caché de texturas). Con 3 GB o menos activa además el modo de poca memoria de video: '
+                            'las texturas más grandes se guardan con menos detalle. Probado en una placa simulada de 2 a 4 GB; no promete 60 FPS en una placa real.',
         'vram_override': 'Sé lo que hago',
         'vram_override_help': 'Desbloquea las opciones en gris por falta de memoria de video. Pueden cerrar el juego o dar tirones; '
                               'Jugar nunca se bloquea.',
@@ -81,6 +89,8 @@ WEB_TEXTS = {
         'online_net_lan': 'Sin Radmin VPN: solo red local · {ip}', 'online_net_none': 'Sin red virtual',
         'online_net_help': 'Instalá Radmin VPN (gratis). El host crea una red (Red → Crear red) y los demás se unen con su nombre y contraseña. Todos tienen que verse en la lista de Radmin. Tailscale y una red de casa también sirven.',
         'online_get_radmin': 'Descargar Radmin VPN',
+        'save_failed': 'No se pudo guardar el cambio: OWL no puede escribir su archivo de opciones (carpeta de solo '
+                       'lectura, o el antivirus u OneDrive lo tiene abierto). Probá de nuevo; si sigue, abrí «Revisar mi equipo».',
         'online_nickname': 'Tu apodo', 'online_nickname_help': 'De 3 a 16 letras, números, _ o -. Distinto para cada jugador de la sala.',
         'online_host': 'Crear sala', 'online_host_help': 'Esta PC es el servidor de la sala: tiene que quedar abierta mientras juegan. Si Windows pregunta por el firewall, permitilo en redes privadas.',
         'online_host_button': 'Crear sala',
@@ -203,6 +213,10 @@ WEB_TEXTS = {
                              'por ahora).',
     },
     'en': {
+        # The Controller page's picture (web/pads.js).
+        'pad_picture': 'Your controller', 'pad_pic_auto': 'The connected one',
+        'pad_detected': 'Connected: {name}.', 'pad_none': 'No controller connected.',
+        'pad_hover_help': 'Point at an action to see its button, or at a button to see its actions.',
         'nav_home': 'Home', 'sec_display': 'Display', 'sec_upscaling': 'Upscaling',
         'sec_upscaling_sub': 'FSR, DLSS and quality modes', 'sec_image': 'Image quality',
         'sec_effects': 'Effects', 'sec_shaders': 'Shaders', 'sec_perf': 'Performance',
@@ -217,7 +231,8 @@ WEB_TEXTS = {
         'vram_budget_gb_plus': '{gb} GB or more',
         'vram_budget_help': 'How much video memory the launcher plans with. Auto uses your card\'s. Pick less if other programs use part '
                             'of it, or more if you know your card has more. It decides which options are offered and the game uses it to spend less '
-                            'memory (it caps the GPU copy buffers and the texture cache). Tested at 3-4 GB; below about 3 GB it is not enough.',
+                            'memory (it caps the GPU copy buffers and the texture cache). At 3 GB or less it also turns on Low VRAM mode: the biggest '
+                            'textures are kept at lower detail. Tested on a simulated 2-4 GB card; it does not promise 60 FPS on a real card.',
         'vram_override': 'I know what I\'m doing',
         'vram_override_help': 'Unlocks the options greyed out for lack of video memory. They can crash the game or stutter; '
                               'Play is never blocked.',
@@ -245,6 +260,8 @@ WEB_TEXTS = {
         'online_net_lan': 'No Radmin VPN: home network only · {ip}', 'online_net_none': 'No virtual LAN',
         'online_net_help': "Install Radmin VPN (free). The host creates a network (Network → Create network) and the others join it with its name and password. Everyone must see each other in Radmin's list. Tailscale and a home network work too.",
         'online_get_radmin': 'Download Radmin VPN',
+        'save_failed': 'The change could not be saved: OWL cannot write its options file (a read-only folder, or '
+                       'the antivirus or OneDrive has it open). Try again; if it keeps failing, open Check my setup.',
         'online_nickname': 'Your nickname', 'online_nickname_help': '3 to 16 letters, digits, _ or -. A different one for each player in the room.',
         'online_host': 'Create a room', 'online_host_help': "This PC is the room's server: keep it open while you play. If Windows asks about the firewall, allow private networks.",
         'online_host_button': 'Create room',
@@ -465,6 +482,8 @@ class Api:
         self._run_dir = None
         self._update = None
         self._updating = False
+        self._paths_move = None  # a move of the shader cache / saves folder in progress (kzsf_paths)
+        self._paths_cancel = False
         self._fsr4_busy = False
         self._texpack_stop = None  # threading.Event while a pack builds
         self._texpack_view = None
@@ -478,6 +497,8 @@ class Api:
         self._shader_busy = False
         self._shader_sent = None  # the P lines of the last send, for "I sent it"
         self._shader_sent_rl = False
+        self._support = kzsf_support.Session(core)  # Create support file (kzsf_support.py)
+        self._support_busy = False
         self._ready_at = None  # when the page drew itself (time.monotonic)
         self._touched = False  # the player used the page (a call beyond opening it)
         self._vram_late = False  # the page drew before the graphics probe answered: redraw when it does
@@ -628,7 +649,7 @@ class Api:
                     slider('mouse_sprint_turn', 'sprint_turn', 100, 500, 25, '%', 'sprint_turn_help', default=100),
                 ]},
                 {'title': t('sec_prompts'), 'items': [
-                    select('prompt_style', 'prompt_style', [0, 1, 2, 3], t('prompt_styles'), 'prompt_style_help')]},
+                    select('prompt_style', 'prompt_style', [0, 1, 2, 3, 4, 5], t('prompt_styles'), 'prompt_style_help')]},
             ]},
             {'id': 'pad', 'title': t('sub_pad'), 'sections': [
                 {'type': 'pads', 'help': t('controller_help'), 'groups': groups,
@@ -706,6 +727,8 @@ class Api:
                     {'type': 'button', 'label': t('shortcut'), 'help': t('shortcut_help'),
                      'button': t('shortcut_create'), 'id': 'create_shortcut', 'icon': 'home'}]),
             ]},
+            {'title': kzsf_paths.tr(c, 'sec_storage'), 'items': [
+                {'type': 'paths', 'kind': 'cache'}, {'type': 'paths', 'kind': 'save'}]},
             {'title': t('sec_maint'), 'items': [
                 {'type': 'toggle', 'key': 'shader_share', 'label': kzsf_shaders.tr(c, 'toggle'),
                  'help': kzsf_shaders.tr(c, 'toggle_help')},
@@ -733,6 +756,7 @@ class Api:
         texts.update({k: t(k) for k in self._core.kzsf_trophy.TEXTS['en']})
         texts.update(kzsf_trophy_page.texts(self._core))
         texts.update(kzsf_shaders.texts(self._core))
+        texts.update(kzsf_support.texts(self._core))
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
 
@@ -817,7 +841,8 @@ class Api:
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
                 'dlc': self._dlc(), 'trophy': self._trophy(), 'vram': self._vram_view(),
                 'warmup': kzsf_health.warmup_note(c),
-                'online': self.online_info(), 'health': self._health, 'shader': self._shader_view()}
+                'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
+                'paths': self.paths_view()}
 
     # -- check my setup (kzsf_health.py) -------------------------------------------------------
 
@@ -839,6 +864,54 @@ class Api:
     def health_action(self, action):
         kzsf_health.perform(self._core, action, self._settings, self._graphics)
         return {'values': self._values()}
+
+    # -- create support file (kzsf_support.py) --------------------------------------------------
+
+    def support_prepare(self):
+        """Builds the support file's contents (a few seconds: the graphics card is asked) and writes the exact
+        files to user/support/what-is-sent/. Nothing is zipped or sent yet. The page shows the list."""
+        c = self._core
+        if self._support_busy:
+            return {'busy': True}
+        self._support_busy = True
+        try:
+            return {'support': self._support.prepare(self._settings, self._graphics)}
+        except Exception as error:  # noqa: BLE001  (the page shows it)
+            return {'error': kzsf_support.tr(c, 'failed', error=f'{type(error).__name__}: {error}')}
+        finally:
+            self._support_busy = False
+
+    def support_show(self):
+        """\"See what's sent\": opens the folder with the exact files."""
+        folder = self._support.preview_folder()
+        if folder.is_dir() and not os.environ.get(kzsf_support.NO_OPEN_ENV):
+            self._core.open_folder(folder)
+        return {}
+
+    def support_create(self):
+        """Writes the zip (Desktop, else the OWL folder) and opens its folder. Nothing leaves the PC."""
+        c = self._core
+        if self._support_busy:
+            return {'busy': True}
+        self._support_busy = True
+        try:
+            path, label = self._support.create(self._settings, self._graphics)
+            self._support.cancel()
+            try:
+                if not os.environ.get(kzsf_support.NO_OPEN_ENV):
+                    c.kzsf_report.show_in_folder(path)
+            except OSError:
+                pass
+            where = kzsf_support.tr(c, 'desktop' if label == 'desktop' else 'owl_folder')
+            return {'text': kzsf_support.tr(c, 'done', name=path.name, where=where)}
+        except (OSError, ValueError) as error:
+            return {'error': kzsf_support.tr(c, 'failed', error=f'{type(error).__name__}: {error}')}
+        finally:
+            self._support_busy = False
+
+    def support_cancel(self):
+        self._support.cancel()
+        return {}
 
     # -- options ------------------------------------------------------------------------------
 
@@ -992,6 +1065,10 @@ class Api:
         keys[name] = key
         c.save_launcher(self._settings)
         return {'ok': True, 'key_map': keys}
+
+    def pads(self):
+        """The game controllers connected now, best first (the Controller page's picture)."""
+        return {'pads': kzsf_pads.detect()}
 
     def set_pad(self, name, value):
         self._settings['pad_map'][name] = value
@@ -1156,8 +1233,8 @@ class Api:
 
     def open(self, name):
         c = self._core
-        path = {'saves': c.PS4_DIR / 'savedata', 'shots': c.PS4_DIR / 'screenshots', 'logs': c.LOGS_DIR,
-                'run_logs': self._run_dir or c.LOGS_DIR}.get(name)
+        path = {'saves': c.save_root() / 'savedata', 'shots': c.save_root() / 'screenshots', 'logs': c.LOGS_DIR,
+                'run_logs': self._run_dir or c.LOGS_DIR, 'cache': c.cache_root()}.get(name)
         if path:
             c.open_folder(path)
 
@@ -1192,6 +1269,137 @@ class Api:
                'notes': (self._update or {}).get('page'), 'trophy_key': c.kzsf_trophy.KEY_HELP_URL}.get(name)
         if url:
             webbrowser.open(url)
+
+    # -- storage folders (kzsf_paths.py) ------------------------------------------------------
+
+    def paths_view(self):
+        """What the Storage rows show: per folder its place, its state and the texts; plus a move in progress."""
+        c, kp = self._core, kzsf_paths
+        found = kp.effective(c, self._settings)
+        journal = kp.unfinished(c)
+        view = {}
+        for kind in ('cache', 'save'):
+            custom = bool((self._settings.get(kind + '_dir') or '').strip())
+            gone = kind in found['fallback']
+            half = bool(journal and journal.get('kind') == kind)
+            name = kp.CACHE_NAME if kind == 'cache' else kp.SAVE_NAME
+            warn = ''
+            if gone:
+                warn = kp.fallback_texts(c, {kind + '_dir': self._settings.get(kind + '_dir')})[0]
+            elif half:
+                warn = kp.tr(c, 'unfinished', target=journal.get('target', ''))
+            view[kind] = {'title': kp.tr(c, kind + '_title'), 'help': kp.tr(c, kind + '_help', name=name),
+                          'folder': str(found[kind]), 'custom': custom, 'warn': warn, 'half': half,
+                          'chip': kp.tr(c, 'state_fallback' if gone else 'state_custom' if custom else 'state_default'),
+                          'chip_state': 'error' if gone else 'ok' if custom else '',
+                          'resume_target': journal.get('target', '') if half else ''}
+        view['labels'] = {k: kp.tr(c, k) for k in ('change', 'use_default', 'open', 'cancel', 'resume')}
+        view['move'] = self._paths_move
+        return view
+
+    def _paths_plan_text(self, kind, plan):
+        c, kp = self._core, kzsf_paths
+        extra = ''.join(kp.tr(c, key, **values) for key, values in plan['warnings'])
+        values = {'target': plan['folder'], 'source': plan['source'], 'size': c.human_size(plan['bytes']),
+                  'free': c.human_size(plan['free']), 'extra': ('\n\n' + extra.strip()) if extra else ''}
+        return kp.tr(c, {'move': 'confirm_move', 'use': 'confirm_use', 'fresh': 'confirm_fresh'}[plan['mode']], **values)
+
+    def paths_choose(self, kind):
+        """The folder dialog, then the plan for that folder: {'confirm': text, 'chosen': path} or {'error': text}."""
+        c, kp = self._core, kzsf_paths
+        if kind not in ('cache', 'save'):
+            return {}
+        if self._process is not None or self._updating:
+            return {'error': kp.tr(c, 'busy_game')}
+        current = self._settings.get(kind + '_dir') or ''
+        folder = self._ask_folder(current or str(kp.effective(c, self._settings)[kind]))
+        if not folder:
+            return {}
+        return self.paths_plan(kind, str(folder))
+
+    def paths_plan(self, kind, chosen):
+        c, kp = self._core, kzsf_paths
+        try:
+            plan = kp.plan(c, self._settings, kind, chosen)
+        except kp.Rejected as error:
+            return {'error': kp.tr(c, error.key, **error.values)}
+        return {'confirm': self._paths_plan_text(kind, plan), 'chosen': chosen}
+
+    def paths_reset(self, kind):
+        c, kp = self._core, kzsf_paths
+        if kind not in ('cache', 'save'):
+            return {}
+        if self._process is not None or self._updating:
+            return {'error': kp.tr(c, 'busy_game')}
+        try:
+            plan = kp.reset_plan(c, self._settings, kind)
+        except kp.Rejected as error:
+            return {'error': kp.tr(c, error.key, **error.values)}
+        return {'confirm': self._paths_plan_text(kind, plan), 'chosen': '', 'reset': True}
+
+    def paths_resume(self, kind):
+        """Continue a move left half done (same target, same checks)."""
+        journal = kzsf_paths.unfinished(self._core)
+        if not journal or journal.get('kind') != kind:
+            return {}
+        target = Path(journal['target'])
+        return self.paths_apply(kind, str(target.parent) if target.name in (kzsf_paths.CACHE_NAME, kzsf_paths.SAVE_NAME) else str(target), False)
+
+    def paths_cancel(self):
+        self._paths_cancel = True
+
+    def paths_apply(self, kind, chosen, reset=False):
+        """Starts the move (or just the switch) in the background; the page hears 'paths' events."""
+        c, kp = self._core, kzsf_paths
+        if kind not in ('cache', 'save'):
+            return {}
+        if self._process is not None or self._updating:
+            return {'error': kp.tr(c, 'busy_game')}
+        if self._paths_move:
+            return {'error': kp.tr(c, 'busy_move')}
+        try:  # checked again: the answer to the question may have come a minute later
+            plan = kp.reset_plan(c, self._settings, kind) if reset else kp.plan(c, self._settings, kind, chosen)
+        except kp.Rejected as error:
+            return {'error': kp.tr(c, error.key, **error.values)}
+        self._paths_cancel = False
+        self._paths_move = {'kind': kind, 'text': kp.tr(c, 'progress', done=0, total=plan['files'], size='0 B',
+                                                       size_total=c.human_size(plan['bytes'])), 'pct': 0}
+        threading.Thread(target=self._paths_work, args=(kind, plan), daemon=True).start()
+        return {'started': True, 'view': self.paths_view()}
+
+    def _paths_work(self, kind, plan):
+        c, kp = self._core, kzsf_paths
+        last = [0.0]
+
+        def progress(info):
+            if info.get('verifying'):
+                self._paths_move = {'kind': kind, 'text': kp.tr(c, 'verifying'), 'pct': 100}
+            else:
+                self._paths_move = {'kind': kind, 'pct': int(100 * info['bytes'] / max(1, info['bytes_total'])),
+                                    'text': kp.tr(c, 'progress', done=info['done'], total=info['total'],
+                                                  size=c.human_size(info['bytes']), size_total=c.human_size(info['bytes_total']))}
+            if time.time() - last[0] > 0.25:
+                last[0] = time.time()
+                self._emit('paths', {'move': self._paths_move})
+        text, ok = '', True
+        try:
+            if plan['mode'] == 'move':
+                result = kp.move(c, self._settings, kind, plan['folder'], progress, lambda: self._paths_cancel, c.save_launcher)
+            else:
+                kp.switch(c, self._settings, kind, plan['folder'], c.save_launcher)
+                result = {'source': plan['source'], 'target': str(plan['folder']), 'links': 0}
+            text = kp.tr(c, 'done', target=result['target'], source=result['source']) + (
+                kp.tr(c, 'done_links', n=result['links']) if result['links'] else '')
+        except kp.Cancelled:
+            text, ok = kp.tr(c, 'cancelled'), False
+        except RuntimeError as error:
+            n, first = error.args[1:3] if error.args and error.args[0] == 'verify' else (0, '')
+            text, ok = kp.tr(c, 'verify_failed', n=n, first=first), False
+        except OSError as error:
+            text, ok = kp.tr(c, 'failed', error=error), False
+        self._paths_move = None
+        self._emit('paths', {'move': None, 'text': text, 'ok': ok, 'view': self.paths_view()})
+        self.cache_size()  # the cache line of Maintenance follows the folder
 
     def cache_size(self):
         c = self._core
@@ -1702,6 +1910,7 @@ def page_html(state=None, shim=''):
     script = (WEB_DIR / 'app.js').read_text(encoding='utf-8')
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
+    script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)
     script = shim + script
     return html.replace('/*STYLE*/', style).replace('/*SCRIPT*/', script)
 

@@ -65,9 +65,14 @@ function previewApi() {
   const s = window.KZ_PREVIEW;
   const answers = {
     get_state: () => s,
+    pads: () => ({ pads: s.pads || [] }),
     set: (key, value) => { s.values[key] = value; return value; },
     assign_key: (name, key) => s.reserved.includes(key) ? { ok: false } : (s.key_map[name] = key, { ok: true, key_map: s.key_map }),
     play: () => ({ playing: true }),
+    support_prepare: () => s.support,
+    support_show: () => ({}),
+    support_create: () => ({ text: s.texts.sf_done.replace('{name}', s.support.support.name_hint).replace('{where}', s.support.support.where) }),
+    support_cancel: () => ({}),
     health_run: () => { setTimeout(() => window.kz.event('health', s.health), 50); },
     cache_confirm_text: () => s.texts.clear_confirm,
     clear_cache: () => ({ ok: true }),
@@ -106,7 +111,16 @@ function shown(item) {
 }
 
 async function setValue(key, value) {
-  const r = await api().set(key, value);
+  let r;
+  try {
+    r = await api().set(key, value);
+  } catch (e) {
+    // The options file could not be written (read-only folder, a file held by the antivirus): say so and
+    // draw the page again from the values the launcher has, instead of a control showing an unsaved choice.
+    message(T('save_failed'));
+    renderPage();
+    return;
+  }
   // A preset (or a change that makes it Custom) returns every value: redraw the page.
   if (r && typeof r === 'object' && r.values) {
     S.values = r.values;
@@ -133,8 +147,19 @@ function helpText(text) {
   return [el, more];
 }
 
+// The reason under a select whose chosen option is greyed out or tight on this graphics card
+// (kzsf_vram.option_state): written out, not only in the tooltip, so it is seen with the keyboard, a
+// controller or a screen reader too.
+function chosenReason(item) {
+  const chosen = (item.options || []).find(o => String(o[0]) === String(S.values[item.key]));
+  const st = (chosen && chosen[2]) || {};
+  return (st.off || st.warn) && st.why ? st.why : '';
+}
+
 function selectControl(item) {
-  const sel = h('select', { disabled: !!item.disabled, onchange: () => {
+  const reason = chosenReason(item);
+  const sel = h('select', { disabled: !!item.disabled, 'aria-label': item.label || null,
+                            'aria-describedby': reason ? `why-${item.key}` : null, onchange: () => {
     const opt = item.options[sel.selectedIndex];
     setValue(item.key, opt[0]);
   } }, item.options.map(([v, label, st]) => {
@@ -150,8 +175,8 @@ function selectControl(item) {
   return h('div.select', sel);
 }
 
-function toggleControl(key) {
-  const input = h('input', { type: 'checkbox', onchange: () => setValue(key, input.checked) });
+function toggleControl(key, label) {
+  const input = h('input', { type: 'checkbox', 'aria-label': label || null, onchange: () => setValue(key, input.checked) });
   const v = S.values[key];
   input.checked = v === true || v === '1' || v === 1;
   return h('label.switch', input, h('span'));
@@ -215,6 +240,47 @@ function colorControl(item) {
   } }, h('span.swatch', { style: `background:${hex(value)}` }), label))];
 }
 
+// Storage (kzsf_paths.py): the folder of the shader cache / the saves, with its state, Change, Use default and
+// Open. A move in progress shows its progress line and Cancel in place of the buttons.
+function pathsRow(kind) {
+  const p = S.paths && S.paths[kind];
+  if (!p) return null;
+  const labels = S.paths.labels;
+  const move = S.paths.move && S.paths.move.kind === kind ? S.paths.move : null;
+  const busyOther = S.paths.move && !move;
+  const chip = h(`span.status-chip${p.chip_state ? '.' + p.chip_state : ''}`, p.chip);
+  let control;
+  if (move) {
+    control = [h('div.progress', h('div.progress-bar', { style: `width:${move.pct}%` })), h('span.paths-line', move.text),
+      h('button.btn.ghost', { onclick: () => api().paths_cancel() }, labels.cancel)];
+  } else {
+    control = [chip,
+      h('button.btn', { disabled: busyOther, onclick: () => pathsAsk(kind, api().paths_choose(kind)) }, icon('folder'), labels.change),
+      p.half ? h('button.btn', { disabled: busyOther, onclick: async () => pathsStart(kind, await api().paths_resume(kind)) }, labels.resume) : null,
+      p.custom ? h('button.btn.ghost', { disabled: busyOther, onclick: () => pathsAsk(kind, api().paths_reset(kind)) }, labels.use_default) : null,
+      h('button.btn.ghost', { onclick: () => api().open(kind === 'cache' ? 'cache' : 'saves') }, labels.open)];
+  }
+  // The buttons sit under the text (three of them would squeeze the text column to a sliver).
+  return h('div.row.wide', h('div', h('div.row-label', p.title), helpText(p.help),
+    h('div.help', { style: 'font-family:monospace;word-break:break-all' }, p.folder),
+    p.warn ? h('div.vram-note', p.warn) : null, h('div.paths-controls', control)));
+}
+
+async function pathsAsk(kind, pending) {
+  const r = await pending;
+  if (!r) return;
+  if (r.error) return message(r.error);
+  if (!r.confirm || !await confirmBox(r.confirm)) return;
+  pathsStart(kind, await api().paths_apply(kind, r.chosen, !!r.reset));
+}
+
+function pathsStart(kind, r) {
+  if (!r) return;
+  if (r.error) return message(r.error);
+  if (r.view) S.paths = r.view;
+  renderPage();
+}
+
 function row(item) {
   if (item.type === 'help') return h('div.row-help', helpText(item.help));
   let control;
@@ -223,13 +289,14 @@ function row(item) {
     case 'select': control = selectControl(item); break;
     case 'toggle':
       control = [item.action ? h('button.btn.ghost', { onclick: () => action(item.action.id) }, item.action.label) : null,
-                 toggleControl(item.key)];
+                 toggleControl(item.key, item.label)];
       break;
     case 'slider': control = sliderControl(item); break;
     case 'color': control = colorControl(item); wide = true; break;
     case 'fsr4': control = fsr4Control(); wide = true; break;
     case 'texpack': control = texpackControl(item); wide = true; break;
     case 'keys_info': control = h('div.keys-row', item.keys.map(k => h('span.keycap.static', k))); wide = true; break;
+    case 'paths': return pathsRow(item.kind);
     case 'cache':
       control = [h('button.btn', { onclick: () => action('clear_cache') }, icon('trash'), item.button)];
       wide = true;
@@ -239,8 +306,10 @@ function row(item) {
       return h('div.row.wide', h('div', h('div.row-label', item.label), helpText(item.help)), h('div.control', control));
   }
   if (item.type === 'toggle') wide = true;
+  const reason = item.type === 'select' ? chosenReason(item) : '';
   return h(`div.row${wide ? '.wide' : ''}`, h('div', h('div.row-label', item.label), helpText(item.help),
-    item.vram_note ? h('div.vram-note', item.vram_note) : null), h('div.control', control));
+    item.vram_note ? h('div.vram-note', item.vram_note) : null,
+    reason ? h('div.vram-why', { id: `why-${item.key}`, role: 'note' }, reason) : null), h('div.control', control));
 }
 
 function card(section) {
@@ -294,11 +363,61 @@ function keysSection(section) {
       }))))];
 }
 
+// The controller picture (web/pads.js): the connected pad, or the one chosen here (not saved).
+// Pointing at a binding lights its button; pointing at a button lights the bindings on it.
+function padPicture() {
+  if (typeof OwlPads === 'undefined' || !OwlPads.kinds.length) return null;
+  if (ui.pads === undefined) {
+    ui.pads = null;
+    Promise.resolve(api().pads()).then(r => { ui.pads = (r && r.pads) || []; renderPage(); })
+      .catch(() => { ui.pads = []; });
+  }
+  const detected = (ui.pads || [])[0];
+  const browser = OwlPads.browserPads()[0];
+  const fromPrompts = { 2: 'ds4', 3: 'xbox', 4: 'dualsense', 5: 'switch2pro' }[S.values.prompt_style];
+  const auto = detected ? detected.kind : browser || fromPrompts || 'generic';
+  const chosen = ui.padPic && ui.padPic !== 'auto' ? ui.padPic : auto;
+  const box = OwlPads.element(chosen);
+  ui.padBox = box;
+  ui.padKind = box.dataset.pad;
+  ui.padRows = new Map();
+  box.addEventListener('mouseover', (e) => {
+    const button = e.target.closest && e.target.closest('.btn');
+    document.querySelectorAll('.bind.lit').forEach(r => r.classList.remove('lit'));
+    if (!button) return;
+    const name = button.id.replace(/^btn-/, '');
+    OwlPads.highlight(box, [name]);
+    document.querySelectorAll('.bind[data-name]').forEach(r => {
+      const lit = ui.padRows.get(r.dataset.name);
+      if (lit && lit().includes(name)) r.classList.add('lit');
+    });
+  });
+  box.addEventListener('mouseleave', () => {
+    OwlPads.highlight(box, []);
+    document.querySelectorAll('.bind.lit').forEach(r => r.classList.remove('lit'));
+  });
+  const name = detected ? detected.name : browser ? OwlPads.names[browser] : null;
+  const note = name ? T('pad_detected').replace('{name}', name) : T('pad_none');
+  const sel = h('select', { onchange: () => { ui.padPic = sel.value; renderPage(); } },
+    [['auto', T('pad_pic_auto')], ...OwlPads.kinds.map(k => [k, OwlPads.names[k]])]
+      .map(([v, label]) => h('option', { value: v, selected: v === (ui.padPic || 'auto') }, label)));
+  return h('section.card.padcard', h('div.card-head', h('div.card-title', T('pad_picture')), h('div.select.padpick', sel)),
+    box, h('div.padnote', note, ' ', T('pad_hover_help')));
+}
+
 function padsSection(section) {
-  return [section.help ? h('div.banner.info', icon('info'), h('div', section.help)) : null,
+  const picture = padPicture();
+  return [section.help ? h('div.banner.info', icon('info'), h('div', section.help)) : null, picture,
     h('div.keys-grid', section.groups.map(group => h('section.card', h('div.card-head', h('div.card-title', group.title)),
       group.buttons.map(b => {
         let control;
+        // Read when pointed at: the select below may have changed the binding since.
+        const lit = () => OwlPads.buttonsFor(b.name, b.fixed_pad ? '' : b.name in S.pad_map ? S.pad_map[b.name] : b.pad,
+                                             ui.padKind);
+        if (picture) ui.padRows.set(b.name, lit);
+        const point = picture ? { 'data-name': b.name, onmouseenter: () => OwlPads.highlight(ui.padBox, lit()),
+                                  onfocusin: () => OwlPads.highlight(ui.padBox, lit()),
+                                  onmouseleave: () => OwlPads.highlight(ui.padBox, []) } : {};
         if (b.fixed_pad) control = h('span.fixed', b.fixed_pad);
         else {
           const current = b.name in S.pad_map ? S.pad_map[b.name] : b.pad;
@@ -309,7 +428,7 @@ function padsSection(section) {
           } }, section.options.map(([v, label]) => h('option', { selected: v === current }, label)));
           control = h('div.select', sel);
         }
-        return h('div.bind', psBadge(b), h('span.bind-name', (S.texts.buttons || {})[b.name] || b.label), control);
+        return h('div.bind', point, psBadge(b), h('span.bind-name', (S.texts.buttons || {})[b.name] || b.label), control);
       }))))];
 }
 
@@ -470,7 +589,7 @@ function healthPage() {
     h(`div.game-state.grow${level ? `.${level}` : ''}`, icon(mark),
       h('div', ui.healthBusy || !health ? T('health_running') : health.summary)),
     h('button.btn', { disabled: ui.healthBusy, onclick: runHealth }, icon('reset'), T('health_again')));
-  if (!health) return [summary];
+  if (!health) return [summary, supportCard()];
   return [summary, h('section.card', health.items.map(item => {
     const [cls, sign] = HEALTH_LOOK[item.status];
     return h(`div.check.${cls}`, icon(sign),
@@ -480,7 +599,50 @@ function healthPage() {
         item.fix ? h('div.check-fix', h('b', T('health_fix_label')), ' ', item.fix) : null),
       item.action ? h('button.btn', { disabled: ui.healthBusy, onclick: () => healthAction(item.action) },
         item.action_label) : null);
-  }))];
+  })), supportCard()];
+}
+
+// Create support file (kzsf_support.py): one zip made on this PC for the GitHub issue. Hook points for another
+// look: this card, supportFile() below, and the api calls support_prepare / support_show / support_create / support_cancel.
+function supportCard() {
+  return h('section.card', h('div.card-head', h('div.card-title', T('sf_card_title'))),
+    h('div.card-help', T('sf_card_help')),
+    h('div.shader-buttons',
+      h('button.btn.primary', { disabled: ui.supportBusy, onclick: supportFile }, icon('file'),
+        ui.supportBusy ? T('sf_preparing') : T('sf_button'))));
+}
+
+async function supportFile() {
+  if (ui.supportBusy) return;
+  ui.supportBusy = true;
+  renderPage();
+  const r = await api().support_prepare();
+  ui.supportBusy = false;
+  renderPage();
+  if (!r) return;
+  if (r.error) return message(r.error);
+  if (!r.support) return;
+  const v = r.support;
+  for (;;) {
+    const body = h('div.support-dialog', h('div.card-title', T('sf_title')),
+      h('p', fmt(T('sf_intro'), { where: v.where })),
+      h('div.support-list-title', h('b', T('sf_in_title')), ' ', v.size),
+      h('ul.support-list', v.files.map(f => h('li', h('b', f.name), ' ', f.what))),
+      v.missing.length ? h('ul.support-list.missing', v.missing.map(m => h('li', m))) : null,
+      v.shortened ? h('p', T('sf_too_big_note')) : null,
+      h('p', T('sf_out_title')), h('p', T('sf_check')),
+      h('div.support-list-title', h('b', T('sf_steps_title'))),
+      h('div.support-steps', fmt(T('sf_steps'), { name_hint: v.name_hint })));
+    const choice = await modal(body, [{ label: T('sf_cancel'), value: 'cancel' }, { label: T('sf_see'), value: 'see' },
+      { label: T('sf_create'), value: 'create', primary: true }], true);
+    if (choice === 'see') { await api().support_show(); continue; }
+    if (choice !== 'create') { api().support_cancel(); return; }
+    ui.supportBusy = true; renderPage();
+    const done = await api().support_create();
+    ui.supportBusy = false; renderPage();
+    if (done) await message(done.error || done.text);
+    return;
+  }
 }
 
 // -- pages --------------------------------------------------------------------------------------
@@ -989,6 +1151,11 @@ window.kz = {
     if (!S) return;
     switch (kind) {
       case 'health': S.health = data; ui.healthBusy = false; if (ui.page === 'health') renderPage(); break;
+      case 'paths':
+        if (data.view) S.paths = data.view; else if (S.paths) S.paths.move = data.move;
+        if (ui.page === 'advanced') renderPage();
+        if (data.text) message(data.text);
+        break;
       case 'cache': ui.cache = data.size; ui.cacheText = data.text; if (ui.page === 'advanced') renderPage(); break;
       case 'fsr4': ui.fsr4 = data; if (data.state === 'ready') S.fsr4_ready = true; renderPage(); break;
       case 'texpack': ui.texpack = data; renderPage(); break;

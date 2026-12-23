@@ -140,7 +140,7 @@ struct Values {
     /// OWL: counts changes of the button bindings (ButtonSpec), 0 before Load: runtime_pad.c
     /// rebuilds its maps when it changes.
     std::atomic<unsigned> bindings_generation{0};
-    std::atomic<int> prompt_style{0};         ///< button prompts: 0 auto, 1 keyboard/mouse, 2 PS4, 3 Xbox
+    std::atomic<int> prompt_style{0};         ///< button prompts: 0 auto, 1 keyboard/mouse, 2 PS4, 3 Xbox, 4 DualSense, 5 Nintendo
     std::atomic<bool> quick_menu{true};       ///< hold Select/Back/Share: quick menu (Resume / Exit)
     std::atomic<bool> quick_menu_hint{true};  ///< startup reminder of that shortcut
     std::atomic<bool> trophy_popups{true};    ///< the pop-up when a trophy is earned (gow3_trophy.h)
@@ -194,6 +194,10 @@ struct Values {
     std::atomic<int> frame_gen{FrameGenOff};
     std::atomic<int> frame_gen_multiplier{2};
     std::atomic<int> dlssg_max_multiplier{1};
+    /// false while frame generation is on but has made no frame for a while (no memory for the
+    /// generated images, the game's own HDR picture): the FPS limit then counts game frames
+    /// (gow3_frame_gen_live.h). Set by the presenter.
+    std::atomic<bool> frame_gen_live{true};
     std::atomic<const char*> frame_gen_problem{nullptr};
 
     /// Startup settings for the explicit GOW3_RENDER_RES compatibility patch only.

@@ -19,6 +19,7 @@
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gow3_pacing.h"
 #include "gow3_settings.h"
+#include "gow3_frame_gen_live.h"
 #include "gow3_graphics.h"
 #include "video_core/renderer_vulkan/vk_frame_capture.h"
 #include "video_core/renderer_vulkan/vk_pending_draws.h"
@@ -375,6 +376,31 @@ void VideoOutDriver::Flip(const Request& req) {
         last_rf = rf;
         last_trf = trf;
         last_twf = twf;
+        // Killzone's stream copies (vk_shader_hle.cpp) done on the GPU command thread meanwhile.
+        static u64 last_sc, last_sb, last_si, last_sm;
+        const u64 sc = Gow3Stats::stream_copies.load(), sb = Gow3Stats::stream_bytes.load(),
+                  si = Gow3Stats::t_stream_invalidate.load(), sm = Gow3Stats::t_stream_move.load();
+        if (stall) {
+            std::printf("       stream copies %llu, %.1f MB: invalidate %.1f ms, move %.1f ms, "
+                        "longest %.1f ms\n",
+                        static_cast<unsigned long long>(sc - last_sc), (sb - last_sb) / 1e6,
+                        (si - last_si) / 1e6, (sm - last_sm) / 1e6,
+                        Gow3Stats::stream_worst_ns.load() / 1e6);
+        }
+        static u64 last_stc, last_stb;
+        const u64 stc = Gow3Stats::staging_created.load(), stb = Gow3Stats::staging_created_bytes.load();
+        if (stall && stc != last_stc) {
+            std::printf("       staging buffers created %llu, %.0f MB\n",
+                        static_cast<unsigned long long>(stc - last_stc), (stb - last_stb) / 1e6);
+        }
+        last_stc = stc;
+        last_stb = stb;
+        // The longest copy counts from one frame to the next (the GPU thread raises it).
+        Gow3Stats::stream_worst_ns.store(0, std::memory_order_relaxed);
+        last_sc = sc;
+        last_sb = sb;
+        last_si = si;
+        last_sm = sm;
         const u64 copy_ns = Gow3Stats::t_copy.load(), copy_bytes = Gow3Stats::copy_bytes.load();
         u64 proc_flt = 0;
 #ifndef _WIN32
@@ -691,19 +717,18 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     // capped so that they and the generated ones fit the display (a little under its refresh
     // rate, as Reflex does with DLSS Frame Generation): faster, the display drops frames unevenly
     // and it feels like the base rate (issue #106). Unlimited: that display cap alone.
+    // A frame generation that makes no frames (no memory for them, the game's HDR picture) counts
+    // as off here (frame_gen_live, set by the presenter): it used to halve the game's FPS.
     const auto frame_gen_shown = [] -> u32 {
         const auto& s = Gow3Settings::Get();
-        if (s.frame_gen == Gow3Settings::FrameGenOff) {
-            return 1;
-        }
-        return s.frame_gen == Gow3Settings::FrameGenDlss
-                   ? u32(std::clamp(s.frame_gen_multiplier.load(), 2,
-                                    std::max(2, s.dlssg_max_multiplier.load())))
-                   : 2;
+        return Gow3FrameGen::ShownPerGameFrame(
+            s.frame_gen != Gow3Settings::FrameGenOff,
+            s.frame_gen_live.load(std::memory_order_relaxed),
+            s.frame_gen == Gow3Settings::FrameGenDlss, s.frame_gen_multiplier.load(),
+            s.dlssg_max_multiplier.load());
     };
     const auto frame_gen_cap = [&] -> u32 {
-        const auto& s = Gow3Settings::Get();
-        if (s.frame_gen == Gow3Settings::FrameGenOff) {
+        if (frame_gen_shown() == 1) {
             return 0;
         }
         const double hz = Gow3DisplayRefreshHz();
@@ -763,6 +788,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     u64 report_draws = 0, report_frames = 0;
     u64 report_bytes = runtime_file_bytes_read();
     bool was_uncapped = false;
+    bool awaiting_scene = false; // a loading screen started and no 3D scene came since
 
     // A request is about to be flipped: loading detection, statistics, then the flip.
     const auto show = [&](Request request) {
@@ -785,6 +811,16 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
                         loading.by_scene ? "3D scene back" : "disk quiet");
         }
         Gow3Pacing::loading_uncapped = loading.Active() && fast_loading;
+        if (change == Change::Started) {
+            awaiting_scene = true;
+        }
+        if (request.draws >= loading.max_draws) {
+            awaiting_scene = false;
+        }
+        Gow3Pacing::scene_free_flips.store(
+            awaiting_scene ? Gow3Pacing::scene_free_flips.load(std::memory_order_relaxed) + 1 : 0,
+            std::memory_order_relaxed);
+        Gow3Pacing::flips.fetch_add(1, std::memory_order_relaxed);
         pacer.Released(request.arrival, now, frame_period);
         if (Gow3Pacing::loading_uncapped) {
             // Shown at most 60 times a second: VSync and the display do not hold the game.

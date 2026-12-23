@@ -54,14 +54,20 @@ def data_damage(path, label, has_data):
     if not has_data:
         return 'missing' if label.startswith(DATA_PREFIXES) else ''
     files = zero = 0
-    for root, _, names in os.walk(path / 'localcachepink'):
+    # With the \\?\ prefix: DLC kept in a deep folder (over 260 characters, long paths off in Windows) is
+    # listed and measured instead of reading as empty or full of 0-byte files. A file that cannot be read is
+    # not a 0-byte file: only a size of 0 counts.
+    top = os.path.abspath(str(path / 'localcachepink'))
+    if os.name == 'nt' and not top.startswith('\\\\'):
+        top = '\\\\?\\' + top
+    for root, _, names in os.walk(top):
         for name in names:
             files += 1
             try:
-                if (Path(root) / name).stat().st_size == 0:
+                if os.stat(os.path.join(root, name)).st_size == 0:
                     zero += 1
             except OSError:
-                zero += 1
+                pass
     return 'empty' if not files else 'zero_byte' if zero else ''
 
 

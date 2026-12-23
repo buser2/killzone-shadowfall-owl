@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstdio>
 #include <fstream>
+#include <optional>
 #include <unordered_map>
 #include "common/logging/log.h"
 #include "common/path_util.h"
@@ -84,6 +86,39 @@ static std::optional<std::filesystem::path> GetBundleParentDirectory() {
 }
 #endif
 
+// gow3: a folder from the environment (set by the launcher after its own checks), created if needed and
+// write-tested; `sub` is a folder inside it. Not set or not usable: nullopt, the default stays (a line says so).
+static std::optional<std::filesystem::path> UsableOverride(const char* variable, const char* what,
+                                                           const char* sub) {
+    const char* value = std::getenv(variable);
+    if (!value || !value[0]) {
+        return std::nullopt;
+    }
+    std::error_code ec;
+    // narrow string, as GOW3_GPU_USER_DIR below
+    std::filesystem::path dir = std::filesystem::path(value);
+    if (sub) {
+        dir /= sub;
+    }
+    std::filesystem::create_directories(dir, ec);
+    bool usable = !ec && std::filesystem::is_directory(dir, ec);
+    if (usable) {
+        const auto probe = dir / ".owl-write-test";
+        FILE* f = std::fopen(probe.string().c_str(), "wb");
+        usable = f != nullptr;
+        if (f) {
+            std::fclose(f);
+            std::filesystem::remove(probe, ec);
+        }
+    }
+    if (!usable) {
+        std::printf("%s: %s cannot be written, using the default folder instead\n", what, value);
+        return std::nullopt;
+    }
+    std::printf("%s: %s\n", what, dir.string().c_str());
+    return dir;
+}
+
 static auto UserPaths = [] {
     // gow3: the port keeps GPU caches where GOW3_GPU_USER_DIR points.
     const char* port_dir = std::getenv("GOW3_GPU_USER_DIR");
@@ -117,7 +152,9 @@ static auto UserPaths = [] {
 
     create_path(PathType::UserDir, user_dir);
     create_path(PathType::LogDir, user_dir / LOG_DIR);
-    create_path(PathType::ScreenshotsDir, user_dir / SCREENSHOTS_DIR);
+    // gow3: the launcher's "Save folder" (GOW3_SAVE_DIR) also holds the screenshots; unset: unchanged.
+    create_path(PathType::ScreenshotsDir, UsableOverride("GOW3_SAVE_DIR", "Save folder", SCREENSHOTS_DIR)
+                                              .value_or(user_dir / SCREENSHOTS_DIR));
     create_path(PathType::ShaderDir, user_dir / SHADER_DIR);
     create_path(PathType::GameDataDir, user_dir / GAMEDATA_DIR);
     create_path(PathType::TempDataDir, user_dir / TEMPDATA_DIR);
@@ -129,7 +166,10 @@ static auto UserPaths = [] {
     create_path(PathType::MetaDataDir, user_dir / METADATA_DIR);
     create_path(PathType::CustomTrophy, user_dir / CUSTOM_TROPHY);
     create_path(PathType::CustomConfigs, user_dir / CUSTOM_CONFIGS);
-    create_path(PathType::CacheDir, user_dir / CACHE_DIR);
+    // gow3: the launcher's "Shader cache folder" (GOW3_CACHE_DIR) holds the pipeline and shader cache
+    // directly (the title folders sit inside it); unset: user/cache as before.
+    create_path(PathType::CacheDir, UsableOverride("GOW3_CACHE_DIR", "Shader cache folder", nullptr)
+                                        .value_or(user_dir / CACHE_DIR));
     create_path(PathType::FontsDir, user_dir / FONTS_DIR);
     create_path(PathType::TrophyDir, user_dir / TROPHY_DIR);
     create_path(PathType::HomeDir, user_dir / HOME_DIR);

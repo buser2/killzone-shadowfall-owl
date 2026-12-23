@@ -10,6 +10,7 @@
 #include "video_core/texture_cache/image_info.h"
 #include "video_core/texture_cache/image_view.h"
 
+#include <atomic>
 #include <deque>
 #include <optional>
 #include <boost/container/small_vector.hpp>
@@ -40,6 +41,15 @@ DECLARE_ENUM_FLAG_OPERATORS(ImageFlagBits)
 
 /// gow3: prints the host images alive (count, bytes, largest formats) for the VRAM report.
 void ReportImageMemory();
+
+/// gow3 (Low VRAM mode): counters for the VRAM report; all zero while the mode is off.
+struct LowVramStats {
+    std::atomic<u64> reduced{};           ///< images created without their top mip levels
+    std::atomic<u64> saved_bytes{};       ///< about what those levels would have cost
+    std::atomic<u64> promoted_storage{};  ///< back to full: bound as a storage image
+    std::atomic<u64> promoted_runtime{};  ///< back to full: copied, cleared or downloaded
+};
+LowVramStats& LowVramCounters();
 
 struct UniqueImage {
     explicit UniqueImage() = default;
@@ -130,6 +140,11 @@ struct Image {
         depth_uid = {};
     }
 
+    /// gow3 (Low VRAM mode): mip levels the device image has.
+    u32 HostLevels() const {
+        return info.resources.levels - host_mip_base;
+    }
+
     ImageView& FindView(const ImageViewInfo& view_info, bool ensure_guest_samples = true);
 
     using Barriers = boost::container::small_vector<vk::ImageMemoryBarrier2, 32>;
@@ -144,6 +159,11 @@ public:
     ImageFlagBits flags = ImageFlagBits::Dirty;
     /// gow3: the stencil aspect was set to 0 on the first upload (uploads skip stencil).
     bool stencil_initialized = false;
+    /// gow3 (Low VRAM mode): how many top mip levels the device image leaves out; guest level m
+    /// is device level m - host_mip_base. 0 (always, unless Instance::GetLowVramMaxDim) = all.
+    u8 host_mip_base = 0;
+    /// gow3: what total_used_memory counts for it while registered (image_counted_size.h).
+    u64 counted_bytes = 0;
     struct {
         u32 is_bound : 1;
         u32 is_target : 1;

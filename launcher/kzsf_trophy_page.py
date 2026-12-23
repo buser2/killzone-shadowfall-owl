@@ -126,6 +126,11 @@ def trophy_dir(core):
     return core.USER_DIR / 'ps4' / 'trophy'
 
 
+def progress_dir(core):
+    """Where the game writes the unlocks: the save folder's trophy/ (kzsf_paths), user/ps4/trophy by default."""
+    return core.save_root() / 'trophy' if hasattr(core, 'save_root') else trophy_dir(core)
+
+
 def find_trophy_file(core, settings):
     """The player's own trophy00.trp: the update's when the launcher knows an update folder with one, else the
     game's (the game reads the update's first). None when there is none."""
@@ -147,7 +152,7 @@ def read_unlocks(core):
     """{id: unix time} from the game's unlocked.txt (later lines win, like the game's reader); {} when none."""
     unlocked = {}
     try:
-        text = (trophy_dir(core) / '1' / 'unlocked.txt').read_text(encoding='ascii', errors='ignore')
+        text = (progress_dir(core) / '1' / 'unlocked.txt').read_text(encoding='ascii', errors='ignore')
     except OSError:
         return unlocked
     for line in text.splitlines():

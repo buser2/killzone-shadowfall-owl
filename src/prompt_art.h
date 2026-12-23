@@ -94,6 +94,8 @@ static inline unsigned gow3_prompt_letter(Gow3PromptSegment *o,unsigned n,char c
               n=gow3_prompt_arc(o,n,x+0.55f*w,y+0.25f*h,0.42f*w,0.25f*h,-90,90);
               n=gow3_prompt_line(o,n,P(0,0.5f),P(0.55f,0.5f)); n=gow3_prompt_line(o,n,P(0.45f,0.5f),P(1,1)); break;
     case 'T': n=gow3_prompt_line(o,n,P(0,0),P(1,0)); n=gow3_prompt_line(o,n,P(0.5f,0),P(0.5f,1)); break;
+    case 'Z': n=gow3_prompt_line(o,n,P(0,0),P(1,0)); n=gow3_prompt_line(o,n,P(1,0),P(0,1));
+              n=gow3_prompt_line(o,n,P(0,1),P(1,1)); break;
     case 'S': n=gow3_prompt_arc(o,n,x+0.5f*w,y+0.25f*h,0.48f*w,0.25f*h,-20,-270);
               n=gow3_prompt_arc(o,n,x+0.5f*w,y+0.75f*h,0.5f*w,0.25f*h,-90,160); break;
     default: break;
@@ -110,7 +112,8 @@ static inline unsigned gow3_prompt_text(Gow3PromptSegment *o,unsigned n,const ch
     return n;
 }
 
-/* A button's art in rect: label A B X Y LB RB LT RT LS RS MENU VIEW UP DOWN LEFT RIGHT. */
+/* A button's art in rect: label A B X Y LB RB LT RT LS RS MENU VIEW UP DOWN LEFT RIGHT (Xbox), L R
+ * ZL ZR PLUS MINUS (Nintendo), OPT5 TOUCH5 (the DualSense's Options button and touchpad). */
 static inline int gow3_prompt_pad_art(uint32_t *pixels,unsigned width,const int32_t rect[4],const char *label) {
     const float x0=(float)rect[0],y0=(float)rect[1],w=(float)(rect[2]-rect[0]),h=(float)(rect[3]-rect[1]);
     const float cx=x0+w*0.5f,cy=y0+h*0.5f,size=(w<h ? w : h)-4.0f;
@@ -124,7 +127,7 @@ static inline int gow3_prompt_pad_art(uint32_t *pixels,unsigned width,const int3
         n=gow3_prompt_text(seg,n,label,cx,cy,size*0.46f);
     } else if(!strcmp(label,"LS") || !strcmp(label,"RS")) {
         n=gow3_prompt_text(seg,n,label,cx,cy,size*0.34f);
-    } else if(!strcmp(label,"LB") || !strcmp(label,"RB")) {
+    } else if(!strcmp(label,"LB") || !strcmp(label,"RB") || !strcmp(label,"L") || !strcmp(label,"R")) {
         shape=1;
         hx=(w-4.0f)*0.5f; if(hx>size*0.75f) hx=size*0.75f;
         hy=size*0.32f;
@@ -132,7 +135,7 @@ static inline int gow3_prompt_pad_art(uint32_t *pixels,unsigned width,const int3
         radius[0]=label[0]=='L' ? big : small; radius[1]=label[0]=='L' ? small : big;
         radius[2]=radius[3]=small;
         n=gow3_prompt_text(seg,n,label,cx,cy+hy*0.05f,hy*0.95f);
-    } else if(!strcmp(label,"LT") || !strcmp(label,"RT")) {
+    } else if(!strcmp(label,"LT") || !strcmp(label,"RT") || !strcmp(label,"ZL") || !strcmp(label,"ZR")) {
         shape=2;
         hx=size*0.4f; hy=size*0.48f;
         radius[0]=radius[1]=hx*0.9f; radius[2]=radius[3]=hx*0.25f;
@@ -146,6 +149,25 @@ static inline int gow3_prompt_pad_art(uint32_t *pixels,unsigned width,const int3
         n=gow3_prompt_line(seg,n,cx-s+d,cy-s-d,cx-s+d,cy-s+d);
         n=gow3_prompt_line(seg,n,cx-s-d,cy-s+d,cx+s-d,cy-s+d); n=gow3_prompt_line(seg,n,cx+s-d,cy-s+d,cx+s-d,cy+s+d);
         n=gow3_prompt_line(seg,n,cx+s-d,cy+s+d,cx-s-d,cy+s+d); n=gow3_prompt_line(seg,n,cx-s-d,cy+s+d,cx-s-d,cy-s+d);
+    } else if(!strcmp(label,"PLUS") || !strcmp(label,"MINUS")) {
+        /* Nintendo's + and - buttons: a circle with the sign. */
+        const float s=size*0.22f;
+        n=gow3_prompt_line(seg,n,cx-s,cy,cx+s,cy);
+        if(label[0]=='P') n=gow3_prompt_line(seg,n,cx,cy-s,cx,cy+s);
+    } else if(!strcmp(label,"OPT5")) {
+        /* The DualSense's Options button: an upright pill with three short lines. */
+        shape=1;
+        hx=size*0.27f; hy=size*0.46f;
+        radius[0]=radius[1]=radius[2]=radius[3]=hx;
+        for(int i=-1;i<=1;++i)
+            n=gow3_prompt_line(seg,n,cx-hx*0.42f,cy+i*size*0.13f,cx+hx*0.42f,cy+i*size*0.13f);
+    } else if(!strcmp(label,"TOUCH5")) {
+        /* The DualSense's touchpad: wide, square top corners, round bottom ones, a fingertip. */
+        shape=1;
+        hx=(w-4.0f)*0.5f; if(hx>size*0.72f) hx=size*0.72f;
+        hy=size*0.36f;
+        radius[0]=radius[1]=hy*0.18f; radius[2]=radius[3]=hy*0.7f;
+        n=gow3_prompt_line(seg,n,cx-size*0.02f,cy+hy*0.05f,cx+size*0.02f,cy+hy*0.05f);
     } else if(!strcmp(label,"UP")) { shape=3; lit=0; }
     else if(!strcmp(label,"RIGHT")) { shape=3; lit=1; }
     else if(!strcmp(label,"DOWN")) { shape=3; lit=2; }

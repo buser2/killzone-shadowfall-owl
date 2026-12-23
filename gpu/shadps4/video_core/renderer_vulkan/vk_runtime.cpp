@@ -260,7 +260,7 @@ Runtime::TransferMark::~TransferMark() {
 void Runtime::UploadImage(VideoCore::Image* dst, const VideoCore::Buffer* src,
                           std::span<const vk::BufferImageCopy> upload_copies) {
     TraceOp("upload", dst);
-    SetBackingSamples(dst, dst->info.num_samples, false);
+    SetBackingSamples(dst, dst->info.num_samples, false, true);
     scheduler.EndRendering();
     const TransferMark mark{*this, "image upload", *dst};
 
@@ -662,6 +662,8 @@ void Runtime::CopyColorAndDepth(VideoCore::Image* src, VideoCore::Image* dst) {
 
 void Runtime::CopyDepthStencil(VideoCore::Image* src, VideoCore::Image* dst,
                                const VideoCore::SubresourceRange& sub_range) {
+    EnsureFullImage(src);
+    EnsureFullImage(dst);
     scheduler.EndRendering();
 
     bool needs_flush =
@@ -707,6 +709,7 @@ void Runtime::ResolveImage(VideoCore::Image* src, VideoCore::Image* dst,
                            const VideoCore::SubresourceRange& src_range,
                            const VideoCore::SubresourceRange& dst_range) {
     TraceOp("resolve into", dst);
+    EnsureFullImage(src);
     SetBackingSamples(dst, 1, false);
     scheduler.EndRendering();
 
@@ -778,6 +781,7 @@ void Runtime::ResolveImage(VideoCore::Image* src, VideoCore::Image* dst,
 void Runtime::ClearImage(VideoCore::Image* dst, const VideoCore::SubresourceRange& range,
                          const vk::ClearValue& clear_value) {
     TraceOp("clear", dst);
+    EnsureFullImage(dst);
     scheduler.EndRendering();
 
     const bool needs_flush =
@@ -803,8 +807,73 @@ void Runtime::ClearImage(VideoCore::Image* dst, const VideoCore::SubresourceRang
     dst->flags &= ~VideoCore::ImageFlagBits::Dirty;
 }
 
-void Runtime::SetBackingSamples(VideoCore::Image* image, u32 num_samples, bool copy_backing) {
+void Runtime::PromoteImage(VideoCore::Image* image, bool storage) {
+    if (image->host_mip_base == 0 || !image->backing) {
+        return;
+    }
     BeforeImageAccess();
+    const auto& info = image->info;
+    auto& low = VideoCore::LowVramCounters();
+    const u64 count = (storage ? low.promoted_storage : low.promoted_runtime)
+                          .fetch_add(1, std::memory_order_relaxed) + 1;
+    if (count <= 12) {
+        std::printf("Low VRAM: image %ux%u %s %#llx back to full size (%s)\n", info.size.width,
+                    info.size.height, vk::to_string(info.pixel_format).c_str(),
+                    (unsigned long long)info.guest_address,
+                    storage ? "storage binding" : "copy, clear or download");
+    }
+    VideoCore::Image::BackingImage* old_backing = image->backing;
+    auto new_image_ci = old_backing->image.image_ci;
+    new_image_ci.extent.width = info.size.width;
+    new_image_ci.extent.height = info.size.height;
+    new_image_ci.mipLevels = info.resources.levels;
+
+    auto& new_backing = image->backing_images.emplace_back();
+    new_backing.num_samples = old_backing->num_samples;
+    new_backing.image = VideoCore::UniqueImage{instance.GetDevice(), instance.GetAllocator()};
+    new_backing.image.Create(new_image_ci);
+    Vulkan::SetObjectName(instance.GetDevice(), new_backing.image.image,
+                          "Image {}x{}x{} {} {} {:#x}:{:#x} L:{} M:{} S:{} (full again)",
+                          info.size.width, info.size.height, info.size.depth,
+                          AmdGpu::NameOf(info.tile_mode), vk::to_string(info.pixel_format),
+                          info.guest_address, info.guest_size, info.resources.layers,
+                          info.resources.levels, info.num_samples);
+
+    // The reduced device image and its views go when the GPU is done with the recorded commands;
+    // the entry stays (the deque must not move) but nothing selects it again (0 samples).
+    auto views = std::move(old_backing->image_view_ids);
+    old_backing->image_view_ids.clear();
+    old_backing->image_view_infos.clear();
+    old_backing->last_view = 0;
+    old_backing->subresource_states.clear();
+    old_backing->num_samples = 0;
+    scheduler.DeferOperation([retired = std::make_shared<VideoCore::UniqueImage>(
+                                  std::move(old_backing->image)),
+                              views = std::move(views),
+                              slots = image->slot_image_views]() {
+        for (const auto view_id : views) {
+            slots->erase(view_id);
+        }
+    });
+
+    image->backing = &new_backing;
+    image->host_mip_base = 0;
+    // Nothing of the old contents carries over; guest memory is uploaded again at once.
+    for (auto& hash : image->mip_hashes) {
+        hash = 0;
+    }
+    image->flags |= VideoCore::ImageFlagBits::CpuDirty;
+    if (promoted_image_refresh) {
+        promoted_image_refresh(*image);
+    }
+}
+
+void Runtime::SetBackingSamples(VideoCore::Image* image, u32 num_samples, bool copy_backing,
+                                bool keep_reduced) {
+    BeforeImageAccess();
+    if (!keep_reduced) {
+        EnsureFullImage(image);
+    }
     auto& backing = image->backing;
     auto& backing_images = image->backing_images;
     const auto& info = image->info;

@@ -206,7 +206,9 @@ struct PageManager::Impl {
         } else {
             Gow3Stats::read_faults.fetch_add(1, std::memory_order_relaxed);
             Gow3Stats::Timer timer{Gow3Stats::t_read_faults};
-            return rasterizer->ReadMemory(addr, 8, is_gpu_thread);
+            // gow3 (upstream c01ae7e6): the probe stays within the faulting page.
+            const auto size = std::min<u64>(8, PageManager::GetNextPageAddr(addr) - addr);
+            return rasterizer->ReadMemory(addr, size, is_gpu_thread);
         }
         return false;
     }

@@ -30,6 +30,7 @@ import time
 import kzsf_dlc
 import kzsf_fsr4
 import kzsf_health
+import kzsf_paths
 import kzsf_report
 import kzsf_shaders
 import kzsf_trophy
@@ -227,10 +228,12 @@ TEXTS = {
                           'Altavoz del mando: sonidos que la PS4 manda al parlante del mando; acá suenan '
                           'por tus parlantes (0% = apagado).',
         'prompt_style': 'Íconos de botones en el juego',
-        'prompt_styles': ['Automático (último dispositivo y tipo de mando)', 'Teclado y mouse', 'PS4', 'Xbox'],
-        'prompt_style_help': 'Los avisos del juego muestran la tecla asignada (o el mouse), o los botones de Xbox, '
-                             'en vez del botón de PS4. En automático, un mando de PlayStation muestra PS4 y '
-                             'cualquier otro, Xbox. Los sticks siguen con el ícono de PS4.',
+        'prompt_styles': ['Automático (último dispositivo y tipo de mando)', 'Teclado y mouse', 'PS4', 'Xbox',
+                          'DualSense (PS5)', 'Nintendo (A/B y X/Y invertidos)'],
+        'prompt_style_help': 'Los avisos del juego muestran la tecla asignada (o el mouse), o los botones de tu mando, '
+                             'en vez del botón de PS4. En automático: DualShock 4, PS4; DualSense, PS5; mandos de '
+                             'Nintendo, sus letras (A a la derecha, B abajo); Xbox, Steam y los demás, Xbox. '
+                             'Los sticks siguen con el ícono de PS4.',
         'mouse_look': 'Apuntar con el mouse',
         'mouse_look_help': 'El mouse mueve la cámara 1:1, sin la zona muerta ni el tope de un stick '
                            '(sensibilidad recomendada: alrededor de 1); click izquierdo dispara (R2), derecho '
@@ -522,10 +525,12 @@ TEXTS = {
                           'Controller speaker: sounds the PS4 sends to the controller speaker; here they '
                           'play on your speakers (0% = off).',
         'prompt_style': 'In-game button icons',
-        'prompt_styles': ['Automatic (last device and controller type)', 'Keyboard and mouse', 'PS4', 'Xbox'],
-        'prompt_style_help': 'Game prompts show the bound key (or the mouse), or Xbox buttons, instead of the '
-                             'PS4 button. On automatic, a PlayStation controller shows PS4 and any other one '
-                             'Xbox. Sticks keep their PS4 icons.',
+        'prompt_styles': ['Automatic (last device and controller type)', 'Keyboard and mouse', 'PS4', 'Xbox',
+                          'DualSense (PS5)', 'Nintendo (A/B and X/Y swapped)'],
+        'prompt_style_help': 'Game prompts show the bound key (or the mouse), or your controller\'s buttons, '
+                             'instead of the PS4 button. On automatic: DualShock 4 shows PS4, DualSense PS5, '
+                             'Nintendo controllers their letters (A on the right, B at the bottom), Xbox, Steam '
+                             'and any other one Xbox. Sticks keep their PS4 icons.',
         'mouse_look': 'Aim with the mouse',
         'mouse_look_help': "The mouse moves the camera 1:1, without a stick's dead zone or limit (recommended "
                            'sensitivity: about 1); left click fires (R2), right click aims (L2). Fast turns '
@@ -1097,6 +1102,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
+                     'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
                      'vram_override': False}  # "I know what I'm doing": greyed-out video memory limits unlocked
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
@@ -1153,7 +1159,7 @@ def graphics_card():
             for i in range(32):
                 try:
                     with winreg.OpenKey(root, f'{i:04d}') as sub:
-                        mb = int(winreg.QueryValueEx(sub, 'HardwareInformation.qwMemorySize')[0]) // (1 << 20)
+                        mb = kzsf_vram.registry_mb(winreg.QueryValueEx(sub, 'HardwareInformation.qwMemorySize')[0])
                         name = str(winreg.QueryValueEx(sub, 'DriverDesc')[0])
                         if mb > best[1]:
                             best = (name, mb)
@@ -1401,9 +1407,56 @@ def keep_own_folders(settings):
 
 
 def write_launcher_file(settings):
+    from graphics_options import write_text_safe
     USER_DIR.mkdir(parents=True, exist_ok=True)
     data = keep_own_folders(settings)
-    LAUNCHER_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    write_text_safe(LAUNCHER_FILE, json.dumps(data, indent=2, ensure_ascii=False) + '\n')
+
+
+def read_launcher_file():
+    """launcher.json as a dict. A file saved by Notepad (byte order mark, or the "ANSI" code page) reads
+    as it is; one that is not settings (cut short, not JSON) is kept as launcher.broken-<time>.json
+    before the next save replaces it, and reads as {}. A file held for a moment (antivirus) is read
+    again, so the defaults are not saved over it."""
+    from graphics_options import read_text_any
+    text = None
+    for attempt in range(5):
+        try:
+            text = read_text_any(LAUNCHER_FILE)
+            break
+        except PermissionError:
+            time.sleep(0.1)
+        except OSError:
+            break
+    if text is None or not text.strip():
+        return {}
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        return data
+    copy = LAUNCHER_FILE.with_name(f"launcher.broken-{time.strftime('%Y%m%d-%H%M%S')}.json")
+    try:
+        if not copy.exists():
+            shutil.copyfile(LAUNCHER_FILE, copy)
+        print(f'Launcher: {LAUNCHER_FILE.name} could not be read as settings; kept as {copy.name}, defaults used')
+    except OSError:
+        pass
+    return {}
+
+
+def launcher_types(data):
+    """data with the folder settings of the wrong type left out (a hand-edited launcher.json): a number
+    as the game folder stopped the page."""
+    out = dict(data)
+    for key in ('game_dir', 'update_dir', 'language'):
+        if key in out and not isinstance(out[key], str):
+            out.pop(key)
+    if 'dlc_dirs' in out:
+        dirs = out['dlc_dirs']
+        out['dlc_dirs'] = [d for d in dirs if isinstance(d, str)] if isinstance(dirs, list) else []
+    return out
 
 
 def create_play_shortcut():
@@ -1427,11 +1480,8 @@ def create_play_shortcut():
 
 
 def load_launcher():
-    try:
-        data = json.loads(LAUNCHER_FILE.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        data = {}
-    settings = {**LAUNCHER_DEFAULTS, **(data if isinstance(data, dict) else {}), **passed_folders}
+    data = launcher_types(read_launcher_file())
+    settings = {**LAUNCHER_DEFAULTS, **data, **passed_folders}
     for key in ('key_map', 'pad_map'):
         if not isinstance(settings[key], dict):
             settings[key] = {}
@@ -1450,6 +1500,7 @@ def load_launcher():
             settings[key] = parse_map_spec(ini[key], column)
     if settings.get('res_method') == 'patch':
         settings['res_method'] = 'dlss'
+    kzsf_paths.activate(sys.modules[__name__], settings)
     # Upscaler / frame generation chosen in the in-game menu (gow3_overlay.cpp UpscalingSection).
     if ini.get('upscaling_from_menu') == '1':
         if ini.get('frame_gen') in FRAME_GENS:
@@ -1554,8 +1605,22 @@ def parse_map_spec(spec, column):
 # ---------------------------------------------------------------------------------------------
 # Folders.
 
+# The shader cache and the saves: user/ps4/cache and user/ps4 unless the player chose other folders
+# (Advanced > Storage; kzsf_paths.activate moves these at every load_launcher).
+CACHE_ROOT = SAVE_ROOT = None  # None = the default (read from PS4_DIR each time)
+PATHS_FALLBACK = {}
+
+
+def cache_root():
+    return CACHE_ROOT or PS4_DIR / 'cache'
+
+
+def save_root():
+    return SAVE_ROOT or PS4_DIR
+
+
 def cache_paths():
-    return [USER_DIR / 'out', PS4_DIR / 'cache']
+    return [USER_DIR / 'out', cache_root()]
 
 
 def folder_size(path):
@@ -1589,7 +1654,7 @@ def open_folder(path):
 def adopt_region_saves():
     """Copies saves of another release (CUSA00002/...) into the shared CUSA00190 folder for each user
     that has none there yet (GOW3_SAVEDATA_ID). Nothing is moved or overwritten."""
-    for user in (PS4_DIR / 'savedata').glob('*'):
+    for user in (save_root() / 'savedata').glob('*'):
         target = user / TITLE_ID
         if not user.is_dir() or target.exists():
             continue
@@ -1657,6 +1722,7 @@ def game_env(settings, graphics, needs_update):
             'GOW3_RWLOCK_FAST', '1' if settings.get('fast_locks', True) else '0'),
         # One save folder for every release of the game: switching region keeps the saves.
         'GOW3_SAVEDATA_ID': TITLE_ID,
+        **kzsf_paths.game_env(sys.modules[__name__], settings),  # GOW3_CACHE_DIR / GOW3_SAVE_DIR when chosen
         'GOW3_LANGUAGE': os.environ.get('GOW3_LANGUAGE', str(game_language_id(settings))),
     })
     # Upscaling method (any saved value but 'patch'): above 1080p the game stays at 1080p (run.py
@@ -1766,6 +1832,7 @@ def launch_online_game(settings, graphics, online):
     # mode the respawn menu drew its 3D background in a corner (gameplay was fine).
     options = json.loads((user / 'launcher.json').read_text(encoding='utf-8')) if (user / 'launcher.json').is_file() else {}
     options['upscale_quality'] = 'native'
+    options['cache_dir'] = options['save_dir'] = ''  # the room has a profile and cache of its own (kzsf_paths)
     (user / 'launcher.json').write_text(json.dumps(options, indent=2), encoding='utf-8')
     if (user / 'settings.ini').is_file():
         ini = [line for line in (user / 'settings.ini').read_text(encoding='utf-8').splitlines()
@@ -1789,6 +1856,9 @@ def launch_game(settings, graphics, needs_update):
     env = game_env(settings, graphics, needs_update)
     out = open(run_dir / 'game.log', 'w', encoding='utf-8')
     err = open(run_dir / 'errors.log', 'w', encoding='utf-8')
+    for line in kzsf_paths.fallback_texts(sys.modules[__name__], settings):
+        out.write(f'Folders: {line}\n')
+        out.flush()
     try:
         process = subprocess.Popen(run_command(), cwd=str(PORT_DIR), env=env, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=err, creationflags=NO_WINDOW)

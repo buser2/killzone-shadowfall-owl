@@ -15,6 +15,13 @@ measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller 
   restart, closing the Insert menu after a change): the game's save of its settings left it out, so the next
   launch used Auto.
 
+- Launcher + game: **choose where the shader cache and the saves live** (Advanced > Storage). Pick a folder on another drive; OWL makes its own sub-folder in it (OWL-shader-cache / OWL-saves), copies your data, checks the copy and only then switches. The old folder is never deleted; a half-done move can be resumed; network folders, game folders and paths the game cannot read are refused; an unplugged drive falls back to the default folder with a visible warning. Nothing changes unless you choose a folder. Saves folder = saves, backups, screenshots, trophy progress.
+
+- Launcher: **Check my setup > Create support file.** One click builds ONE zip (OWL-support-DATE-TIME.zip, on the
+  Desktop or in the OWL folder, and opens that folder) with the logs of the last two runs (last 5 MB of each),
+  settings.ini, launcher.json, the Check my setup report, the shader cache status and a MANIFEST.txt, for the
+  GitHub issue. "See what's sent" opens the exact files first. Made on your PC only, never sent by OWL; your
+  Windows user name and PC name read <user> and <pc>; no saves, screenshots, game files or trophy key.
 - Game: **the pipeline warm-up no longer eats the memory the game needs afterwards** (issue #5: GTX 1070, 16 GB
   RAM, "cannot create 5632 MiB of guest memory (error 1450)" right after the shader build). The warm-up kept
   every pipeline it built alive in the driver: with the shipped list (10,216 pipelines) that was up to 28 GiB

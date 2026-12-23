@@ -706,11 +706,13 @@ void CameraAndHudRows() {
     }
     ImGui::SeparatorText("HUD");
     if (BeginRows("##prompts")) {
-        static const char* const prompt_labels[] = {"Automatic", "Keyboard and mouse", "PS4", "Xbox"};
-        ChoiceRow("Button prompts", s.prompt_style, prompt_labels, nullptr, 4,
-                  "Gameplay button icons: the keys bound to them (Mouse & keyboard tab), the PS4 "
-                  "buttons or Xbox ones. Automatic follows the last device used: a PlayStation controller "
-                  "shows PS4, any other one Xbox. Sticks keep their PS4 icons.");
+        static const char* const prompt_labels[] = {"Automatic", "Keyboard and mouse", "PS4", "Xbox",
+                                                    "DualSense (PS5)", "Nintendo"};
+        ChoiceRow("Button prompts", s.prompt_style, prompt_labels, nullptr, 6,
+                  "Gameplay button icons: the keys bound to them (Mouse & keyboard tab), or your "
+                  "controller's buttons. Automatic follows the last device used: DualShock 4 shows PS4, "
+                  "DualSense PS5, Nintendo controllers their letters (A right, B bottom), Xbox, Steam and "
+                  "any other one Xbox. Sticks keep their PS4 icons.");
         ImGui::EndTable();
     }
 }

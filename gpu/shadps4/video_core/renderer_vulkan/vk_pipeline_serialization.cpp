@@ -40,6 +40,16 @@ namespace Serialization {
 static constexpr u32 ShaderBinaryVersion = 8u; // gow3: ps4_core backports BP03/04/05/06 (2026-10-25)
 static constexpr u32 ShaderMetaVersion = 7u; // gow3: ImageResource::needs_native
 static constexpr u32 PipelineKeyVersion = 5u; // gow3: Info layout (ImageResource::needs_native)
+
+// gow3: the shader meta stores Shader::InfoPersistent and the shipped shader list stores
+// sizeof(RuntimeInfo) and StageSpecialization bytes raw. An upstream pick that changes one of
+// these layouts must bump the matching version above (and the list must be checked with
+// warmup-build-test); these checks stop such a change from slipping in unnoticed
+// (gpu/CATCHUP.md).
+static_assert(sizeof(Shader::InfoPersistent) == 6368 && ShaderMetaVersion == 7u,
+              "Shader::InfoPersistent changed: bump ShaderMetaVersion, then update this check");
+static_assert(sizeof(Shader::RuntimeInfo) == 280,
+              "Shader::RuntimeInfo changed: the shipped shader list (warmup/) no longer loads");
 } // namespace Serialization
 
 namespace Vulkan {

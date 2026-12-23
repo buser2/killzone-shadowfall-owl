@@ -376,6 +376,54 @@ static void rw_timeouts(void) {
     assert(rw_unlock(&f.lock)==0);
     fixture_destroy(&f);
 }
+/* GOW3_SAVE_DIR (the launcher's save folder): unset keeps the user folder byte for byte; a new nested folder is
+ * made and used; a folder that cannot be made (its parent is a file) falls back to the user folder. */
+#include <sys/stat.h>
+static void save_dir_option(void) {
+    char base[300];
+    const char *temp=getenv("TEMP"); if (!temp) temp=getenv("TMPDIR"); if (!temp) temp=".";
+    snprintf(base,sizeof(base),"%s/owl-save-dir-test-%ld",temp,(long)time(NULL));
+    mkdir(base,0755);
+    char user[340],nested[420],file[340],bad[420];
+    snprintf(user,sizeof(user),"%s/user",base);
+    snprintf(nested,sizeof(nested),"%s/a/b/OWL-saves",base);
+    snprintf(file,sizeof(file),"%s/afile",base);
+    snprintf(bad,sizeof(bad),"%s/inside-a-file",file);
+    FILE *f=fopen(file,"wb"); assert(f); fclose(f);
+#ifdef _WIN32
+    _putenv("GOW3_SAVE_DIR=");
+#else
+    unsetenv("GOW3_SAVE_DIR");
+#endif
+    runtime_file_configure(base,user);
+    assert(!strcmp(runtime_file_save_dir(),user) && !strcmp(runtime_file_user_dir(),user));
+    char setting[460];
+    snprintf(setting,sizeof(setting),"GOW3_SAVE_DIR=%s",nested);
+#ifdef _WIN32
+    _putenv(setting);
+#else
+    putenv(setting);
+#endif
+    runtime_file_configure(base,user);
+    assert(!strcmp(runtime_file_save_dir(),nested) && !strcmp(runtime_file_user_dir(),user));
+    struct stat st; assert(!stat(nested,&st));
+    char probe[460]; snprintf(probe,sizeof(probe),"%s/.owl-write-test",nested);
+    assert(stat(probe,&st)!=0); /* the write test leaves nothing behind */
+    snprintf(setting,sizeof(setting),"GOW3_SAVE_DIR=%s",bad);
+#ifdef _WIN32
+    _putenv(setting);
+#else
+    putenv(setting);
+#endif
+    runtime_file_configure(base,user);
+    assert(!strcmp(runtime_file_save_dir(),user));
+#ifdef _WIN32
+    _putenv("GOW3_SAVE_DIR=");
+#else
+    unsetenv("GOW3_SAVE_DIR");
+#endif
+    puts("PASS: save folder option");
+}
 int main(int argc,char **argv) {
     runtime_start(0); assert(runtime_resolve("bzQExy189ZI#libc",0)==0);
     runtime_start(1);
@@ -412,6 +460,7 @@ int main(int argc,char **argv) {
     if (argc>1 && !strcmp(argv[1],"--lazy-commit")) { _putenv("GOW3_LAZY_COMMIT=1"); commit_charge(1); direct_memory(); puts("PASS: lazy commit"); return 0; }
     if (argc>1 && !strcmp(argv[1],"--eager-commit")) { _putenv("GOW3_LAZY_COMMIT=0"); commit_charge(0); direct_memory(); puts("PASS: eager commit"); return 0; }
 #endif
+    save_dir_option();
     libc_support(); posix_mutexes(); wall_time(); exit_handlers(); guards(); mutexes(); direct_memory(); memory_primitives();
     rw_lifecycle(); rw_concurrency(); rw_timeouts();
     puts("PASS: callback lifecycle, guard ABI, mutex errors, shared direct memory, memory primitives, resolver scope");

@@ -179,7 +179,8 @@ def main():
     env.update(graphics_options.environment(graphics))
     if graphics.get('vram_budget', 'auto') != 'auto':
         print(f"Graphics: video memory budget {graphics['vram_budget']} MB passed as GOW3_VRAM_BUDGET_MB "
-              '(this build of the game does not read it yet: no effect on memory use)', flush=True)
+              '(the game keeps its video memory use under it: GPU copy buffers and texture cache; '
+              'the "GPU: GOW3_VRAM_BUDGET_MB" line below shows what it applied)', flush=True)
     if not env.get('GOW3_FSR411_DIR') and not (PORT / 'fsr4_411').is_dir() and (data / 'fsr4_411').is_dir():
         env['GOW3_FSR411_DIR'] = str(data / 'fsr4_411')
 
@@ -305,7 +306,7 @@ def main():
         env.setdefault('GOW3_GPU_USER_DIR', str(user_dir))
         from save_backup import backup
         try:
-            if made := backup(user_dir):
+            if made := backup(Path(env['GOW3_SAVE_DIR']) if env.get('GOW3_SAVE_DIR') else user_dir):
                 print(f'Saves backed up to {made}', flush=True)
         except OSError as error:
             print(f'Save backup failed, starting anyway: {error}', flush=True)

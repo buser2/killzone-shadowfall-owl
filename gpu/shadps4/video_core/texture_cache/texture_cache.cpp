@@ -14,6 +14,7 @@
 #include "core/emulator_settings.h"
 #include "core/memory.h"
 #include "video_core/buffer_cache/buffer_cache.h"
+#include "video_core/texture_cache/image_counted_size.h"
 #include "video_core/page_manager.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
@@ -44,6 +45,16 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
     std::printf("GPU: deferred image readback %s (64 copies, 64 MiB pending limit)%s\n",
                 deferred_readbacks ? "enabled" : "disabled",
                 stale_readbacks ? "; CPU reads use the previous frame's copy" : "");
+    // gow3 (Low VRAM mode): an image that has to be whole again is uploaded from guest memory at once.
+    // Its count grows to the whole image (it is now whole on the device).
+    runtime.SetPromotedImageRefresh([this](Image& image) {
+        if (True(image.flags & ImageFlagBits::Registered)) {
+            const u64 whole = CountedImageBytes(image.info.guest_size, image.host_mip_base);
+            total_used_memory += whole - std::min(whole, image.counted_bytes);
+            image.counted_bytes = std::max(whole, image.counted_bytes);
+        }
+        RefreshImage(image);
+    });
 
     u32 max_samplers = instance.GetMaxSamplerAllocationCount();
     trigger_gc_samplers = max_samplers * 3 / 4;
@@ -64,13 +75,30 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
     const s64 mem_threshold = std::min<s64>(device_local_memory, TARGET_GC_THRESHOLD);
     const s64 min_vacancy_expected = (6 * mem_threshold) / 10;
     const s64 min_vacancy_critical = (2 * mem_threshold) / 10;
+    const s64 min_pressure_floor =
+        std::clamp<s64>(device_local_memory / 4, 256_MB, DEFAULT_PRESSURE_GC_MEMORY);
+    const s64 min_critical_floor =
+        std::clamp<s64>(device_local_memory / 2, 512_MB, DEFAULT_CRITICAL_GC_MEMORY);
     pressure_gc_memory = static_cast<u64>(
-        std::max<u64>(std::min(device_local_memory - min_vacancy_expected, min_spacing_expected),
-                      DEFAULT_PRESSURE_GC_MEMORY));
+        std::max<s64>(std::min(device_local_memory - min_vacancy_expected, min_spacing_expected),
+                      min_pressure_floor));
     critical_gc_memory = static_cast<u64>(
-        std::max<u64>(std::min(device_local_memory - min_vacancy_critical, min_spacing_critical),
-                      DEFAULT_CRITICAL_GC_MEMORY));
+        std::max<s64>(std::min(device_local_memory - min_vacancy_critical, min_spacing_critical),
+                      min_critical_floor));
     trigger_gc_memory = static_cast<u64>((device_local_memory - mem_threshold) / 2);
+    if (instance.GetLowVramMaxDim() != 0) {
+        // gow3 (Low VRAM mode): the rules above assume a card with room to spare; against a small
+        // budget they put the pressure mark (1.5 GB at least) below what the game uses anyway
+        // (render targets, the staging ring, the buffer arena), and the cache evicted and
+        // uploaded textures again every frame. The marks follow the budget instead.
+        trigger_gc_memory = static_cast<u64>(device_local_memory) / 100 * 60;
+        pressure_gc_memory = static_cast<u64>(device_local_memory) / 100 * 78;
+        critical_gc_memory = static_cast<u64>(device_local_memory) / 100 * 90;
+        std::printf("GPU: Low VRAM mode: texture cache trigger/pressure/critical at %llu/%llu/%llu MiB\n",
+                    (unsigned long long)(trigger_gc_memory >> 20),
+                    (unsigned long long)(pressure_gc_memory >> 20),
+                    (unsigned long long)(critical_gc_memory >> 20));
+    }
 }
 
 TextureCache::~TextureCache() {
@@ -1334,6 +1362,10 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc, Vi
     Image& image = slot_images[image_id];
     TraceImage(desc.type == BindingType::Storage ? "storage write" : "sampled", image);
     if (desc.type == BindingType::Storage) {
+        // gow3 (Low VRAM mode): a shader writes the image (or reads it as raw data): all levels.
+        if (image.host_mip_base != 0) [[unlikely]] {
+            runtime.PromoteImage(&image, true);
+        }
         image.flags |= ImageFlagBits::GpuModified;
         if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8) &&
             image.info.guest_address != 0) {
@@ -1495,7 +1527,8 @@ void TextureCache::RefreshImage(Image& image) {
 
     Gow3Stats::image_upload_bytes.fetch_add(image.info.guest_size, std::memory_order_relaxed);
     boost::container::small_vector<vk::BufferImageCopy, 14> image_copies;
-    for (u32 m = 0; m < num_mips; m++) {
+    // gow3 (Low VRAM mode): levels left out of the device image are not uploaded (host_mip_base 0 = all).
+    for (u32 m = image.host_mip_base; m < num_mips; m++) {
         const u32 width = std::max(image.info.size.width >> m, 1u);
         const u32 height = std::max(image.info.size.height >> m, 1u);
         const u32 depth =
@@ -1520,7 +1553,7 @@ void TextureCache::RefreshImage(Image& image) {
             .bufferImageHeight = mip_height,
             .imageSubresource{
                 .aspectMask = image.aspect_mask & ~vk::ImageAspectFlagBits::eStencil,
-                .mipLevel = m,
+                .mipLevel = m - image.host_mip_base,
                 .baseArrayLayer = 0,
                 .layerCount = num_layers,
             },
@@ -1594,7 +1627,9 @@ void TextureCache::RegisterImage(ImageId image_id) {
     image.flags |= ImageFlagBits::Registered;
     TraceImage("registered", image);
     ++registry_generation;
-    total_used_memory += Common::AlignUp(image.info.guest_size, 1024);
+    // (A Low VRAM mode image counts the levels it keeps on the device: image_counted_size.h.)
+    image.counted_bytes = CountedImageBytes(image.info.guest_size, image.host_mip_base);
+    total_used_memory += image.counted_bytes;
     registered_image_bytes += image.info.guest_size;
     ++registered_images;
     image.lru_id = lru_cache.Insert(image_id, gc_tick);
@@ -1632,7 +1667,7 @@ void TextureCache::UnregisterImage(ImageId image_id) {
     image.flags &= ~ImageFlagBits::Registered;
     ++registry_generation;
     lru_cache.Free(image.lru_id);
-    total_used_memory -= Common::AlignUp(image.info.guest_size, 1024);
+    total_used_memory -= image.counted_bytes; // what RegisterImage (or a promotion) added
     registered_image_bytes -= image.info.guest_size;
     --registered_images;
     ForEachPage(image.info.guest_address, image.info.guest_size, [this, image_id](u64 page) {
