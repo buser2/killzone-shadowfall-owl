@@ -41,7 +41,8 @@
     "res_method": {
       "upscale": {"min_mb": 0},
       "fsr4":    {"min_mb": 3000, "warn_mb": 5000},
-      "dlss":    {"min_mb": 3000, "warn_mb": 5000}
+      "dlss":    {"min_mb": 3000, "warn_mb": 5000},
+      "xess":    {"min_mb": 3000, "warn_mb": 5000}
     },
     "frame_gen": {
       "off":  {"min_mb": 0},

@@ -359,6 +359,7 @@ const char* UpscalerLabel(int upscaler) {
     case Gow3Settings::UpscalerFsr411: return "FSR 4.1.1";
     case Gow3Settings::UpscalerTaa: return "TAA";
     case Gow3Settings::UpscalerDlss: return "DLSS";
+    case Gow3Settings::UpscalerXess: return "XeSS";
     default: return "";
     }
 }
@@ -790,8 +791,8 @@ void UpscalingSection() {
         // FSR 4 (v07 INT8 model) when the card runs it; its shaders come from the launcher download
         // (fsr4_shaders) and a missing file falls back to FSR 3.1 (fsr4_problem says why).
         const bool dlss = s.dlss_supported.load();
-        const char* labels[3] = {"FSR 3.1"};
-        int values[3] = {Gow3Settings::UpscalerFsr3};
+        const char* labels[4] = {"FSR 3.1"};
+        int values[4] = {Gow3Settings::UpscalerFsr3};
         int count = 1;
         if (s.fsr4_supported.load()) {
             labels[count] = "FSR 4";
@@ -801,6 +802,11 @@ void UpscalingSection() {
             labels[count] = "DLSS";
             values[count++] = Gow3Settings::UpscalerDlss;
         }
+        // OWL: XeSS only in a session the launcher started with it (its libxess.dll folder).
+        if (s.xess_supported.load()) {
+            labels[count] = "XeSS";
+            values[count++] = Gow3Settings::UpscalerXess;
+        }
         const int before = s.upscaler;
         ChoiceRow("Upscaler", s.upscaler, labels, values, count,
                   dlss ? "Switches at once." : "DLSS needs an NVIDIA RTX card and its files.");
@@ -808,6 +814,9 @@ void UpscalingSection() {
             s.upscaling_from_menu = true;
         }
         if (const char* problem = s.fsr4_problem.load()) {
+            InfoRow("", problem);
+        }
+        if (const char* problem = s.xess_problem.load()) {
             InfoRow("", problem);
         }
         if (dlss && s.upscaler == Gow3Settings::UpscalerDlss) {
