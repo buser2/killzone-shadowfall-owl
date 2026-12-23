@@ -527,8 +527,36 @@ add_executable(fsr4-bench EXCLUDE_FROM_ALL tools/fsr4_bench.cpp
 target_include_directories(fsr4-bench PRIVATE shadps4/video_core/renderer_vulkan/fsr411)
 target_link_libraries(fsr4-bench PRIVATE ffx-vulkan::fsr4-v07-vulkan ffx-vulkan::fsr4-v07-assets Vulkan::Vulkan)
 
+# OWL: XeSS (owl-tools/research/XESS-DESIGN.md). xess-loader-test runs the libxess.dll loader
+# against fake DLLs built here (no Intel code, no GPU); xess-probe checks a real libxess.dll from
+# its own folder outside the game: ninja -C out/gpu xess-probe && out/gpu/xess-probe <folder>.
+if (WIN32)
+    foreach(variant full novk old)
+        add_library(fake-xess-${variant} SHARED EXCLUDE_FROM_ALL ../tests/fake_libxess.c)
+        set_target_properties(fake-xess-${variant} PROPERTIES PREFIX "lib" OUTPUT_NAME "xess"
+            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fake-xess/${variant}
+            ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/fake-xess/${variant})
+        target_compile_definitions(fake-xess-${variant} PRIVATE FAKE_XESS_${variant})
+    endforeach()
+    add_executable(xess-loader-test EXCLUDE_FROM_ALL ../tests/test_xess_loader.cpp
+        shadps4/video_core/renderer_vulkan/xess_loader.cpp)
+    target_include_directories(xess-loader-test PRIVATE shadps4)
+    target_link_libraries(xess-loader-test PRIVATE Vulkan::Headers)
+    target_compile_definitions(xess-loader-test PRIVATE FAKE_XESS_DIR="${CMAKE_BINARY_DIR}/fake-xess")
+    target_compile_options(xess-loader-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+    add_dependencies(xess-loader-test fake-xess-full fake-xess-novk fake-xess-old)
+    add_executable(xess-probe EXCLUDE_FROM_ALL tools/xess_probe.cpp
+        shadps4/video_core/renderer_vulkan/xess_loader.cpp)
+    target_include_directories(xess-probe PRIVATE shadps4)
+    target_link_libraries(xess-probe PRIVATE Vulkan::Vulkan)
+    target_link_options(xess-probe PRIVATE -Wl,--subsystem,console)
+    target_link_options(xess-loader-test PRIVATE -Wl,--subsystem,console)
+endif()
+
 add_executable(cheat-hook-test ../tests/test_cheat_hook.cpp)
 target_compile_options(cheat-hook-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
+add_executable(third-person-test EXCLUDE_FROM_ALL ../tests/test_third_person.cpp)
+target_compile_options(third-person-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
 
 # Isolated runtime tests exercise both the stock and experimental backends.
 add_executable(rwlock-isolated-test EXCLUDE_FROM_ALL ../tests/test_rwlock_isolated.c

@@ -25,7 +25,8 @@ KEPT_LAUNCHER = {'language', 'launcher_theme', 'launcher_gpu', 'launcher_gpu_off
 # Written by the game from what the launcher passed it (environment): launcher.json says the same.
 DERIVED_INI = {'upscaler', 'frame_gen', 'frame_gen_multiplier', 'output_res', 'live_resolution', 'jitter'}
 # settings.ini keys a copy from an earlier version lacks: what their absence means.
-INI_IMPLICIT = {'key_map': '', 'pad_map': '', 'light_strip': 'game', 'light_strip_color': '200,30,20'}
+INI_IMPLICIT = {'key_map': '', 'pad_map': '', 'light_strip': 'game', 'light_strip_color': '200,30,20',
+                'adaptive_triggers': '0', 'adaptive_trigger_style': 'even', 'player_lights': 'player'}
 # Keys launcher.json only has once the player touched them.
 LAUNCHER_IMPLICIT = {'frame_gen': 'off', 'frame_gen_multiplier': '2', 'ultrawide': 'off', 'dlc_dirs': [], 'overlays_off': False}
 
@@ -57,7 +58,7 @@ LABELS = {'render_resolution': 'render_res', 'rcas': 'sharpen', 'mip_lod_bias': 
 ON_OFF = {'vsync', 'frame_pacer', 'fast_loading', 'fsr1', 'rcas', 'smaa', 'hdr_output', 'motion_blur', 'depth_of_field', 'bloom', 'film_grain',
           'camera_shake', 'async_shaders', 'stale_readback', 'deferred_readback', 'smart_pending', 'precompile',
           'draw_pipe', 'nowait_writes', 'fast_locks', 'discord_rpc', 'mouse_look', 'mouse_invert',
-          'quick_menu', 'quick_menu_hint', 'trophy_popups'}
+          'quick_menu', 'quick_menu_hint', 'trophy_popups', 'owl_menu', 'third_person'}
 
 
 def tr(core, key, **values):

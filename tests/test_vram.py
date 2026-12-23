@@ -343,7 +343,10 @@ class PageTests(unittest.TestCase):
                    mock.patch.object(core, 'LANG', 'en'),
                    mock.patch.object(core, 'graphics_card', lambda: self.card),
                    mock.patch.object(kzsf_web.kzsf_health, 'probe_result', lambda: self.probe),
-                   mock.patch.object(kzsf_web.kzsf_health, 'gpu_info', lambda core, fresh=False: self.probe)]
+                   mock.patch.object(kzsf_web.kzsf_health, 'gpu_info', lambda core, fresh=False: self.probe),
+                   # OWL: XeSS as if its DLL were there (its own greying is tests/test_xess.py).
+                   mock.patch.object(core.kzsf_xess, 'status', lambda folder: {
+                       'ok': True, 'reason': 'ready', 'folder': str(folder), 'version': ''})]
         for patcher in patches:
             patcher.start()
             self.addCleanup(patcher.stop)

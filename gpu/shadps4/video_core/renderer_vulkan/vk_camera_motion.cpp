@@ -21,6 +21,15 @@ namespace Vulkan {
 
 namespace {
 
+/// OWL #95: GOW3_VELOCITY_JITTER_FIX=0 turns the jitter correction of Killzone's velocity off (A/B).
+bool VelocityJitterFix() {
+    static const bool on = [] {
+        const char* v = std::getenv("GOW3_VELOCITY_JITTER_FIX");
+        return !(v && v[0] == '0');
+    }();
+    return on;
+}
+
 struct PushConstants {
     std::array<float, 12> reproject;
     std::array<float, 4> proj;
@@ -190,7 +199,7 @@ void CameraMotion::RecordMotion(vk::CommandBuffer cmdbuf, vk::ImageView depth_vi
         .size = {float(width), float(height)},
         .jitter = jitter,
         .previous_jitter = previous_jitter,
-        .mode = velocity_view ? 2u : object_valid ? 1u : 0u,
+        .mode = velocity_view ? (VelocityJitterFix() ? 0x102u : 2u) : object_valid ? 1u : 0u,
     };
     const vk::DescriptorImageInfo depth_info{.imageView = depth_view,
                                              .imageLayout = vk::ImageLayout::eGeneral};

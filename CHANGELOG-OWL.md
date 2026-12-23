@@ -36,6 +36,34 @@ measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller 
 - Fixed: the launcher's video memory budget was lost after quitting from the in-game menu (Exit game, Apply and
   restart, closing the Insert menu after a change): the game's save of its settings left it out, so the next
   launch used Auto.
+## OWL 1.4 (unreleased)
+
+- DualSense (all optional, defaults unchanged): **adaptive triggers can follow the weapon in your hands.**
+  Launcher Controller > DualSense and in-game Controls > Trigger feel: "Even (every weapon)" (as before) or
+  "Per weapon". Per weapon gives single-shot guns (pistol, sniper) a short break, shotguns and launchers a
+  heavy wall, automatics a light pull that buzzes in step with the shots while you fire, beams a soft
+  buzz, and L2 a light pull for aiming; the Adaptive triggers level (Light/Medium/Strong) scales all of
+  it, Off turns everything off. The weapon is read when you fire (a read-only hook on the game's shot,
+  player shots only, found by signature; nothing the game does is changed): its class name, weapon id,
+  magazine and charge time pick the feel, and the first pulls learn single shot or automatic. Keys
+  `adaptive_trigger_style` (even/weapon), env `GOW3_ADAPTIVE_TRIGGER_STYLE`.
+- DualSense: **the five player lights under the touchpad can show the magazine or your health** (Player
+  number / Ammo / Health; key `player_lights`, env `GOW3_PLAYER_LIGHTS`, default Player number = unchanged).
+  Health uses the game's own light-bar gauge (green at full health, red when low; the PS4 game already
+  drives the light bar from health). The player number comes back when you switch to it and when the game
+  closes. `GOW3_DUALSENSE_LOG=1` prints every DualSense packet. Trigger modes after Nielk1's
+  TriggerEffectGenerator (MIT), player-light bits after SDL (zlib). Unit test `tests/test_pad_weapon.c`;
+  research in `owl-tools/research/DUALSENSE-DEEP.md`.
+
+## OWL 1.3 (unreleased)
+
+- Upscaler: **motion vectors now include the camera jitter** (#95). Killzone's velocity buffer leaves out
+  the current frame's sub-pixel jitter; OWL now adds it back before the upscaler reads it. Measured with
+  DLSS (performance) on an RTX 4090, scripted camera turns, 5-10 recorded takes per setting, medians,
+  lower is better: with frame generation on, the unevenness of the turn went from 0.027 to 0.002 and the
+  shimmer of a still image from 1.57 to 0.89; with frame generation off no difference was measured
+  (0.027 vs 0.029 and 1.30 vs 1.32). Tested on NVIDIA only. GOW3_VELOCITY_JITTER_FIX=0 brings back the old
+  behaviour.
 
 - Launcher + game: **choose where the shader cache and the saves live** (Advanced > Storage). Pick a folder on another drive; OWL makes its own sub-folder in it (OWL-shader-cache / OWL-saves), copies your data, checks the copy and only then switches. The old folder is never deleted; a half-done move can be resumed; network folders, game folders and paths the game cannot read are refused; an unplugged drive falls back to the default folder with a visible warning. Nothing changes unless you choose a folder. Saves folder = saves, backups, screenshots, trophy progress.
 
@@ -665,8 +693,8 @@ Tested with clang 23.1.7 and CMake 4.5.1.
   runs slower than with it off. Seen at native 4K with DLSS on two RTX cards; turn frame generation
   off until it is fixed (planned for OWL 1.3). Above 60 FPS, Killzone runs at its own frame rate:
   there is no frame rate patch to apply (the old "120 FPS patch" line was a God of War III leftover).
-- Bullet holes don't stay on walls: the impact debris shows, the lasting marks don't. Being looked into
-  for OWL 1.3.
+- Bullet holes don't stay on walls: the impact debris shows, the lasting marks don't. Still open in
+  OWL 1.3.
 - EU copies (CUSA00002) may still close at the campaign start whatever the language. If yours does,
   please send the game log (launcher Logs button).
 
