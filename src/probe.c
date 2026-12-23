@@ -18,6 +18,7 @@
 #include "scene_res_hook.h"
 #include "ultrawide_hook.h"
 #include "prompt_hook.h"
+#include "pad_family.h"
 #include "free_camera_hook.h"
 #include "gpu/gow3gpu.h"
 #if !defined(__x86_64__) || !defined(__GNUC__)
@@ -1195,9 +1196,11 @@ static void install_ultrawide(Segment *segments, uint64_t count, uint64_t size) 
            width, height, k, at);
 }
 
-/* Native PC button prompts (src/prompt_hook.h): for each icon set (keyboard and mouse, Xbox) one
- * copy per distinct game atlas, a slot claimed by the atlas texture's address (state 1 preparing,
- * 2 ready, 3 refused). */
+/* Native PC button prompts (src/prompt_hook.h): for each icon set (keyboard and mouse, Xbox,
+ * Nintendo, DualSense) one copy per distinct game atlas, a slot claimed by the atlas texture's
+ * address (state 1 preparing, 2 ready, 3 refused). The keyboard and Xbox copies are made when an
+ * atlas is first seen; the others only once that set is wanted (state 0 until then), so a player
+ * who never uses them keeps the memory. */
 static Gow3PromptAtlas prompt_atlases[GOW3_PROMPT_SETS][GOW3_PROMPT_ATLASES];
 static uint64_t prompt_sources[GOW3_PROMPT_ATLASES];
 static int prompt_states[GOW3_PROMPT_SETS][GOW3_PROMPT_ATLASES];
@@ -1211,8 +1214,15 @@ static unsigned prompt_text_images[GOW3_PROMPT_SETS];
 static unsigned prompt_sheet_draws[GOW3_PROMPT_SETS];
 static unsigned prompt_widget_draws[GOW3_PROMPT_SETS];
 static const Gow3PromptBinding prompt_bindings[GOW3_PROMPT_SETS] = {
-    runtime_pad_prompt_binding, runtime_pad_prompt_xbox_binding};
-static const char *const prompt_set_names[GOW3_PROMPT_SETS] = {"keyboard and mouse", "Xbox"};
+    runtime_pad_prompt_binding, runtime_pad_prompt_xbox_binding, runtime_pad_prompt_nintendo_binding,
+    runtime_pad_prompt_dualsense_binding};
+static const char *const prompt_set_names[GOW3_PROMPT_SETS] = {"keyboard and mouse", "Xbox", "Nintendo",
+                                                               "DualSense"};
+_Static_assert(GOW3_PROMPT_SET_XBOX == OWL_PROMPTS_XBOX && GOW3_PROMPT_SET_NINTENDO == OWL_PROMPTS_NINTENDO &&
+               GOW3_PROMPT_SET_DUALSENSE == OWL_PROMPTS_DUALSENSE && GOW3_PROMPT_SET_KEYBOARD == OWL_PROMPTS_KEYBOARD,
+               "prompt sets of src/pad_family.h and src/prompt_hook.h");
+/* Sets made only once wanted. */
+#define PROMPT_LAZY(set) ((set) >= GOW3_PROMPT_SET_LAZY)
 /* The bindings' generation each slot's art was drawn for (Lesca issue #112: a rebind in the
  * in-game menu redraws it on the next lookup, no restart), and the one redraw running at a time. */
 static unsigned prompt_generations[GOW3_PROMPT_ATLASES];
@@ -1280,12 +1290,14 @@ static void prompt_redraw_atlas(unsigned slot, uintptr_t collection, unsigned ge
     if (__atomic_load_n(&prompt_generations[slot], __ATOMIC_ACQUIRE) == generation) return;
     for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
         const int state = __atomic_load_n(&prompt_states[set][slot], __ATOMIC_ACQUIRE);
-        if (state != 2 && state != 3) return; /* the first preparation is still running */
+        if (state == 1 || (state == 0 && !PROMPT_LAZY(set))) return; /* a first preparation is running */
     }
     if (__atomic_exchange_n(&prompt_redrawing, 1, __ATOMIC_ACQ_REL)) return;
     if (__atomic_load_n(&prompt_generations[slot], __ATOMIC_ACQUIRE) != generation) {
         __atomic_store_n(&prompt_generations[slot], generation, __ATOMIC_RELEASE);
         for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
+            const int state = __atomic_load_n(&prompt_states[set][slot], __ATOMIC_ACQUIRE);
+            if (PROMPT_LAZY(set) && (state == 0 || state == 1)) continue; /* made on first use, as bound then */
             Gow3PromptAtlas *fresh = &prompt_fresh_atlas;
             const int ready = gow3_prompt_prepare(fresh, (uintptr_t)image, collection, prompt_read,
                                                   prompt_bindings[set], prompt_create);
@@ -1310,12 +1322,14 @@ static void prompt_redraw_menu(unsigned slot, uint64_t map, unsigned generation)
     if (__atomic_load_n(&prompt_menu_generations[slot], __ATOMIC_ACQUIRE) == generation) return;
     for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
         const int state = __atomic_load_n(&prompt_menu_states[set][slot], __ATOMIC_ACQUIRE);
-        if (state != 2 && state != 3) return;
+        if (state == 1 || (state == 0 && !PROMPT_LAZY(set))) return;
     }
     if (__atomic_exchange_n(&prompt_redrawing, 1, __ATOMIC_ACQ_REL)) return;
     if (__atomic_load_n(&prompt_menu_generations[slot], __ATOMIC_ACQUIRE) != generation) {
         __atomic_store_n(&prompt_menu_generations[slot], generation, __ATOMIC_RELEASE);
         for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
+            const int state = __atomic_load_n(&prompt_menu_states[set][slot], __ATOMIC_ACQUIRE);
+            if (PROMPT_LAZY(set) && (state == 0 || state == 1)) continue;
             Gow3PromptMenu *fresh = &prompt_fresh_menu;
             const int ready = gow3_prompt_prepare_menu(fresh, map, prompt_read, prompt_bindings[set], prompt_create);
             Gow3PromptMenu *live = &prompt_menus[set][slot];
@@ -1332,6 +1346,39 @@ static void prompt_redraw_menu(unsigned slot, uint64_t map, unsigned generation)
         fflush(stdout);
     }
     __atomic_store_n(&prompt_redrawing, 0, __ATOMIC_RELEASE);
+}
+
+/* A set made on first use (PROMPT_LAZY): its copy of a known atlas, when it is the one wanted now. */
+static void prompt_prepare_lazy(unsigned slot, uintptr_t collection) {
+    const int set = runtime_pad_prompt_set();
+    int idle = 0;
+    if (!PROMPT_LAZY(set) || set >= GOW3_PROMPT_SETS ||
+        !__atomic_compare_exchange_n(&prompt_states[set][slot], &idle, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        return;
+    Gow3PromptAtlas *atlas = &prompt_atlases[set][slot];
+    const int ready = gow3_prompt_prepare(atlas, (uintptr_t)image, collection, prompt_read, prompt_bindings[set],
+                                          prompt_create);
+    __atomic_store_n(&prompt_states[set][slot], ready ? 2 : 3, __ATOMIC_RELEASE);
+    if (ready) __atomic_store_n(&prompt_any_ready, 1, __ATOMIC_RELEASE);
+    printf("Button prompts: atlas %u %s %s (icons with art %04x, %u glyphs)\n", slot, prompt_set_names[set],
+           ready ? "copy ready" : "not recognized, PS4 icons kept", atlas->supported, atlas->glyphs);
+    fflush(stdout);
+}
+
+/* The same for a rich-text ImageMap. */
+static void prompt_prepare_lazy_menu(unsigned slot, uint64_t map) {
+    const int set = runtime_pad_prompt_set();
+    int idle = 0;
+    if (!PROMPT_LAZY(set) || set >= GOW3_PROMPT_SETS ||
+        !__atomic_compare_exchange_n(&prompt_menu_states[set][slot], &idle, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        return;
+    Gow3PromptMenu *menu = &prompt_menus[set][slot];
+    const int ready = gow3_prompt_prepare_menu(menu, map, prompt_read, prompt_bindings[set], prompt_create);
+    __atomic_store_n(&prompt_menu_states[set][slot], ready ? 2 : 3, __ATOMIC_RELEASE);
+    if (ready) __atomic_store_n(&prompt_any_ready, 1, __ATOMIC_RELEASE);
+    printf("Button prompts: text images %u %s %s (%u buttons with art in %u sheets)\n", slot, prompt_set_names[set],
+           ready ? "copy ready" : "without buttons, kept", menu->images, menu->sheets);
+    fflush(stdout);
 }
 
 /* The icon lookups' entry (rdi: the glyph collection, which the lookup itself reads). A new
@@ -1356,6 +1403,7 @@ static ABI void prompt_lookup(uintptr_t collection, uint64_t unused1, uint64_t u
         if (__atomic_compare_exchange_n(&prompt_sources[i], &expected, source, 0, __ATOMIC_ACQ_REL,
                                         __ATOMIC_ACQUIRE)) { slot = i; break; }
         if (expected == source) { /* known (or being prepared by another thread) */
+            if (__atomic_load_n(&prompt_states[0][i], __ATOMIC_ACQUIRE) >= 2) prompt_prepare_lazy(i, collection);
             prompt_redraw_atlas(i, collection, generation);
             return;
         }
@@ -1363,6 +1411,7 @@ static ABI void prompt_lookup(uintptr_t collection, uint64_t unused1, uint64_t u
     if (slot == GOW3_PROMPT_ATLASES) return;
     __atomic_store_n(&prompt_generations[slot], generation, __ATOMIC_RELEASE);
     for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
+        if (PROMPT_LAZY(set)) continue; /* prompt_prepare_lazy, below and on later lookups */
         __atomic_store_n(&prompt_states[set][slot], 1, __ATOMIC_RELEASE);
         Gow3PromptAtlas *atlas = &prompt_atlases[set][slot];
         const int ready = gow3_prompt_prepare(atlas, (uintptr_t)image, collection, prompt_read,
@@ -1373,6 +1422,7 @@ static ABI void prompt_lookup(uintptr_t collection, uint64_t unused1, uint64_t u
                ready ? "copy ready" : "not recognized, PS4 icons kept", atlas->supported, atlas->glyphs);
     }
     fflush(stdout);
+    prompt_prepare_lazy(slot, collection);
 }
 
 /* Rich-text images left as they are, logged once each (texture and rect), to name new ones. */
@@ -1467,6 +1517,7 @@ static ABI void prompt_text_image(uintptr_t builder, uint64_t *texture, uint64_t
                                         __ATOMIC_ACQUIRE)) {
             __atomic_store_n(&prompt_menu_generations[i], generation, __ATOMIC_RELEASE);
             for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
+                if (PROMPT_LAZY(set)) continue;
                 Gow3PromptMenu *menu = &prompt_menus[set][i];
                 __atomic_store_n(&prompt_menu_states[set][i], 1, __ATOMIC_RELEASE);
                 const int ready = gow3_prompt_prepare_menu(menu, map, prompt_read, prompt_bindings[set],
@@ -1479,8 +1530,10 @@ static ABI void prompt_text_image(uintptr_t builder, uint64_t *texture, uint64_t
                 if (ready) printf("Button prompts: text images %u buttons: %s\n", i, menu->buttons);
             }
             fflush(stdout);
+            prompt_prepare_lazy_menu(i, map);
             slot = i;
         } else if (expected == map) {
+            if (__atomic_load_n(&prompt_menu_states[0][i], __ATOMIC_ACQUIRE) >= 2) prompt_prepare_lazy_menu(i, map);
             prompt_redraw_menu(i, map, generation);
             slot = i;
         }

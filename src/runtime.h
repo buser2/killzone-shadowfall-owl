@@ -102,11 +102,14 @@ uintptr_t runtime_pad_resolve(const char *name);
 void runtime_pad_report(void);
 /* probe --gamepad: prints one "Gamepad:" line for the first pad found (returns 1) or none (0). */
 int runtime_pad_describe(void);
-/* Button prompts (src/prompt_hook.h): the icon set wanted now (0 keyboard/mouse, 1 Xbox, -1 PS4);
- * key or Xbox button bound to a prompt icon. */
+/* Button prompts (src/prompt_hook.h): the icon set wanted now (0 keyboard/mouse, 1 Xbox,
+ * 2 Nintendo, 3 DualSense, -1 PS4); key, Xbox or Nintendo button bound to a prompt icon, and the
+ * DualSense set's own icons. */
 int runtime_pad_prompt_set(void);
 int runtime_pad_prompt_binding(unsigned icon, char *label, size_t size);
 int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size);
+int runtime_pad_prompt_nintendo_binding(unsigned icon, char *label, size_t size);
+int runtime_pad_prompt_dualsense_binding(unsigned icon, char *label, size_t size);
 /* Bumped by each rebind in the in-game menu: the prompt art is drawn again when it changes. */
 unsigned runtime_pad_bindings_generation(void);
 /* Free camera (src/free_camera_hook.h): while active the game reads a neutral pad and the camera

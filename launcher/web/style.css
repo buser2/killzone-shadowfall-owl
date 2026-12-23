@@ -264,6 +264,19 @@ select option.vram-warn { color: #ff9a8f; }
 .bind .select { width: 170px; }
 .bind .select select { padding: 7px 34px 7px 12px; font-size: 13px; }
 .bind .fixed { width: 170px; text-align: center; color: var(--faint); font-size: 13px; }
+.padcard { margin-bottom: 18px; }
+.padcard .card-head { display: flex; align-items: center; gap: 12px; }
+.padcard .card-title { flex: 1; }
+.padpick { width: 220px; }
+.padpick select { padding: 7px 34px 7px 12px; font-size: 13px; }
+.padpic { padding: 4px 20px 0; }
+.padpic svg { display: block; width: 100%; max-width: 640px; height: auto; margin: 0 auto; }
+.padpic .btn { cursor: default; }
+.padpic .btn.hl .cap, .padpic .btn.hl .sh, .padpic .btn.hl .tp, .padpic .btn.hl .rear { fill: var(--accent); stroke: var(--text); }
+.padpic .btn.hl .lbl, .padpic .btn.hl text { fill: var(--accent-ink) !important; }
+.padpic .btn.hl .sym { stroke: var(--accent-ink) !important; }
+.padnote { padding: 8px 20px 16px; color: var(--muted); font-size: 12.5px; }
+.bind.lit { background: var(--accent-soft); }
 @keyframes pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); } }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 .keys-row { display: flex; gap: 8px; }

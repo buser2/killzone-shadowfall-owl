@@ -23,6 +23,7 @@ import zipfile
 import kzsf_browser
 import kzsf_health
 import kzsf_paths
+import kzsf_pads
 
 import kzsf_shaders
 import kzsf_support
@@ -41,6 +42,10 @@ AIM_KEYS = ('mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_tu
 # Texts of this window only (section names, buttons); the options' own texts are kzsf_launcher's.
 WEB_TEXTS = {
     'es': {
+        # The Controller page's picture (web/pads.js).
+        'pad_picture': 'Tu mando', 'pad_pic_auto': 'El conectado',
+        'pad_detected': 'Conectado: {name}.', 'pad_none': 'No hay un mando conectado.',
+        'pad_hover_help': 'Pasa el puntero por una acción para ver su botón, o por un botón para ver sus acciones.',
         'nav_home': 'Inicio', 'sec_display': 'Pantalla', 'sec_upscaling': 'Escalado',
         'sec_upscaling_sub': 'FSR, DLSS y modos de calidad', 'sec_image': 'Calidad de imagen',
         'sec_effects': 'Efectos', 'sec_shaders': 'Shaders', 'sec_perf': 'Rendimiento',
@@ -208,6 +213,10 @@ WEB_TEXTS = {
                              'por ahora).',
     },
     'en': {
+        # The Controller page's picture (web/pads.js).
+        'pad_picture': 'Your controller', 'pad_pic_auto': 'The connected one',
+        'pad_detected': 'Connected: {name}.', 'pad_none': 'No controller connected.',
+        'pad_hover_help': 'Point at an action to see its button, or at a button to see its actions.',
         'nav_home': 'Home', 'sec_display': 'Display', 'sec_upscaling': 'Upscaling',
         'sec_upscaling_sub': 'FSR, DLSS and quality modes', 'sec_image': 'Image quality',
         'sec_effects': 'Effects', 'sec_shaders': 'Shaders', 'sec_perf': 'Performance',
@@ -640,7 +649,7 @@ class Api:
                     slider('mouse_sprint_turn', 'sprint_turn', 100, 500, 25, '%', 'sprint_turn_help', default=100),
                 ]},
                 {'title': t('sec_prompts'), 'items': [
-                    select('prompt_style', 'prompt_style', [0, 1, 2, 3], t('prompt_styles'), 'prompt_style_help')]},
+                    select('prompt_style', 'prompt_style', [0, 1, 2, 3, 4, 5], t('prompt_styles'), 'prompt_style_help')]},
             ]},
             {'id': 'pad', 'title': t('sub_pad'), 'sections': [
                 {'type': 'pads', 'help': t('controller_help'), 'groups': groups,
@@ -1055,6 +1064,10 @@ class Api:
         keys[name] = key
         c.save_launcher(self._settings)
         return {'ok': True, 'key_map': keys}
+
+    def pads(self):
+        """The game controllers connected now, best first (the Controller page's picture)."""
+        return {'pads': kzsf_pads.detect()}
 
     def set_pad(self, name, value):
         self._settings['pad_map'][name] = value
@@ -1896,6 +1909,7 @@ def page_html(state=None, shim=''):
     script = (WEB_DIR / 'app.js').read_text(encoding='utf-8')
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
+    script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)
     script = shim + script
     return html.replace('/*STYLE*/', style).replace('/*SCRIPT*/', script)
 

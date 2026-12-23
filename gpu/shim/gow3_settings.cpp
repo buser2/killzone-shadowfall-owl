@@ -245,7 +245,7 @@ void Set(Values& v, const std::string& key, const std::string& value) {
                                   ? std::min(r, 255u) << 16 | std::min(g, 255u) << 8 | std::min(b, 255u)
                                   : LightStripDefaultColor;
     } else if (key == "prompt_style") {
-        v.prompt_style = std::clamp(i, 0, 3);
+        v.prompt_style = std::clamp(i, 0, 5);  // 4 DualSense, 5 Nintendo (src/pad_family.h)
     } else if (key == "quick_menu") {
         v.quick_menu = i != 0;
     } else if (key == "quick_menu_hint") {

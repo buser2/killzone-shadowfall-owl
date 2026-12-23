@@ -19,6 +19,7 @@
 #include "video_core/renderer_vulkan/vk_amd_paths.h"
 #include "video_core/renderer_vulkan/vk_dlss.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
+#include "video_core/renderer_vulkan/vk_low_vram.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_stream_out.h"
@@ -1033,6 +1034,7 @@ void Instance::CollectPhysicalMemoryInfo() {
         // If memory budget is not supported, use the size of the heap as the budget.
         total_memory_budget += memory_props.memoryHeaps[i].size;
     }
+    device_local_mb = local_memory >> 20;
     if (!IsIntegrated()) {
         // We reserve some memory for the system.
         const u64 system_memory = std::min<u64>(total_memory_budget / 8, 1_GB);
@@ -1075,26 +1077,28 @@ void Instance::ApplyLowVramMode(u64 budget_mb) {
     // gow3 (Low VRAM mode): block-compressed textures bigger than a side cap skip their top mip
     // levels on the device (Image: the host image starts at a lower level; sampling then reads
     // the same texture at a lower resolution). On only when the player's budget
-    // (GOW3_VRAM_BUDGET_MB) is at or below LowVramMaxBudgetMb, or GOW3_LOW_VRAM_MODE=1;
-    // GOW3_LOW_VRAM_MODE=0 turns it off. GOW3_LOW_VRAM_MAX_DIM=N overrides the side cap.
-    // Auto (nothing set) leaves low_vram_max_dim 0 and every texture path as it was.
-    constexpr u64 LowVramMaxBudgetMb = 3072;
-    const char* mode = std::getenv("GOW3_LOW_VRAM_MODE");
-    const bool mode_set = mode && mode[0] != '\0';
-    const bool on = mode_set ? mode[0] != '0'
-                             : budget_mb != 0 && budget_mb <= LowVramMaxBudgetMb && !IsIntegrated();
-    if (!on) {
+    // (GOW3_VRAM_BUDGET_MB) is at or below LowVram::MaxBudgetMb, or GOW3_LOW_VRAM_MODE=1 / on;
+    // GOW3_LOW_VRAM_MODE=0 / off turns it off. GOW3_LOW_VRAM_MAX_DIM=N overrides the side cap.
+    // Auto (no budget): the card's own device-local memory decides, so a real 2 / 3 GB card (the
+    // launcher offers it 1080p) gets the mode; cards above 3 GB on Auto are unchanged (audit B).
+    // With the GOW3_VRAM_LIMIT_MB test aid the held-back memory does not count as the card's.
+    const u64 ballast_mb = vram_ballast >> 20;
+    const u64 card_mb = device_local_mb - std::min(device_local_mb, ballast_mb);
+    low_vram_max_dim = LowVram::SideCap(std::getenv("GOW3_LOW_VRAM_MODE"),
+                                        std::getenv("GOW3_LOW_VRAM_MAX_DIM"), budget_mb, card_mb,
+                                        IsIntegrated());
+    if (low_vram_max_dim == 0) {
         return;
     }
-    const char* dim_env = std::getenv("GOW3_LOW_VRAM_MAX_DIM");
-    u64 dim = dim_env ? std::strtoull(dim_env, nullptr, 10) : 0;
-    if (dim == 0) {
-        dim = budget_mb != 0 && budget_mb <= 2304 ? 512 : 1024;
+    if (budget_mb) {
+        std::printf("GPU: Low VRAM mode on (budget %llu MiB): block-compressed textures keep at "
+                    "most %u texels per side on the device\n",
+                    (unsigned long long)budget_mb, low_vram_max_dim);
+    } else {
+        std::printf("GPU: Low VRAM mode on (Auto, the card has %llu MiB): block-compressed "
+                    "textures keep at most %u texels per side on the device\n",
+                    (unsigned long long)card_mb, low_vram_max_dim);
     }
-    low_vram_max_dim = static_cast<u32>(std::clamp<u64>(dim, 64, 8192));
-    std::printf("GPU: Low VRAM mode on (budget %llu MiB): block-compressed textures keep at most %u "
-                "texels per side on the device\n",
-                (unsigned long long)budget_mb, low_vram_max_dim);
 }
 
 void Instance::ApplyVramLimit() {
