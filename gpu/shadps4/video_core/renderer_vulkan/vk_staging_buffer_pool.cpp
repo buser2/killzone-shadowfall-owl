@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "gow3_pacing.h"
 #include "gow3_toggles.h"
 #include <algorithm>
 #include <bit>
@@ -37,6 +38,12 @@ constexpr u64 BLOCK_SIZE = 16_MB;
 // the ring rotation kept them all recently used. That ring is now first-fit (the tail goes idle)
 // and keeps GOW3_STAGING_DEVICE_KEEP_MB (64) beyond 5 s idle; large device buffers also go at 5 s.
 constexpr u64 DEVICE_IDLE_FRAMES = 300;
+// gow3 (OWL 1.3.1): the first frame of a level uploads 1.1-1.7 GB of textures and grew both rings
+// by 60-100 blocks each in it (chapters 2 and 5): creating them took 0.3-0.5 s of a 0.5-0.9 s
+// frame (owl-tools/research/STALL-AND-STREAM-FIXES.md). After a loading screen starts, until the
+// first 3D frame (the loading screen, the video after it), once this many flips went by, the rings
+// are filled to GOW3_STAGING_PREWARM_MB (2048) each, one block per submission, and kept so.
+constexpr u32 PREWARM_QUIET_FLIPS = 30;
 
 u64 RoundAllocationSize(u64 size) {
     const u64 step = std::max(std::bit_floor(size) / 4, LARGE_MIN_GRANULARITY);
@@ -56,6 +63,15 @@ StagingBufferPool::StagingBufferPool(const Instance& instance_, Scheduler& sched
         std::printf("Staging: device ring capped at %llu MiB (video memory budget %llu MiB)\n",
                     (unsigned long long)(MaxDeviceBlocks() * BLOCK_SIZE >> 20),
                     (unsigned long long)(instance.GetUserVramBudget() >> 20));
+    }
+    const char* prewarm_env = std::getenv("GOW3_STAGING_PREWARM_MB");
+    prewarm_blocks = (prewarm_env ? std::strtoull(prewarm_env, nullptr, 10) : 2048) * 1_MB / BLOCK_SIZE;
+    if (instance.GetUserVramBudget() != 0) {
+        prewarm_blocks = 0; // low-VRAM mode (GOW3_VRAM_BUDGET_MB): the rings stay as they were
+    }
+    if (prewarm_blocks != 0) {
+        std::printf("Staging: rings filled to %llu MiB each after a loading screen starts\n",
+                    (unsigned long long)(prewarm_blocks * BLOCK_SIZE >> 20));
     }
     RefreshHostMemory();
     Ring& ring = rings[u32(MemoryType::HostUncached)];
@@ -259,7 +275,8 @@ void StagingBufferPool::FreeDeferred(const StagingBufferRef& ref) {
 }
 
 void StagingBufferPool::RefreshHostMemory() {
-    const bool low = HostMemory::IsLow(HostMemory::FreeCommitBytes(), low_threshold_mb);
+    const u64 free_commit = HostMemory::FreeCommitBytes();
+    const bool low = HostMemory::IsLow(free_commit, low_threshold_mb);
     if (low && !host_low_logged) {
         host_low_logged = true;
         LOG_WARNING(Render_Vulkan,
@@ -268,6 +285,43 @@ void StagingBufferPool::RefreshHostMemory() {
                     low_threshold_mb);
     }
     host_low = low;
+    // The host prewarm needs its own size twice over above the low-memory threshold.
+    host_roomy = free_commit != HostMemory::UNKNOWN &&
+                 free_commit > low_threshold_mb * 1_MB + 2 * prewarm_blocks * BLOCK_SIZE;
+}
+
+void StagingBufferPool::Prewarm() {
+    // One block per ring and submission: ~2 ms each on the GPU thread, in frames without a scene.
+    Ring& host = rings[u32(MemoryType::HostUncached)];
+    const bool host_wants = !host_low && host_roomy && host.blocks.size() < prewarm_blocks;
+    if (host_wants) {
+        auto& block = host.blocks.emplace_back(Block{
+            .buffer = std::make_unique<VideoCore::StreamBuffer>(
+                instance, scheduler, MemoryType::HostUncached, BLOCK_SIZE),
+            .last_used_frame = frame,
+        });
+        if (!block.buffer->mapped_data.empty()) {
+            // The kernel populates the pages now, not in the first copy into them.
+            std::memset(block.buffer->mapped_data.data(), 0, block.buffer->mapped_data.size());
+        }
+    }
+    Ring& device = rings[u32(MemoryType::DeviceLocal)];
+    const bool device_wants =
+        device.blocks.size() < prewarm_blocks && instance.CanReportMemoryUsage() &&
+        instance.GetDeviceMemoryUsage() + BLOCK_SIZE < instance.GetTotalMemoryBudget() / 2;
+    if (device_wants) {
+        device.blocks.emplace_back(Block{
+            .buffer = std::make_unique<VideoCore::StreamBuffer>(instance, scheduler,
+                                                               MemoryType::DeviceLocal, BLOCK_SIZE),
+            .last_used_frame = frame,
+        });
+    }
+    if (!host_wants && !device_wants && !prewarm_logged) {
+        prewarm_logged = true;
+        std::printf("Staging: rings filled: host %llu MiB, device %llu MiB\n",
+                    (unsigned long long)(host.blocks.size() * BLOCK_SIZE >> 20),
+                    (unsigned long long)(device.blocks.size() * BLOCK_SIZE >> 20));
+    }
 }
 
 void StagingBufferPool::TickFrame() {
@@ -275,10 +329,32 @@ void StagingBufferPool::TickFrame() {
     if (frame % 60 == 0) {
         RefreshHostMemory(); // one system call a second at 60 FPS
     }
+    const bool quiet = prewarm_blocks != 0 && Gow3Pacing::scene_free_flips.load(
+                                                  std::memory_order_relaxed) >= PREWARM_QUIET_FLIPS;
+    if (quiet) {
+        Prewarm();
+        was_quiet = true;
+    } else {
+        prewarm_logged = false; // logged again in the next scene-free stretch
+        if (was_quiet) {
+            // The level's first frames (two in chapter 5) use the filled rings: their idle time
+            // starts now, not when they were filled (the trim then took them between the two).
+            was_quiet = false;
+            for (const u32 type : {u32(MemoryType::HostUncached), u32(MemoryType::DeviceLocal)}) {
+                for (Block& block : rings[type].blocks) {
+                    block.last_used_frame = frame;
+                }
+            }
+        }
+    }
     for (size_t i = 0; i < NUM_TYPES; ++i) {
         const bool device = i == u32(MemoryType::DeviceLocal);
         const bool low = host_low && !device;
-        TrimRing(rings[i], device ? keep_device_blocks : HostMemory::KeepBlocks(low, keep_blocks),
+        u64 keep = device ? keep_device_blocks : HostMemory::KeepBlocks(low, keep_blocks);
+        if (quiet && !low && i != u32(MemoryType::HostCached)) {
+            keep = std::max(keep, prewarm_blocks); // the filled rings wait for the next scene
+        }
+        TrimRing(rings[i], keep,
                  device ? DEVICE_IDLE_FRAMES : HostMemory::IdleFrames(low, RING_IDLE_FRAMES));
         TrimLarge(large_caches[i], device ? DEVICE_IDLE_FRAMES
                                           : HostMemory::IdleFrames(low, LARGE_IDLE_FRAMES));

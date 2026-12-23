@@ -788,6 +788,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     u64 report_draws = 0, report_frames = 0;
     u64 report_bytes = runtime_file_bytes_read();
     bool was_uncapped = false;
+    bool awaiting_scene = false; // a loading screen started and no 3D scene came since
 
     // A request is about to be flipped: loading detection, statistics, then the flip.
     const auto show = [&](Request request) {
@@ -810,6 +811,15 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
                         loading.by_scene ? "3D scene back" : "disk quiet");
         }
         Gow3Pacing::loading_uncapped = loading.Active() && fast_loading;
+        if (change == Change::Started) {
+            awaiting_scene = true;
+        }
+        if (request.draws >= loading.max_draws) {
+            awaiting_scene = false;
+        }
+        Gow3Pacing::scene_free_flips.store(
+            awaiting_scene ? Gow3Pacing::scene_free_flips.load(std::memory_order_relaxed) + 1 : 0,
+            std::memory_order_relaxed);
         pacer.Released(request.arrival, now, frame_period);
         if (Gow3Pacing::loading_uncapped) {
             // Shown at most 60 times a second: VSync and the display do not hold the game.
