@@ -8,3 +8,12 @@ Backported from upstream after b4e7ae7 (2026-10-02), recompiler correctness fixe
   mode (#5126), e518a6515 S_SUBB_U32 SCC wrap (#5031), 282e5c792 S_ADDC_U32 SCC carry-out (#5030),
   fb6367d29 32-bit literals in the high dword of 64-bit floats (#5114), 94e217781 V_BFM_B32 (#5185),
   d1cb90dbb ADDC (#5200), dd43d1cac V_CVT_PK_U8_F32 (#5194), ef08b1e1f V_ALIGNBIT/ALIGNBYTE (#5186).
+Later ports (switchable in common/backports.h, GOW3_BPnn): BP03 c34ca21f EXEC after an empty branch,
+  BP04 1c2b8f97 RCP/RSQ clamps (#5346), BP05 c4952908 NaN handling (#5257), BP06 maximal reconvergence
+  (Shadow of the Colossus port 8d84cf7).
+Catch-up from upstream after that, batch by batch: gpu/CATCHUP.md.
+Catch-up B1 (2026-12-22): 612713d5 53af37af 282f6445 caeb240d 4c7b287f 3f21ee0b 259e815a 12927c1b
+  d9cf41ba 7721a1ef 10393d2c 3a9f5726 ab1dd384 603cff43 524be7c1 a808e762 6752d8b1 c1b26558 f0ea8eb7
+  de278985 0951d80f b2ad718f bf36bb1e f46a693c 1f1f4c6a (format.cpp) abe42da9 f3687cc4 312cfbae 05799981.
+Catch-up B2 (2026-12-22): e0cd957a 30d82c90 fec7684d 9ac8b23b 3ab91d2b.
+Catch-up B5a (2026-12-22): 2338a06f (without the iGPU budget floor) 359234bb c01ae7e6 1ac65aa7.
