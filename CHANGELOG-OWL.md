@@ -11,6 +11,28 @@ Not tested (nobody has run these on real hardware): a PC where the launcher wind
 together with frame generation, Windows 10, a PC with 8 GB of RAM (not supported), The Divide. Everything
 measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller PCs were simulated.
 
+- Game: **the start of a level no longer stalls as long** (F2). The first frame of gameplay created the upload
+  (staging) buffers on the spot; they are now filled during the loading screen. Same flights on an RTX 4090 +
+  Ryzen 7 5800X3D, 1080p, 3 runs each: worst frame at the start of chapter 2 **766-825 ms before, 295-328 ms after**;
+  chapter 5 **527-586 ms before, 264-376 ms after**; staging creation time 437-658 ms before, 74-143 ms after. The
+  stream copies (F3a) are split across the copy threads from 1 MiB, which halves their share of the GPU thread
+  (about 2.4 % to 1.4 %). The rest of the flights is unchanged within noise. Not measured: 8 GB cards, 16 GB RAM
+  PCs, AMD/Intel, weaker CPUs. Later: 64 MiB prewarm blocks for the large first-frame copies and the buffer
+  arena in 16 MiB slabs.
+- Game: frame generation no longer flips between idle and live every 60 frames in menus at an Unlimited FPS
+  limit, and frame generation that makes no frames no longer halves the FPS limit.
+- Game: **Low VRAM mode also applies on Auto for real 2-3 GB cards** (GOW3_LOW_VRAM_MODE=off means off); the
+  texture cache counts what a reduced image keeps on the device. Simulated cards only.
+- Game + launcher: **button prompts follow the pad you use**: Nintendo and DualSense sets as well as DualShock 4,
+  Xbox and keyboard; Automatic picks by pad family (Steam pads use the Xbox set). The Controller page shows a
+  picture of your pad (our own vector art). Checked with test stand-ins and unit tests; not every real pad.
+- Launcher: hardening of the settings files, saves, privacy of shared files and DLC folders with long paths; the
+  shader warm-up note.
+- Game: **shadPS4 catch-up (safe set)**: 38 upstream video-core fixes (29 shader recompiler fixes, 5 command
+  processor/queue fixes, 4 buffer and sparse-memory fixes). Gates: all 9,274 shipped variants still rebuild with the
+  same identity (9,274 of 9,274 keys match), every module passes spirv-val for an NVIDIA, an AMD and an Intel profile
+  (9,120 modules each, 0 failed), and 8 scripted game runs (chapters 2 and 8, 1080p and 720p) held 60 FPS with no
+  new error lines. The batch that changes shader output (B3) is not in this release.
 - Fixed: the launcher's video memory budget was lost after quitting from the in-game menu (Exit game, Apply and
   restart, closing the Insert menu after a change): the game's save of its settings left it out, so the next
   launch used Auto.

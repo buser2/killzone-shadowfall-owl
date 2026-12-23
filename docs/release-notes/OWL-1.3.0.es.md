@@ -69,6 +69,27 @@ en el tuyo.
   las capas que dejan ReShade, RivaTuner o las herramientas de grabación, que pueden causar pantalla negra.
   **También desactiva un ReShade que hayas instalado a propósito.** Todavía no confirmado en un PC real.
 
+### Más cosas en 1.3
+- **El inicio de un nivel se atasca mucho menos.** El primer fotograma creaba sus búferes de subida sobre la marcha. Mismos
+  vuelos en mi PC, 3 pruebas cada uno: el peor fotograma al inicio del capítulo 2 pasó de **766-825 ms a 295-328 ms** y
+  el del capítulo 5 de **527-586 a 264-376 ms**. El resto del vuelo no cambió. No medido en tarjetas de 8 GB, PC de
+  16 GB, AMD ni Intel.
+- **Los iconos de botones siguen a tu mando:** DualSense, DualShock 4, Xbox, Nintendo, mandos Steam (juego Xbox) y
+  teclado. **Auto** elige según el mando. La página Mando muestra una imagen de tu mando (arte propio). Probado con
+  mandos simulados; no con todos los modelos reales.
+- **Elige dónde viven la caché de shaders y las partidas** (Avanzado > Almacenamiento): OWL copia tus datos, comprueba
+  la copia y solo entonces cambia.
+- **Generación de fotogramas, dos arreglos más:** ya no alterna reposo/activo cada 60 fotogramas en los menús con límite
+  Ilimitado, y si no genera fotogramas ya no reduce a la mitad el límite.
+- **Modo poca memoria de video** también se activa solo en tarjetas reales de 2-3 GB (solo simulado).
+- **Código de video al día:** se tomaron 38 arreglos de shadPS4. Las 9.274 variantes anteriores se reconstruyen igual,
+  todos los shaders pasan el validador para perfiles NVIDIA, AMD e Intel (9.120 cada uno, ninguno falló) y 8 pruebas
+  guionizadas del juego mantuvieron 60 FPS. (En el juego solo se probó NVIDIA.)
+- **Seguridad del launcher:** archivos de ajustes y partidas más robustos, privacidad de archivos compartidos,
+  carpetas DLC con rutas largas.
+- **Crear archivo de ayuda** (Comprobar mi equipo): un zip para un problema en GitHub, hecho solo en tu PC, con vista
+  previa, tu nombre de usuario de Windows sustituido, sin partidas ni archivos del juego.
+
 ### Arreglos
 - **El presupuesto de memoria de video ya no se pierde al salir desde el menú del juego** (Salir del juego, Aplicar y
   reiniciar, o cerrar el menú Insert tras un cambio): antes volvía a Auto en el siguiente inicio.

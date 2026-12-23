@@ -67,6 +67,24 @@ were only *simulated* (a big card made to behave like a small one). Please tell 
   layers left behind by ReShade, RivaTuner or recording tools, which can cause a black screen. **It also switches
   off a ReShade you installed on purpose.** Not yet confirmed to fix a black screen on a real PC.
 
+### More that is in 1.3
+- **The start of a level stalls much less.** The first frame used to create its upload buffers on the spot. Same
+  flights on my PC, 3 runs each: the worst frame at the start of chapter 2 went from **766-825 ms to 295-328 ms**,
+  chapter 5 from **527-586 to 264-376 ms**. The rest of the flights did not change. Not measured on 8 GB cards,
+  16 GB PCs, AMD or Intel.
+- **Button prompts follow your pad:** DualSense, DualShock 4, Xbox, Nintendo (letters where Nintendo prints them),
+  Steam pads (Xbox set) and keyboard. **Auto** picks by pad. The Controller page shows a picture of your pad (our own
+  art). Checked with test stand-ins; not every real pad.
+- **Choose where the shader cache and saves live** (Advanced > Storage): pick a folder on another drive; OWL copies
+  your data, checks the copy, and only then switches.
+- **Frame generation, two more fixes:** no more idle/live flip every 60 frames in menus at Unlimited, and a frame
+  generation that makes no frames no longer halves the frame limit.
+- **Low VRAM mode** also turns on by itself for real 2-3 GB cards (simulated only).
+- **Up-to-date video code:** 38 upstream shadPS4 fixes were taken. All 9,274 earlier shader variants still rebuild
+  the same, every shader passes the validator for NVIDIA, AMD and Intel profiles (9,120 each, none failed), and 8
+  scripted game runs held 60 FPS. (Tested on NVIDIA in the game; AMD and Intel only through the validator.)
+- **Launcher safety:** sturdier settings and save files, privacy for shared files, DLC folders with long paths.
+
 ### Fixes
 - **The video memory budget is no longer lost after quitting from the in-game menu** (Exit game, Apply and restart,
   or closing the Insert menu after a change): it used to fall back to Auto at the next launch.
@@ -98,13 +116,22 @@ All numbers are from one PC (GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB RAM, Windo
 - **720p is back**, a cutscene bug was found and fixed, checked windowed and fullscreen.
 - **Video memory:** card detection, greyed options with a one-line reason, and a budget the game honours.
   **Simulated** ~3.5 GB-free card: the slowest frames went from 73 to 18 ms. Chapters 8 to 10 measured at 59.7 FPS.
+- **Low VRAM mode** (budget 3 GB or less, and real 2-3 GB cards on Auto): 9 simulated runs across chapters 2, 9 and
+  10 down to a **2 GB** card, no out-of-memory in any (peak 1.5-1.8 GB); before, the same 3 GB and 2 GB cases ran out.
+  The price: at 2 GB big walls and rocks look clearly softer; at 3 GB it is hard to tell.
+- **Level start:** staging buffers filled during the loading screen: worst start frame 766-825 to 295-328 ms
+  (chapter 2) and 527-586 to 264-376 ms (chapter 5), 3 runs each.
+- **Settings:** the video memory budget survived quitting from the in-game menu after a one-line fix with a test
+  that fails on the old code and passes on the new.
+- **Create support file** (Check my setup): one zip for a GitHub issue, made on your PC only, with a preview, your
+  Windows user name replaced, no saves or game files.
 - **Launcher:** the add-on (DLC) check, and Check my setup shows CPU, RAM and free memory.
 - **Issue #19:** looked at on 4 folder layouts, not reproduced; a log line was added to help find it.
 - **Issue #95:** root cause found, parked (the gain would be 0 to 10 %).
 - **Final check of the release zip**, from a fresh extraction with the real launcher: chapter 2 at 1080p held 60 FPS
   with errors.log clean, the second start recognised the seeded cache, and 720p ran at 60 FPS.
 
-**Not tested:** real 4 GB, 6 GB and 8 GB cards, AMD and Intel graphics cards, RTX 50 (3x and 4x), Windows 10,
+**Not tested:** real 4 GB, 6 GB and 8 GB cards (and real 2-3 GB cards), every real controller model, AMD and Intel graphics cards in the game (the shader validator was run for them), RTX 50 (3x and 4x), Windows 10,
 8 GB of RAM, The Divide (issue #9), a PC where the launcher window really stays black, real HDR with frame
 generation, other regions' game copies. **Not fixed:** #95, #116, #117, #126, and #19.
 
@@ -116,6 +143,10 @@ Seeing a stutter? Attach your `game.log` and tell us the chapter. The log's shad
 pause from level streaming.
 
 Thank you to everyone who sent a shader list or a log (including @akrasnobaev, issue #20), and to Lesca for the port this stands on.
+
+<!-- PENDING (merge only after its own game check; unproven items ship off by default or stay out):
+     DualSense deep integration, XeSS (off by default), in-game OWL menu, new launcher design,
+     third-person camera (experimental), bullet-mark/jitter fix. Add each as: problem found -> how tested -> result. -->
 
 ### Updating
 Use the launcher's update button, or download the zip below and extract it over your OWL folder.
