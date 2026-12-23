@@ -35,6 +35,9 @@ inline std::atomic<bool> loading_uncapped{false};
 /// first frame of the level (vk_staging_buffer_pool.cpp).
 inline std::atomic<std::uint32_t> scene_free_flips{0};
 
+/// Every flip (the staging pool releases at most one big prewarm block per ring and flip).
+inline std::atomic<std::uint32_t> flips{0};
+
 /// Present thread only.
 class FlipPacer {
 public:

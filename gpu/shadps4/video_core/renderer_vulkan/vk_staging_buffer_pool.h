@@ -5,6 +5,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "common/types.h"
@@ -72,8 +73,13 @@ private:
     StagingBufferRef RequestFromRing(Ring& ring, u64 size, u64 alignment,
                                      VideoCore::MemoryType type);
     StagingBufferRef RequestLarge(u64 size, VideoCore::MemoryType type, bool deferred);
+    /// gow3: a request over 16 MiB from a big prewarmed ring block, without creating one.
+    [[nodiscard]] std::optional<StagingBufferRef> RequestFromBigBlock(Ring& ring, u64 size,
+                                                                      u64 alignment,
+                                                                      VideoCore::MemoryType type);
+    [[nodiscard]] static u64 RingBytes(const Ring& ring);
 
-    void TrimRing(Ring& ring, u64 keep, u64 idle_frames);
+    void TrimRing(Ring& ring, size_t type, u64 keep, u64 idle_frames);
     void Prewarm();
     void RefreshHostMemory();
     void TrimLarge(std::vector<LargeBuffer>& cache, u64 idle_frames);
@@ -93,6 +99,11 @@ private:
     bool host_low = false;
     bool host_low_logged = false;
     u64 prewarm_blocks = 0;   ///< gow3: ring size filled in scene-free frames (0: off)
+    u64 prewarm_block_size = 0; ///< gow3: size of the blocks the prewarm adds (16 MiB: F2 as in 1.3.1)
+    u32 last_prewarm_flip = 0;  ///< gow3: scene-free flip of the last big prewarm block
+    /// gow3: flip of the last big block released, per ring (one per flip: freeing 1.5 GiB of
+    /// them in one call held a frame ~100 ms, 30 s after the level start).
+    std::array<u32, NUM_TYPES> last_big_release_flip{};
     bool host_roomy = false;  ///< gow3: free commit leaves room for the host prewarm
     bool prewarm_logged = false;
     bool was_quiet = false;   ///< gow3: the last TickFrame was in a prewarm stretch
