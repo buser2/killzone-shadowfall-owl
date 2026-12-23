@@ -96,11 +96,22 @@ ImageView::ImageView(const Vulkan::Instance& instance, const ImageViewInfo& info
     if (!info.is_storage) {
         usage_ci.usage &= ~vk::ImageUsageFlagBits::eStorage;
     }
+    // gow3 (Low VRAM mode): the range and the min LOD are in guest levels; the device image
+    // starts at host_mip_base (a range that only covers the left-out levels reads the first one).
+    u32 base_level = info.range.base.level;
+    u32 level_count = info.range.extent.levels;
+    float lod_shift = 0.f;
+    if (image.host_mip_base != 0) {
+        const u32 last = base_level + level_count;
+        base_level = base_level > image.host_mip_base ? base_level - image.host_mip_base : 0;
+        level_count = (last > image.host_mip_base ? last - image.host_mip_base : 1) - base_level;
+        lod_shift = static_cast<float>(image.host_mip_base);
+    }
     vk::ImageViewMinLodCreateInfoEXT min_lod_ci{};
     if (info.min_lod != 0 && instance.IsImageViewMinLodSupported()) {
-        const float last_level =
-            static_cast<float>(info.range.base.level + info.range.extent.levels - 1);
-        min_lod_ci.minLod = std::min(static_cast<float>(info.min_lod) / 256.f, last_level);
+        const float last_level = static_cast<float>(base_level + level_count - 1);
+        min_lod_ci.minLod =
+            std::min(std::max(static_cast<float>(info.min_lod) / 256.f - lod_shift, 0.f), last_level);
         usage_ci.pNext = &min_lod_ci;
     }
     // When sampling D32/D16 texture from shader, the T# specifies R32/R16 format so adjust it.
@@ -150,8 +161,8 @@ ImageView::ImageView(const Vulkan::Instance& instance, const ImageViewInfo& info
         .components = info.mapping,
         .subresourceRange{
             .aspectMask = aspect,
-            .baseMipLevel = info.range.base.level,
-            .levelCount = info.range.extent.levels,
+            .baseMipLevel = base_level,
+            .levelCount = level_count,
             .baseArrayLayer = info.range.base.layer,
             .layerCount = info.range.extent.layers,
         },

@@ -44,6 +44,8 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
     std::printf("GPU: deferred image readback %s (64 copies, 64 MiB pending limit)%s\n",
                 deferred_readbacks ? "enabled" : "disabled",
                 stale_readbacks ? "; CPU reads use the previous frame's copy" : "");
+    // gow3 (Low VRAM mode): an image that has to be whole again is uploaded from guest memory at once.
+    runtime.SetPromotedImageRefresh([this](Image& image) { RefreshImage(image); });
 
     u32 max_samplers = instance.GetMaxSamplerAllocationCount();
     trigger_gc_samplers = max_samplers * 3 / 4;
@@ -71,6 +73,19 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
         std::max<u64>(std::min(device_local_memory - min_vacancy_critical, min_spacing_critical),
                       DEFAULT_CRITICAL_GC_MEMORY));
     trigger_gc_memory = static_cast<u64>((device_local_memory - mem_threshold) / 2);
+    if (instance.GetLowVramMaxDim() != 0) {
+        // gow3 (Low VRAM mode): the rules above assume a card with room to spare; against a small
+        // budget they put the pressure mark (1.5 GB at least) below what the game uses anyway
+        // (render targets, the staging ring, the buffer arena), and the cache evicted and
+        // uploaded textures again every frame. The marks follow the budget instead.
+        trigger_gc_memory = static_cast<u64>(device_local_memory) / 100 * 60;
+        pressure_gc_memory = static_cast<u64>(device_local_memory) / 100 * 78;
+        critical_gc_memory = static_cast<u64>(device_local_memory) / 100 * 90;
+        std::printf("GPU: Low VRAM mode: texture cache trigger/pressure/critical at %llu/%llu/%llu MiB\n",
+                    (unsigned long long)(trigger_gc_memory >> 20),
+                    (unsigned long long)(pressure_gc_memory >> 20),
+                    (unsigned long long)(critical_gc_memory >> 20));
+    }
 }
 
 TextureCache::~TextureCache() {
@@ -1334,6 +1349,10 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc, Vi
     Image& image = slot_images[image_id];
     TraceImage(desc.type == BindingType::Storage ? "storage write" : "sampled", image);
     if (desc.type == BindingType::Storage) {
+        // gow3 (Low VRAM mode): a shader writes the image (or reads it as raw data): all levels.
+        if (image.host_mip_base != 0) [[unlikely]] {
+            runtime.PromoteImage(&image, true);
+        }
         image.flags |= ImageFlagBits::GpuModified;
         if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8) &&
             image.info.guest_address != 0) {
@@ -1495,7 +1514,8 @@ void TextureCache::RefreshImage(Image& image) {
 
     Gow3Stats::image_upload_bytes.fetch_add(image.info.guest_size, std::memory_order_relaxed);
     boost::container::small_vector<vk::BufferImageCopy, 14> image_copies;
-    for (u32 m = 0; m < num_mips; m++) {
+    // gow3 (Low VRAM mode): levels left out of the device image are not uploaded (host_mip_base 0 = all).
+    for (u32 m = image.host_mip_base; m < num_mips; m++) {
         const u32 width = std::max(image.info.size.width >> m, 1u);
         const u32 height = std::max(image.info.size.height >> m, 1u);
         const u32 depth =
@@ -1520,7 +1540,7 @@ void TextureCache::RefreshImage(Image& image) {
             .bufferImageHeight = mip_height,
             .imageSubresource{
                 .aspectMask = image.aspect_mask & ~vk::ImageAspectFlagBits::eStencil,
-                .mipLevel = m,
+                .mipLevel = m - image.host_mip_base,
                 .baseArrayLayer = 0,
                 .layerCount = num_layers,
             },
