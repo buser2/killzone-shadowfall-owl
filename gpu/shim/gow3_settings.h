@@ -194,6 +194,10 @@ struct Values {
     std::atomic<int> frame_gen{FrameGenOff};
     std::atomic<int> frame_gen_multiplier{2};
     std::atomic<int> dlssg_max_multiplier{1};
+    /// false while frame generation is on but has made no frame for a while (no memory for the
+    /// generated images, the game's own HDR picture): the FPS limit then counts game frames
+    /// (gow3_frame_gen_live.h). Set by the presenter.
+    std::atomic<bool> frame_gen_live{true};
     std::atomic<const char*> frame_gen_problem{nullptr};
 
     /// Startup settings for the explicit GOW3_RENDER_RES compatibility patch only.

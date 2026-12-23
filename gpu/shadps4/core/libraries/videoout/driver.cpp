@@ -19,6 +19,7 @@
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "gow3_pacing.h"
 #include "gow3_settings.h"
+#include "gow3_frame_gen_live.h"
 #include "gow3_graphics.h"
 #include "video_core/renderer_vulkan/vk_frame_capture.h"
 #include "video_core/renderer_vulkan/vk_pending_draws.h"
@@ -716,19 +717,18 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     // capped so that they and the generated ones fit the display (a little under its refresh
     // rate, as Reflex does with DLSS Frame Generation): faster, the display drops frames unevenly
     // and it feels like the base rate (issue #106). Unlimited: that display cap alone.
+    // A frame generation that makes no frames (no memory for them, the game's HDR picture) counts
+    // as off here (frame_gen_live, set by the presenter): it used to halve the game's FPS.
     const auto frame_gen_shown = [] -> u32 {
         const auto& s = Gow3Settings::Get();
-        if (s.frame_gen == Gow3Settings::FrameGenOff) {
-            return 1;
-        }
-        return s.frame_gen == Gow3Settings::FrameGenDlss
-                   ? u32(std::clamp(s.frame_gen_multiplier.load(), 2,
-                                    std::max(2, s.dlssg_max_multiplier.load())))
-                   : 2;
+        return Gow3FrameGen::ShownPerGameFrame(
+            s.frame_gen != Gow3Settings::FrameGenOff,
+            s.frame_gen_live.load(std::memory_order_relaxed),
+            s.frame_gen == Gow3Settings::FrameGenDlss, s.frame_gen_multiplier.load(),
+            s.dlssg_max_multiplier.load());
     };
     const auto frame_gen_cap = [&] -> u32 {
-        const auto& s = Gow3Settings::Get();
-        if (s.frame_gen == Gow3Settings::FrameGenOff) {
+        if (frame_gen_shown() == 1) {
             return 0;
         }
         const double hz = Gow3DisplayRefreshHz();

@@ -15,6 +15,7 @@
 #include "gow3_overlay.h"
 #include "gow3_pacing.h"
 #include "gow3_settings.h"
+#include "gow3_frame_gen_live.h"
 #include "common/thread.h"
 #include "gow3_graphics.h"
 #include "video_core/renderer_vulkan/vk_temporal_upscaler.h"
@@ -967,6 +968,31 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
         if (fg_timer) {
             fg_timer->Stamp(cmdbuf, 2);
             fg_timer->EndFrame();
+        }
+    }
+    // gow3: frame generation that makes nothing for a while no longer divides the FPS limit
+    // (driver.cpp counts shown frames; gow3_frame_gen_live.h).
+    {
+        static Gow3FrameGen::Liveness liveness;
+        static bool reported_live = true;
+        bool live = true;
+        if (frame_generator->Wanted()) {
+            live = liveness.Update(frame->generated_count, fast_game);
+        } else {
+            liveness = {};
+        }
+        Gow3Settings::Get().frame_gen_live.store(live, std::memory_order_relaxed);
+        if (live != reported_live) {
+            reported_live = live;
+            if (live) {
+                std::printf("Frame generation: making frames again: the FPS limit counts shown "
+                            "frames\n");
+            } else {
+                std::printf("Frame generation: no generated frames for %u frames: the FPS limit "
+                            "counts the game's own frames until it makes some\n",
+                            Gow3FrameGen::EmptyFramesIdle);
+            }
+            std::fflush(stdout);
         }
     }
     if (frame_dump) {
