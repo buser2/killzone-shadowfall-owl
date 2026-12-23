@@ -88,5 +88,11 @@ silently. Such picks are kept for one batch that bumps the versions once.
   vk_rasterizer, the files owl-131-lowvram and owl-131-stall are changing now; port after those
   land, as one batch with an 8 GB / 4 GB test (GOW3_VRAM_LIMIT).
 
+Safe set for 1.3.1 (this branch, owl-1.3 30974e1 + B0 B1 B2 B5a): build OK, 12 unit tests pass,
+shipped list (9,433 variants) identical 9,276 / other guess 3 / differs 0 / faulted 0, AMD and
+Intel profiles differs 0, spirv-val 0 failed (9,279 modules x 3). Game gate 2026-12-23 (RTX 4090,
+chapter 2 1080p, owl-tools/catchup14/confirm.ps1): 60 FPS on and after the route like base, same
+seeding, no new errors.log kinds, screenshots the same. Results: owl-tools/research/
+SHADPS4-CATCHUP-RESULTS.md.
 Note: `pipeline-binary-cache-test` fails its temp-folder save when run from a shell that sourced
 `msys2-env.sh`; run it from a plain shell (only the CLANG64 `bin` on PATH).
