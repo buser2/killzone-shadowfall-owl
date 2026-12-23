@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * OWL in the game's own Options menu (off by default: owl_menu=1 in settings.ini or
- * GOW3_OWL_MENU=1, the launcher's toggle).
+ * OWL in the game's own Options menu (on by default; owl_menu=0 in settings.ini or
+ * GOW3_OWL_MENU=0 turns it off: the launcher's toggle).
  *
  * Killzone Shadow Fall builds its menus at run time from loose text files, interface/menu/view/
  * *.gum: an XML layout (tabbox, tabheader, tabpane, list, listitem, selectview...) with Lua

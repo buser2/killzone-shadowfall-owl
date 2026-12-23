@@ -24,24 +24,24 @@ class OwlMenuToggleTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def test_off_by_default_and_written_for_the_game(self):
+    def test_on_by_default_and_written_for_the_game(self):
         settings = core.load_launcher()
-        self.assertIs(settings['owl_menu'], False)
-        core.save_launcher(settings)
-        self.assertEqual(read_ini(core.SETTINGS_FILE)['owl_menu'], '0')
-
-    def test_on_round_trip(self):
-        settings = core.load_launcher()
-        settings['owl_menu'] = True
+        self.assertIs(settings['owl_menu'], True)
         core.save_launcher(settings)
         self.assertEqual(read_ini(core.SETTINGS_FILE)['owl_menu'], '1')
-        self.assertIs(core.load_launcher()['owl_menu'], True)
+
+    def test_off_round_trip(self):
+        settings = core.load_launcher()
+        settings['owl_menu'] = False
+        core.save_launcher(settings)
+        self.assertEqual(read_ini(core.SETTINGS_FILE)['owl_menu'], '0')
+        self.assertIs(core.load_launcher()['owl_menu'], False)
 
     def test_the_game_s_value_wins(self):
         # Changed in the in-game menu (Insert > Overlay): the launcher shows it.
         core.save_launcher(core.load_launcher())
-        write_keys(core.SETTINGS_FILE, {'owl_menu': '1'})
-        self.assertIs(core.load_launcher()['owl_menu'], True)
+        write_keys(core.SETTINGS_FILE, {'owl_menu': '0'})
+        self.assertIs(core.load_launcher()['owl_menu'], False)
 
     def test_launcher_start_options_set_in_game_are_read(self):
         # The OWL pages write the launcher's own start options into settings.ini (gow3_settings.cpp

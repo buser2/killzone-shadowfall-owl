@@ -237,7 +237,7 @@ TEXTS = {
                                'defecto con el mando.',
         'sprint_turn_help': '100 %: los giros más lentos del juego al esprintar.',
         'quick_menu': 'Mantener Select/Share: menú rápido', 'quick_menu_hint': 'Consejos al iniciar',
-        'owl_menu': 'Pestaña OWL en las Opciones del juego (experimental)',
+        'owl_menu': 'Pestaña OWL en las Opciones del juego',
         'owl_menu_help': 'Agrega una pestaña OWL a las Opciones del propio juego (menú principal y pausa): '
                          'los ajustes de este launcher que se pueden cambiar en el juego, agrupados como aquí, '
                          'y Revisar mi equipo, con el mando o el teclado. Se aplica al volver a iniciar el juego.',
@@ -559,7 +559,7 @@ TEXTS = {
                                'the controller.',
         'sprint_turn_help': '100%: the game\'s own, slower turns while sprinting.',
         'quick_menu': 'Hold Select/Share: quick menu', 'quick_menu_hint': 'Tips at startup',
-        'owl_menu': 'OWL tab in the game\'s Options (experimental)',
+        'owl_menu': 'OWL tab in the game\'s Options',
         'owl_menu_help': 'Adds an OWL tab to the game\'s own Options (main menu and pause menu): the settings '
                          'of this launcher that can change in game, grouped as here, and Check my setup, with '
                          'the controller or the keyboard. Applies the next time the game starts.',
@@ -1154,7 +1154,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_look_ramp': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
-                     'owl_menu': False, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'owl_menu': True, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
                      'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
