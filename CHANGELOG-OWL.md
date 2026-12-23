@@ -36,8 +36,6 @@ measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller 
 - Fixed: the launcher's video memory budget was lost after quitting from the in-game menu (Exit game, Apply and
   restart, closing the Insert menu after a change): the game's save of its settings left it out, so the next
   launch used Auto.
-## OWL 1.4 (unreleased)
-
 - DualSense (all optional, defaults unchanged): **adaptive triggers can follow the weapon in your hands.**
   Launcher Controller > DualSense and in-game Controls > Trigger feel: "Even (every weapon)" (as before) or
   "Per weapon". Per weapon gives single-shot guns (pistol, sniper) a short break, shotguns and launchers a
@@ -54,8 +52,6 @@ measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller 
   closes. `GOW3_DUALSENSE_LOG=1` prints every DualSense packet. Trigger modes after Nielk1's
   TriggerEffectGenerator (MIT), player-light bits after SDL (zlib). Unit test `tests/test_pad_weapon.c`;
   research in `owl-tools/research/DUALSENSE-DEEP.md`.
-
-## OWL 1.3 (unreleased)
 
 - Upscaler: **motion vectors now include the camera jitter** (#95). Killzone's velocity buffer leaves out
   the current frame's sub-pixel jitter; OWL now adds it back before the upscaler reads it. Measured with
