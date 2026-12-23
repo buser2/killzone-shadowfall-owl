@@ -93,10 +93,12 @@ en el tuyo.
 - **Un nuevo aspecto del launcher** (el anterior sigue a un clic: *Vista clásica*).
 - **Menos parpadeo con la generación de fotogramas (#95):** el escalador recibe de nuevo el jitter de la cámara. Medido
   con DLSS en una RTX 4090: con generación de fotogramas la irregularidad de un giro pasó de 0,027 a 0,002. Solo NVIDIA.
-- **Intel XeSS**, **desactivado por defecto**; la DLL es de Intel y no viene con OWL (la opción aparece en gris).
+- **Intel XeSS** (solo escalado). La `libxess.dll` de Intel viene en el zip, sin modificar, con su licencia en `licenses\`. Auto nunca lo elige; no probado en Intel Arc.
+- **Ajustes de OWL dentro de las Opciones del juego:** pestaña *OWL* en Ajustes del menú principal y en las Opciones del menú de pausa. Activada por defecto.
+- **Volver a OWL 1.2.0** (Avanzado > Versión anterior): instala 1.2.0 en una carpeta nueva y copia tus partidas; no descarga nada hasta pulsar *Descargar e instalar* (114,1 MB).
 - **DualSense (todo desactivado por defecto):** gatillos adaptativos según el arma y luces de jugador con munición o
   salud. Probado por USB; no por Bluetooth.
-- **Experimental, desactivado:** cámara en tercera persona y una pestaña OWL en las Opciones del juego.
+- **Experimental, desactivado:** cámara en tercera persona.
 
 ### Arreglos
 - **El presupuesto de memoria de video ya no se pierde al salir desde el menú del juego** (Salir del juego, Aplicar y

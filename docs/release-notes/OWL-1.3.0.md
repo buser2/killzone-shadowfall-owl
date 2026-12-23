@@ -89,17 +89,19 @@ were only *simulated* (a big card made to behave like a small one). Please tell 
   vectors. Measured on my RTX 4090 with DLSS: the unevenness of a camera turn with frame generation on went from
   0.027 to 0.002 and the shimmer of a still image from 1.57 to 0.89; with frame generation off nothing changed.
   Tested on NVIDIA only. Set `GOW3_VELOCITY_JITTER_FIX=0` to bring back the old behaviour.
-- **Intel XeSS** as an upscaler choice, **off by default**. Intel's DLL is not part of OWL: until you add it, the
-  option stays greyed out and says "not installed".
+- **Intel XeSS** as an upscaler choice (upscaling only; Intel's frame generation is DirectX 12 only). Intel's own
+  `libxess.dll` ships in the zip, unmodified, with Intel's licence in `licenses\`. Auto never picks it; it is not
+  tested on Intel Arc.
+- **OWL settings inside the game's Options menu:** an *OWL* tab in the main-menu Settings and in the pause menu's
+  Options, in the game's style. On by default; the launcher can turn it off.
+- **Go back to OWL 1.2.0** (Advanced > Previous version): installs 1.2.0 in a new folder, copies your saves, and
+  downloads only after you click *Download and install* (114.1 MB, checked against its SHA-256).
 - **DualSense extras (all off by default):** adaptive triggers that follow the weapon, and the player lights showing
   your ammo or health. Checked with a connected DualSense over USB on my PC; Bluetooth and the Edge pad were not.
 - **Experimental, off by default: third-person camera** (a launcher toggle on Controls). It switches on and
   engages in the game (checked in the log); other weapon classes, cutscenes, ziplines and the drone were not
   checked.
-<!-- PENDING, written after their own game check (merged by the coordinator, then rebuild):
-     (a) complete controller prompts for every pad set (claude/13-pads2);
-     (b) the complete in-game OWL menu, on by default, not experimental (claude/13-menu2).
-     Today's text above for the OWL tab (off by default) is NOT in this file any more. -->
+<!-- PENDING: complete controller prompts for every pad set (claude/13-pads2), after its own game check. -->
 ### Fixes
 - **The video memory budget is no longer lost after quitting from the in-game menu** (Exit game, Apply and restart,
   or closing the Insert menu after a change): it used to fall back to Auto at the next launch.

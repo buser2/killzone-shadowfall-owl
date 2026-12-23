@@ -11,6 +11,16 @@ Not tested (nobody has run these on real hardware): a PC where the launcher wind
 together with frame generation, Windows 10, a PC with 8 GB of RAM (not supported), The Divide. Everything
 measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller PCs were simulated.
 
+- Game: **OWL's settings inside the game's own Options menu** (an *OWL* tab in the main-menu Settings and in the
+  pause menu's Options, drawn in the game's style). Every launcher setting that can change while playing has a page
+  there; changes are live and saved to settings.ini with every other key kept. **On by default**; the launcher's
+  *OWL tab in the game's Options* switch turns it off. Checked in the game from the main menu Settings; the pause
+  menu is covered by the final QA of this release.
+- Launcher: **Go back to OWL 1.2.0** (Advanced > Previous version, both looks, EN/ES). It installs 1.2.0 in a NEW
+  folder next to this one (this folder is not changed), copies saves, backups, screenshots and trophy progress, and
+  keeps your 1.2.0 settings from before the update. It shows the exact file (KillzoneShadowFall-OWL-1.2.0-windows.zip,
+  114.1 MB, checked against its SHA-256) and downloads nothing until you click *Download and install*; or pick a zip
+  you already have.
 - Upscaler: **Intel XeSS works out of the box.** The zip ships Intel's own `libxess.dll` (from the XeSS SDK
   3.0.2, XeSS super resolution 2.0.2.68, signed by Intel, unmodified) in `bin\`, with Intel's licence and
   third-party notices in `licenses\` (`LICENSE-XeSS.txt`, `XeSS-third-party-programs.txt`). "Intel XeSS" in
