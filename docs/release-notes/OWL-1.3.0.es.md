@@ -151,7 +151,7 @@ archivos del juego. **Las listas de AMD e Intel son especialmente bienvenidas.**
 ¿Ves un tirón? Adjunta tu `game.log` y dinos el capítulo. Los contadores de espera de shaders del registro distinguen
 una pausa de compilación de una carga de nivel.
 
-Gracias a todos los que enviaron una lista de shaders o un registro (incluido @akrasnobaev, problema #20), y a Lesca por el port sobre el que se apoya esto.
+Gracias a quienes enviaron una lista de shaders: @mocha452, @riverrage, @MonoPhantom, @YacobMantle, @Mobeeuz, @IsamuDysonFCP, @J0hnMatrix, @TheMancini, @challengeriver y @akrasnobaev. Y a quienes con sus registros llevaron a arreglos: @gitsjd (#5), @Kindrede-Lab (#14), @challengeriver (#18), @markusdev (#19; la nueva línea del registro debería ayudar a encontrar la causa) y @akrasnobaev (#20). Gracias también a Lesca por el port sobre el que se apoya esto.
 
 ### Actualizar
 Usa el botón de actualización del launcher, o descarga el zip de abajo y extráelo sobre tu carpeta de OWL.

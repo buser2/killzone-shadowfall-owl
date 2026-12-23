@@ -157,7 +157,7 @@ personal data, no game files. **AMD and Intel lists are especially welcome.**
 Seeing a stutter? Attach your `game.log` and tell us the chapter. The log's shader wait counters tell a compile
 pause from level streaming.
 
-Thank you to everyone who sent a shader list or a log (including @akrasnobaev, issue #20), and to Lesca for the port this stands on.
+Thank you to everyone who sent a shader list: @mocha452, @riverrage, @MonoPhantom, @YacobMantle, @Mobeeuz, @IsamuDysonFCP, @J0hnMatrix, @TheMancini, @challengeriver and @akrasnobaev. And thank you to those whose logs and reports led to fixes in this release: @gitsjd (#5), @Kindrede-Lab (#14), @challengeriver (#18), @markusdev (#19, where the new log line should help us find the cause) and @akrasnobaev (#20). Thanks also to Lesca for the port this stands on.
 
 ### Updating
 Use the launcher's update button, or download the zip below and extract it over your OWL folder.
