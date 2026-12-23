@@ -30,9 +30,11 @@ import time
 import kzsf_dlc
 import kzsf_fsr4
 import kzsf_health
+import kzsf_paths
 import kzsf_report
 import kzsf_shaders
 import kzsf_trophy
+import kzsf_xess
 import kzsf_texpack
 import kzsf_undo
 import kzsf_update
@@ -71,6 +73,8 @@ LOGS_DIR = USER_DIR / 'logs'
 UPDATE_DIR = USER_DIR / 'update'
 # FSR 4 shaders, downloaded by the launcher (kzsf_fsr4.py); the game reads GOW3_FSR4_DIR.
 FSR4_DIR = PORT_DIR / 'fsr4_shaders'
+# Intel XeSS: the player's own libxess.dll in 'xess' next to the port, or the 'xess_dir' setting
+# (kzsf_xess.py); the game reads GOW3_XESS_DIR. Never in the release zip (Intel's licence).
 KEEP_LOGS = 10
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -205,12 +209,14 @@ TEXTS = {
         'adaptive_trigger_styles': ['Pareja (todas las armas)', 'Según el arma'],
         'player_lights': 'Luces de jugador',
         'player_lights_modes': ['Número de jugador', 'Munición', 'Salud'],
-        'dualsense_help': 'Solo DualSense, por USB o Bluetooth. Gatillos: resistencia en L2 y R2 (apagados por defecto). '
-                          'Según el arma: R2 sigue a tu arma (un quiebre en armas de tiro a tiro, una pared dura en '
-                          'escopetas y lanzacohetes, un zumbido al ritmo de una automática) y L2 tira suave para apuntar; '
-                          'cada arma nueva toma su sensación desde su primer disparo. Luces de jugador (las cinco bajo el '
-                          'touchpad): el cargador o la salud que muestra la barra de luz; cinco = lleno. Nada de esto '
-                          'cambia el juego. También en el menú del juego (Insert → Controller).',
+        'dualsense_help': 'Para un DualSense, por cable o Bluetooth. Los gatillos adaptativos ponen resistencia en L2 y '
+                          'R2; vienen apagados hasta que los actives. Sensación de los gatillos: «Pareja» se siente '
+                          'igual con todas las armas; «Según el arma» hace que R2 se sienta como el arma que llevas (un '
+                          'clic en armas de tiro a tiro, un tirón firme en escopetas y lanzacohetes, una vibración '
+                          'mientras dispara una automática) y que L2 tire un poco al apuntar. Reconoce un arma nueva '
+                          'tras su primer disparo. Las luces de jugador (las lucecitas bajo el panel táctil) pueden '
+                          'mostrar tu cargador o tu salud: las cinco encendidas = lleno. Solo cambian cómo se siente y '
+                          'se ilumina el mando, nunca el juego. También puedes cambiarlo jugando (Insert → Controller).',
         'vibration': 'Vibración',
         'dead_zone': 'Zona muerta de sticks', 'pad_speaker': 'Altavoz del mando',
         'pad_look': 'Puntería OWL con el stick',
@@ -231,6 +237,10 @@ TEXTS = {
                                'defecto con el mando.',
         'sprint_turn_help': '100 %: los giros más lentos del juego al esprintar.',
         'quick_menu': 'Mantener Select/Share: menú rápido', 'quick_menu_hint': 'Consejos al iniciar',
+        'owl_menu': 'Pestaña OWL en las Opciones del juego (experimental)',
+        'owl_menu_help': 'Agrega una pestaña OWL a las Opciones del propio juego (menú principal y pausa): los '
+                         'ajustes principales de OWL y Revisar mi equipo, con el mando o el teclado. Se aplica '
+                         'al volver a iniciar el juego.',
         'trophy_popups': 'Aviso al ganar un trofeo',
         'menu_combo': 'Botones que abren el menú del port',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'Ninguno (solo Insert)'],
@@ -517,12 +527,14 @@ TEXTS = {
         'adaptive_trigger_styles': ['Even (every weapon)', 'Per weapon'],
         'player_lights': 'Player lights',
         'player_lights_modes': ['Player number', 'Ammo', 'Health'],
-        'dualsense_help': 'DualSense only, over USB or Bluetooth. Triggers: resistance on L2 and R2 (off by default). '
-                          'Per weapon: R2 follows your gun (a break for single shots, a heavy wall for shotguns and '
-                          'launchers, a buzz with an automatic\'s shots) and L2 pulls lightly for aiming; a new gun\'s '
-                          'feel starts with its first shot. Player lights (the five under the touchpad): the magazine, '
-                          'or the health the light bar shows; five = full. None of this changes the game. Also in the '
-                          'in-game menu (Insert → Controller).',
+        'dualsense_help': 'For a DualSense, wired or Bluetooth. Adaptive triggers add resistance to L2 and R2; they stay '
+                          'off until you turn them on. Trigger feel: "Even" feels the same with every gun; "Per weapon" '
+                          'makes R2 feel like the gun in your hands (a click for single shots, a firm pull for shotguns '
+                          'and launchers, a buzz while an automatic fires) and gives L2 a light pull when you aim. It '
+                          'picks up a new gun after its first shot. Player lights (the little lights under the touchpad) '
+                          'can show your magazine or your health: all five lit = full. These only change how the '
+                          'controller feels and lights up, never the game. You can also change them while playing '
+                          '(Insert → Controller).',
         'vibration': 'Vibration',
         'dead_zone': 'Stick dead zone', 'pad_speaker': 'Controller speaker',
         'pad_look': 'OWL stick aiming',
@@ -542,6 +554,10 @@ TEXTS = {
                                'the controller.',
         'sprint_turn_help': '100%: the game\'s own, slower turns while sprinting.',
         'quick_menu': 'Hold Select/Share: quick menu', 'quick_menu_hint': 'Tips at startup',
+        'owl_menu': 'OWL tab in the game\'s Options (experimental)',
+        'owl_menu_help': 'Adds an OWL tab to the game\'s own Options (main menu and pause menu): the main OWL '
+                         'settings and Check my setup, with the controller or the keyboard. Applies the next '
+                         'time the game starts.',
         'trophy_popups': 'Trophy pop-ups',
         'menu_combo': 'Buttons that open the port menu',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'None (Insert only)'],
@@ -1128,9 +1144,10 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_look_ramp': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
-                     'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'owl_menu': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
+                     'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
                      'vram_override': False}  # "I know what I'm doing": greyed-out video memory limits unlocked
 # Discord Rich Presence: the application "Killzone Shadow Fall" (its name is what Discord shows) and the
 # key of its large image asset. Empty ID: no presence.
@@ -1140,7 +1157,7 @@ DISCORD_DETAILS = 'OWL by Buser'
 # The classic game resolution patch ('patch') was retired on 2026-12-10: it broke the HUD counters
 # and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
 # the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
-RES_METHODS = ('upscale', 'fsr4', 'dlss')
+RES_METHODS = ('upscale', 'fsr4', 'dlss', 'xess')
 # Sound output (src/runtime_audio.c): '7.1' is for Windows spatial sound on headphones.
 SOUND_OUTPUTS = ('auto', 'stereo', '7.1')
 
@@ -1212,9 +1229,13 @@ def is_radeon_rdna12(name):
 
 def fsr3_in_use(settings, graphics):
     """(upscaling, frame generation): whether the chosen options run FSR 3.1 in the game. DLSS and FSR 4
-    fall back to FSR 3.1 on a card that cannot run them, so only FSR 4 is not counted."""
+    fall back to FSR 3.1 on a card that cannot run them, so only FSR 4 is not counted. XeSS counts only
+    when its libxess.dll is missing (the game then takes FSR 3.1)."""
     frame_gen = settings.get('frame_gen') in ('fsr3', 'dlss')
-    upscaling = settings.get('res_method', 'upscale') in ('upscale', 'dlss') and (
+    fsr3_methods = ('upscale', 'dlss')
+    if settings.get('res_method') == 'xess' and not kzsf_xess.status(kzsf_xess.folder(PORT_DIR, settings))['ok']:
+        fsr3_methods = ('upscale', 'dlss', 'xess')
+    upscaling = settings.get('res_method', 'upscale') in fsr3_methods and (
         graphics.get('render_resolution', 'native') not in ('native', '720p')
         or settings.get('upscale_quality', 'native') != 'native')
     return upscaling, frame_gen
@@ -1389,6 +1410,7 @@ SHARED_SETTINGS = {
     'light_strip_color': (str, light_color),
     'quick_menu': (bool, lambda v: '1' if v else '0'),
     'quick_menu_hint': (bool, lambda v: '1' if v else '0'),
+    'owl_menu': (bool, lambda v: '1' if v else '0'),  # the OWL tab in the game's Options (runtime_owl_menu.c)
     'trophy_popups': (bool, lambda v: '1' if v else '0'),
     'menu_combo': (int, lambda v: str(max(0, min(3, int(v))))),
     'prompt_style': (int, lambda v: str(int(v))),
@@ -1532,6 +1554,7 @@ def load_launcher():
             settings[key] = parse_map_spec(ini[key], column)
     if settings.get('res_method') == 'patch':
         settings['res_method'] = 'dlss'
+    kzsf_paths.activate(sys.modules[__name__], settings)
     # Upscaler / frame generation chosen in the in-game menu (gow3_overlay.cpp UpscalingSection).
     if ini.get('upscaling_from_menu') == '1':
         if ini.get('frame_gen') in FRAME_GENS:
@@ -1642,8 +1665,22 @@ def parse_map_spec(spec, column):
 # ---------------------------------------------------------------------------------------------
 # Folders.
 
+# The shader cache and the saves: user/ps4/cache and user/ps4 unless the player chose other folders
+# (Advanced > Storage; kzsf_paths.activate moves these at every load_launcher).
+CACHE_ROOT = SAVE_ROOT = None  # None = the default (read from PS4_DIR each time)
+PATHS_FALLBACK = {}
+
+
+def cache_root():
+    return CACHE_ROOT or PS4_DIR / 'cache'
+
+
+def save_root():
+    return SAVE_ROOT or PS4_DIR
+
+
 def cache_paths():
-    return [USER_DIR / 'out', PS4_DIR / 'cache']
+    return [USER_DIR / 'out', cache_root()]
 
 
 def folder_size(path):
@@ -1677,7 +1714,7 @@ def open_folder(path):
 def adopt_region_saves():
     """Copies saves of another release (CUSA00002/...) into the shared CUSA00190 folder for each user
     that has none there yet (GOW3_SAVEDATA_ID). Nothing is moved or overwritten."""
-    for user in (PS4_DIR / 'savedata').glob('*'):
+    for user in (save_root() / 'savedata').glob('*'):
         target = user / TITLE_ID
         if not user.is_dir() or target.exists():
             continue
@@ -1745,6 +1782,7 @@ def game_env(settings, graphics, needs_update):
             'GOW3_RWLOCK_FAST', '1' if settings.get('fast_locks', True) else '0'),
         # One save folder for every release of the game: switching region keeps the saves.
         'GOW3_SAVEDATA_ID': TITLE_ID,
+        **kzsf_paths.game_env(sys.modules[__name__], settings),  # GOW3_CACHE_DIR / GOW3_SAVE_DIR when chosen
         'GOW3_LANGUAGE': os.environ.get('GOW3_LANGUAGE', str(game_language_id(settings))),
     })
     # Upscaling method (any saved value but 'patch'): above 1080p the game stays at 1080p (run.py
@@ -1780,10 +1818,17 @@ def game_env(settings, graphics, needs_update):
         output, native_aa = ultrawide, False
         method = method if method != 'patch' else 'upscale'
         render = ultrawide_scene(ultrawide, quality)
+    # The game looks for XeSS only when this names its folder: set below for XeSS alone.
+    env.pop('GOW3_XESS_DIR', None)
     if output and (method != 'patch' or native_aa):
         # DLSS falls back to FSR 3.1 by itself when the card or the DLLs cannot run it.
         # FSR 4 falls back to FSR 3.1 the same way (no INT8 support, files missing: fsr4_problem).
         upscaler = {'dlss': 'dlss', 'fsr4': 'fsr4'}.get(method, 'fsr3')
+        # XeSS only with the player's libxess.dll (kzsf_xess.py); without it, FSR 3.1 as before.
+        xess = kzsf_xess.status(kzsf_xess.folder(PORT_DIR, settings)) if method == 'xess' else None
+        if xess and xess['ok']:
+            upscaler = 'xess'
+            env.update(kzsf_xess.game_env(xess))
         env.update({'GOW3_OUTPUT_RES': output, 'GOW3_UPSCALER': upscaler,
                     'GOW3_FSR4_DIR': os.environ.get('GOW3_FSR4_DIR', str(FSR4_DIR)),
                     'GOW3_SCENE_NATIVE': '1',
@@ -1854,6 +1899,7 @@ def launch_online_game(settings, graphics, online):
     # mode the respawn menu drew its 3D background in a corner (gameplay was fine).
     options = json.loads((user / 'launcher.json').read_text(encoding='utf-8')) if (user / 'launcher.json').is_file() else {}
     options['upscale_quality'] = 'native'
+    options['cache_dir'] = options['save_dir'] = ''  # the room has a profile and cache of its own (kzsf_paths)
     (user / 'launcher.json').write_text(json.dumps(options, indent=2), encoding='utf-8')
     if (user / 'settings.ini').is_file():
         ini = [line for line in (user / 'settings.ini').read_text(encoding='utf-8').splitlines()
@@ -1877,6 +1923,9 @@ def launch_game(settings, graphics, needs_update):
     env = game_env(settings, graphics, needs_update)
     out = open(run_dir / 'game.log', 'w', encoding='utf-8')
     err = open(run_dir / 'errors.log', 'w', encoding='utf-8')
+    for line in kzsf_paths.fallback_texts(sys.modules[__name__], settings):
+        out.write(f'Folders: {line}\n')
+        out.flush()
     try:
         process = subprocess.Popen(run_command(), cwd=str(PORT_DIR), env=env, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=err, creationflags=NO_WINDOW)

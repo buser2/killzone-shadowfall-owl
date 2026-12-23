@@ -197,7 +197,7 @@ def shipped_path(core):
 
 def find_cache(core):
     """(title id, folder) of the title under user/ps4/cache with the most .key files; None without one."""
-    root = Path(core.PS4_DIR) / 'cache'
+    root = core.cache_root() if hasattr(core, 'cache_root') else Path(core.PS4_DIR) / 'cache'
     best = None
     try:
         folders = [p for p in root.iterdir() if p.is_dir() and TITLE_RE.match(p.name)]

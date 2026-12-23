@@ -22,6 +22,7 @@ import zipfile
 
 import kzsf_browser
 import kzsf_health
+import kzsf_paths
 import kzsf_pads
 
 import kzsf_shaders
@@ -153,14 +154,17 @@ WEB_TEXTS = {
         'res_method_upscale': 'AMD FSR 3.1 (cualquier placa)',
         'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
         'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
+        'res_method_xess': 'Intel XeSS (cualquier placa reciente)',
         'res_method_native': 'ninguno, resolución nativa (FSR 3.1 puede perder la placa en las Radeon RX 5000/6000)',
         'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, o FSR 4 en una '
                            'Radeon anterior, pasa a FSR 3.1.',
         'upscale_quality': 'Calidad del escalado',
         'upscale_quality_help': 'Resolución completa dibuja la escena 3D a la resolución de salida (4K real en 4K): '
-                                'la más nítida y la más pesada. Calidad, Equilibrado y Rendimiento la dibujan más '
-                                'chica para más FPS. Nativo la dibuja en 1080p. El HUD y los menús quedan nítidos '
-                                'en todos los modos.',
+                                'la más nítida y la más pesada. Nativa la dibuja en 1080p. Calidad, Equilibrado y '
+                                'Rendimiento la dibujan más chica para más FPS, pero nunca por encima de 1080p: en 4K '
+                                'los tres usan la misma escena de 1080p que Nativa, así que no van más rápido (una '
+                                'escena más grande daba fallos de luz). Ultra rendimiento baja más (720p en 4K). El '
+                                'HUD y los menús quedan nítidos en todos los modos.',
         'frame_gen_help': 'Agrega un frame inventado entre cada par de frames reales: casi el doble de FPS en '
                           'pantalla, un poco más de retraso. Ideal desde 60 FPS reales. DLSS necesita una '
                           'GeForce RTX 40 o 50. El límite de FPS cuenta los frames que se ven, los inventados '
@@ -210,6 +214,35 @@ WEB_TEXTS = {
                              'desafíos desbloqueados; tu campaña no se toca. En multijugador la escena se dibuja '
                              'a resolución completa (Calidad, Equilibrado y Rendimiento son solo para la campaña '
                              'por ahora).',
+        # The new look (web/app2.js, web/style2.css); "ui_" keys are its own.
+        'ui_look': 'Aspecto del launcher', 'ui_look_labels': ['Clásico', 'Nuevo'],
+        'ui_look_help': 'Nuevo: el diseño más simple (Jugar, Gráficos, Pantalla y sonido, Controles, Rendimiento, '
+                        'Ayuda). Clásico: el diseño anterior, con todo en su lugar de siempre. Los dos cambian las mismas opciones.',
+        'ui_classic_view': 'Vista clásica',
+        'ui_nav_play': 'Jugar', 'ui_nav_display': 'Pantalla y sonido', 'ui_nav_perf': 'Rendimiento',
+        'ui_nav_help': 'Ayuda y revisión', 'ui_nav_more': 'Más', 'ui_sec_sound_lang': 'Sonido e idioma',
+        'ui_desc_graphics': 'Preset de calidad, escalado, generación de cuadros y opciones de imagen.',
+        'ui_desc_display': 'Modo de ventana, resolución, FPS, HDR, sonido e idioma del juego.',
+        'ui_desc_controls': 'Teclado, mouse y mando.',
+        'ui_desc_performance': 'Memoria de video, preparación de shaders y tu lista de shaders.',
+        'ui_desc_health': 'Archivos del juego, add-ons y una revisión de esta PC.',
+        'ui_desc_advanced': 'Interruptores que casi nunca hacen falta y opciones del launcher.',
+        'ui_rec_title': 'Recomendado para tu PC',
+        'ui_rec_line': 'Para {card}: preset {preset} con {method}.',
+        'ui_rec_card_unknown': 'tu placa de video',
+        'ui_rec_active': 'Auto está activado: el launcher elige esto según tu placa de video.',
+        'ui_rec_custom': 'Ahora usás el preset {preset}. Usar lo recomendado cambia las opciones de calidad del '
+                         'preset (no tus controles).',
+        'ui_rec_match': 'Tu configuración ya es la recomendada.',
+        'ui_rec_apply': 'Usar lo recomendado', 'ui_rec_in_use': 'En uso', 'ui_rec_tune': 'Ajustar gráficos',
+        'ui_st_game_ok': 'Juego listo', 'ui_st_game_missing': 'Falta la carpeta del juego',
+        'ui_st_vram': '{gb} GB de memoria de video', 'ui_st_vram_shared': 'Memoria de video compartida',
+        'ui_st_mem_low': 'Poca memoria libre ahora',
+        'ui_st_shaders_ok': 'Shaders preparados antes de jugar', 'ui_st_shaders_off': 'Preparación de shaders apagada',
+        'ui_setup_first': 'Elegí la carpeta del juego para jugar',
+        'ui_checks_passed': '{n} revisiones sin problemas',
+        'ui_game_files': 'Archivos del juego', 'ui_tools': 'Herramientas',
+        'ui_pad_hint': 'Mando: cruceta para moverte, A para elegir, B para volver, LB / RB para cambiar de página.',
     },
     'en': {
         # The Controller page's picture (web/pads.js).
@@ -322,13 +355,17 @@ WEB_TEXTS = {
         'res_method_upscale': 'AMD FSR 3.1 (any graphics card)',
         'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
         'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
+        'res_method_xess': 'Intel XeSS (any recent graphics card)',
         'res_method_native': 'none, native resolution (FSR 3.1 can lose the card on Radeon RX 5000/6000)',
         'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, or FSR 4 on '
                            'an older Radeon, falls back to FSR 3.1.',
         'upscale_quality': 'Upscaling quality',
         'upscale_quality_help': 'Full resolution draws the 3D scene at the output resolution (true 4K at 4K): '
-                                'sharpest, heaviest. Quality, Balanced and Performance draw it smaller for more '
-                                'FPS. Native draws it at 1080p. HUD and menus stay sharp in every mode.',
+                                'sharpest, heaviest. Native draws it at 1080p. Quality, Balanced and Performance '
+                                'draw it smaller for more FPS, but never above 1080p: at 4K all three use the same '
+                                '1080p scene as Native, so they are not faster (a bigger scene caused lighting '
+                                'glitches). Ultra performance goes lower (720p at 4K). HUD and menus stay sharp in '
+                                'every mode.',
         'frame_gen_help': 'Adds a made-up frame between each pair of real ones: about twice the FPS on screen, '
                           'a little more input delay. Best from 60 real FPS up. DLSS needs a GeForce RTX 40 or 50. '
                           'The FPS limit counts the frames you see, made-up ones included: with 2x, a limit of 60 '
@@ -375,10 +412,45 @@ WEB_TEXTS = {
                              'challenges unlocked; your campaign save is untouched. In multiplayer the scene '
                              'renders at full resolution (Quality, Balanced and Performance are campaign-only '
                              'for now).',
+        # The new look (web/app2.js, web/style2.css); "ui_" keys are its own.
+        'ui_look': 'Launcher look', 'ui_look_labels': ['Classic', 'New'],
+        'ui_look_help': 'New: the simpler layout (Play, Graphics, Display & sound, Controls, Performance, Help). '
+                        'Classic: the earlier layout, with everything where it always was. Both change the same settings.',
+        'ui_classic_view': 'Classic view',
+        'ui_nav_play': 'Play', 'ui_nav_display': 'Display & sound', 'ui_nav_perf': 'Performance',
+        'ui_nav_help': 'Help & setup', 'ui_nav_more': 'More', 'ui_sec_sound_lang': 'Sound & language',
+        'ui_desc_graphics': 'Quality preset, upscaling, frame generation and image options.',
+        'ui_desc_display': 'Window mode, resolution, frame rate, HDR, sound and the game\'s language.',
+        'ui_desc_controls': 'Keyboard, mouse and controller.',
+        'ui_desc_performance': 'Video memory, shader preparation and your shader list.',
+        'ui_desc_health': 'Game files, add-ons and a check of this PC.',
+        'ui_desc_advanced': 'Rarely needed switches and launcher options.',
+        'ui_rec_title': 'Recommended for your PC',
+        'ui_rec_line': 'For {card}: the {preset} preset with {method}.',
+        'ui_rec_card_unknown': 'your graphics card',
+        'ui_rec_active': 'Auto is on: the launcher picks this from your graphics card.',
+        'ui_rec_custom': 'Your preset now: {preset}. Using the recommendation changes the preset\'s quality options '
+                         '(not your controls).',
+        'ui_rec_match': 'Your settings already match the recommendation.',
+        'ui_rec_apply': 'Use recommended', 'ui_rec_in_use': 'In use', 'ui_rec_tune': 'Fine-tune graphics',
+        'ui_st_game_ok': 'Game ready', 'ui_st_game_missing': 'Game folder needed',
+        'ui_st_vram': '{gb} GB video memory', 'ui_st_vram_shared': 'Shared video memory',
+        'ui_st_mem_low': 'Low free memory right now',
+        'ui_st_shaders_ok': 'Shaders prepared before play', 'ui_st_shaders_off': 'Shader preparation off',
+        'ui_setup_first': 'Choose your game folder to play',
+        'ui_checks_passed': '{n} checks passed',
+        'ui_game_files': 'Game files', 'ui_tools': 'Tools',
+        'ui_pad_hint': 'Controller: D-pad to move, A to choose, B to go back, LB / RB to change page.',
     },
 }
 # The window's colours (style.css [data-theme]) and its background while the page loads.
 THEMES = {'vektan': '#0b0f13', 'helghast': '#070606'}
+# The launcher's look: 'classic' (web/app.js + style.css, OWL 1.3) or 'new' (web/app2.js + style2.css on the
+# same page, same calls, same settings). "launcher_ui" in user/launcher.json; KZSF_LAUNCHER_LOOK=new|classic
+# overrides it for one run, and so does ?ui=new|classic in the browser launcher's address. The new look is the
+# default from OWL 1.3.0 on; "Classic view" at the bottom of its menu (or Advanced > Launcher look) goes back.
+LOOKS = ('classic', 'new')
+LOOK_DEFAULT = 'new'
 BUTTON_GROUPS = (('grp_face', ('cross', 'circle', 'square', 'triangle')),
                  ('grp_shoulders', ('l1', 'r1', 'l2', 'r2', 'l3', 'r3')),
                  ('grp_menu', ('options', 'touchpad_left', 'touchpad_right')),
@@ -481,6 +553,8 @@ class Api:
         self._run_dir = None
         self._update = None
         self._updating = False
+        self._paths_move = None  # a move of the shader cache / saves folder in progress (kzsf_paths)
+        self._paths_cancel = False
         self._fsr4_busy = False
         self._texpack_stop = None  # threading.Event while a pack builds
         self._texpack_view = None
@@ -581,9 +655,9 @@ class Api:
                 toggle('vram_override', 'vram_override', 'vram_override_help'),
             ]},
             {'title': t('sec_upscaling'), 'subtitle': t('sec_upscaling_sub'), 'items': [
-                vselect('res_method', 'res_method', 'res_method', c.RES_METHODS,
-                       [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss')],
-                       help_text=t('res_method_help', pick=self._suggested_method())),
+                self._xess_select(vselect('res_method', 'res_method', 'res_method', c.RES_METHODS,
+                       [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss'), t('res_method_xess')],
+                       help_text=t('res_method_help', pick=self._suggested_method()))),
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
                  'show_if': {'key': 'res_method', 'in': ['fsr4']}},
                 select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
@@ -672,6 +746,7 @@ class Api:
                     {'type': 'help', 'help': t('pad_extra_help')},
                     toggle('quick_menu', 'quick_menu'),
                     toggle('quick_menu_hint', 'quick_menu_hint'),
+                    toggle('owl_menu', 'owl_menu', 'owl_menu_help'),
                     toggle('trophy_popups', 'trophy_popups'),
                     select('menu_combo', 'menu_combo', [0, 1, 2, 3], t('menu_combos')),
                     {'type': 'help', 'help': t('quick_menu_help')},
@@ -721,6 +796,7 @@ class Api:
                        [t('queued_1'), t('queued_2'), t('queued_0')]),
             ]},
             {'title': t('sec_launcher'), 'items': [
+                select('launcher_ui', 'ui_look', list(LOOKS), t('ui_look_labels'), 'ui_look_help'),
                 toggle('discord_rpc', 'discord_rpc', 'discord_rpc_help'),
                 toggle('launcher_browser', 'launcher_browser', 'launcher_browser_help'),
                 {'type': 'button', 'label': t('reshade'), 'id': 'open_bin', 'button': t('open_bin'), 'icon': 'folder',
@@ -732,6 +808,8 @@ class Api:
                     {'type': 'button', 'label': t('shortcut'), 'help': t('shortcut_help'),
                      'button': t('shortcut_create'), 'id': 'create_shortcut', 'icon': 'home'}]),
             ]},
+            {'title': kzsf_paths.tr(c, 'sec_storage'), 'items': [
+                {'type': 'paths', 'kind': 'cache'}, {'type': 'paths', 'kind': 'save'}]},
             {'title': t('sec_maint'), 'items': [
                 {'type': 'toggle', 'key': 'shader_share', 'label': kzsf_shaders.tr(c, 'toggle'),
                  'help': kzsf_shaders.tr(c, 'toggle_help')},
@@ -773,7 +851,7 @@ class Api:
                     'mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
-                    'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
+                    'owl_menu', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
                     'launcher_browser', 'vram_override'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
@@ -791,6 +869,7 @@ class Api:
         if values['upscale_quality'] not in c.UPSCALE_QUALITIES:
             values['upscale_quality'] = 'native'
         values['launcher_theme'] = s.get('launcher_theme') if s.get('launcher_theme') in THEMES else 'vektan'
+        values['launcher_ui'] = s.get('launcher_ui') if s.get('launcher_ui') in LOOKS else LOOK_DEFAULT
         if values['game_language'] not in [l[0] for l in c.game_languages(s['game_dir'], s['update_dir'])]:
             values['game_language'] = 'auto'
         values['fov'] = c.fov_percent(s.get('fov'))
@@ -844,7 +923,20 @@ class Api:
                 'update': self._update_view(), 'reserved': sorted(c.RESERVED_KEYS),
                 'dlc': self._dlc(), 'trophy': self._trophy(), 'vram': self._vram_view(),
                 'warmup': kzsf_health.warmup_note(c),
-                'online': self.online_info(), 'health': self._health, 'shader': self._shader_view()}
+                'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
+                'paths': self.paths_view(), 'recommend': self._recommend(), 'look_env': look_env()}
+
+    def _recommend(self):
+        """What Auto would pick for this PC (kzsf_launcher.auto_preset: the card's name and video memory, or the
+        player's budget), for the new look's "Recommended for your PC". Choosing it is set('graphics_preset',
+        'auto'), the same as picking Auto on the Graphics page."""
+        c, t = self._core, self._t
+        preset, method = c.auto_preset(self._card())
+        labels = dict(zip(c.GRAPHICS_PRESETS, t('gp_labels')))
+        name, mb = self._card()
+        return {'preset': preset, 'preset_label': labels.get(preset, preset), 'method': method,
+                'method_label': self._suggested_method(), 'card': self._card_text() if name else '',
+                'mb': mb or None}
 
     # -- check my setup (kzsf_health.py) -------------------------------------------------------
 
@@ -921,6 +1013,8 @@ class Api:
         c = self._core
         if key == 'launcher_theme' and value not in THEMES:
             value = 'vektan'
+        if key == 'launcher_ui' and value not in LOOKS:
+            value = LOOK_DEFAULT
         if key == 'shader_share':
             self._settings['shader_share'] = 'yes' if value else 'no'
             c.save_launcher(self._settings)
@@ -935,7 +1029,8 @@ class Api:
             else:
                 self._settings[key] = bool(value)
                 c.save_launcher(self._settings)
-            return {'values': self._values(), 'pages': self._pages(), 'vram': self._vram_view()}
+            return {'values': self._values(), 'pages': self._pages(), 'vram': self._vram_view(),
+                    'recommend': self._recommend()}
         if key == 'graphics_preset':
             value = value if value in c.GRAPHICS_PRESETS else 'custom'
             graphics, _ = c.apply_preset(value, self._settings, self._card())
@@ -1042,6 +1137,16 @@ class Api:
         # The name of the card the game picks (Vulkan), the one the size belongs to.
         return (info['name'] if info['source'] == 'vulkan' and info['name'] else name, mb or 0)
 
+    def _xess_select(self, item):
+        """OWL: "Intel XeSS" greyed out with the reason while Intel's libxess.dll is not in the XeSS folder
+        (kzsf_xess.py; nothing is downloaded), and the XeSS line under the upscaler help."""
+        c = self._core
+        state = c.kzsf_xess.status(c.kzsf_xess.folder(c.PORT_DIR, self._settings))
+        item['options'] = c.kzsf_xess.grey_options(item['options'], state, c.LANG)
+        item['help'] = (item.get('help') or '') + ' ' + c.kzsf_xess.text('help', c.LANG) + ' ' + \
+            c.kzsf_xess.describe(state, c.LANG) + '.'
+        return item
+
     def _suggested_method(self):
         """The upscaler Auto picks for this graphics card, as its menu label."""
         method = self._core.auto_preset(self._card())[1]
@@ -1098,6 +1203,7 @@ class Api:
                               sound_output='auto', light_strip='game',
                               light_strip_color=c.LAUNCHER_DEFAULTS['light_strip_color'],
                               quick_menu=True, quick_menu_hint=True, trophy_popups=True,
+                              owl_menu=c.LAUNCHER_DEFAULTS['owl_menu'],
                               **{k: c.LAUNCHER_DEFAULTS[k] for k in AIM_KEYS})
         c.save_launcher(self._settings)
         return self.get_state()
@@ -1236,8 +1342,8 @@ class Api:
 
     def open(self, name):
         c = self._core
-        path = {'saves': c.PS4_DIR / 'savedata', 'shots': c.PS4_DIR / 'screenshots', 'logs': c.LOGS_DIR,
-                'run_logs': self._run_dir or c.LOGS_DIR}.get(name)
+        path = {'saves': c.save_root() / 'savedata', 'shots': c.save_root() / 'screenshots', 'logs': c.LOGS_DIR,
+                'run_logs': self._run_dir or c.LOGS_DIR, 'cache': c.cache_root()}.get(name)
         if path:
             c.open_folder(path)
 
@@ -1272,6 +1378,137 @@ class Api:
                'notes': (self._update or {}).get('page'), 'trophy_key': c.kzsf_trophy.KEY_HELP_URL}.get(name)
         if url:
             webbrowser.open(url)
+
+    # -- storage folders (kzsf_paths.py) ------------------------------------------------------
+
+    def paths_view(self):
+        """What the Storage rows show: per folder its place, its state and the texts; plus a move in progress."""
+        c, kp = self._core, kzsf_paths
+        found = kp.effective(c, self._settings)
+        journal = kp.unfinished(c)
+        view = {}
+        for kind in ('cache', 'save'):
+            custom = bool((self._settings.get(kind + '_dir') or '').strip())
+            gone = kind in found['fallback']
+            half = bool(journal and journal.get('kind') == kind)
+            name = kp.CACHE_NAME if kind == 'cache' else kp.SAVE_NAME
+            warn = ''
+            if gone:
+                warn = kp.fallback_texts(c, {kind + '_dir': self._settings.get(kind + '_dir')})[0]
+            elif half:
+                warn = kp.tr(c, 'unfinished', target=journal.get('target', ''))
+            view[kind] = {'title': kp.tr(c, kind + '_title'), 'help': kp.tr(c, kind + '_help', name=name),
+                          'folder': str(found[kind]), 'custom': custom, 'warn': warn, 'half': half,
+                          'chip': kp.tr(c, 'state_fallback' if gone else 'state_custom' if custom else 'state_default'),
+                          'chip_state': 'error' if gone else 'ok' if custom else '',
+                          'resume_target': journal.get('target', '') if half else ''}
+        view['labels'] = {k: kp.tr(c, k) for k in ('change', 'use_default', 'open', 'cancel', 'resume')}
+        view['move'] = self._paths_move
+        return view
+
+    def _paths_plan_text(self, kind, plan):
+        c, kp = self._core, kzsf_paths
+        extra = ''.join(kp.tr(c, key, **values) for key, values in plan['warnings'])
+        values = {'target': plan['folder'], 'source': plan['source'], 'size': c.human_size(plan['bytes']),
+                  'free': c.human_size(plan['free']), 'extra': ('\n\n' + extra.strip()) if extra else ''}
+        return kp.tr(c, {'move': 'confirm_move', 'use': 'confirm_use', 'fresh': 'confirm_fresh'}[plan['mode']], **values)
+
+    def paths_choose(self, kind):
+        """The folder dialog, then the plan for that folder: {'confirm': text, 'chosen': path} or {'error': text}."""
+        c, kp = self._core, kzsf_paths
+        if kind not in ('cache', 'save'):
+            return {}
+        if self._process is not None or self._updating:
+            return {'error': kp.tr(c, 'busy_game')}
+        current = self._settings.get(kind + '_dir') or ''
+        folder = self._ask_folder(current or str(kp.effective(c, self._settings)[kind]))
+        if not folder:
+            return {}
+        return self.paths_plan(kind, str(folder))
+
+    def paths_plan(self, kind, chosen):
+        c, kp = self._core, kzsf_paths
+        try:
+            plan = kp.plan(c, self._settings, kind, chosen)
+        except kp.Rejected as error:
+            return {'error': kp.tr(c, error.key, **error.values)}
+        return {'confirm': self._paths_plan_text(kind, plan), 'chosen': chosen}
+
+    def paths_reset(self, kind):
+        c, kp = self._core, kzsf_paths
+        if kind not in ('cache', 'save'):
+            return {}
+        if self._process is not None or self._updating:
+            return {'error': kp.tr(c, 'busy_game')}
+        try:
+            plan = kp.reset_plan(c, self._settings, kind)
+        except kp.Rejected as error:
+            return {'error': kp.tr(c, error.key, **error.values)}
+        return {'confirm': self._paths_plan_text(kind, plan), 'chosen': '', 'reset': True}
+
+    def paths_resume(self, kind):
+        """Continue a move left half done (same target, same checks)."""
+        journal = kzsf_paths.unfinished(self._core)
+        if not journal or journal.get('kind') != kind:
+            return {}
+        target = Path(journal['target'])
+        return self.paths_apply(kind, str(target.parent) if target.name in (kzsf_paths.CACHE_NAME, kzsf_paths.SAVE_NAME) else str(target), False)
+
+    def paths_cancel(self):
+        self._paths_cancel = True
+
+    def paths_apply(self, kind, chosen, reset=False):
+        """Starts the move (or just the switch) in the background; the page hears 'paths' events."""
+        c, kp = self._core, kzsf_paths
+        if kind not in ('cache', 'save'):
+            return {}
+        if self._process is not None or self._updating:
+            return {'error': kp.tr(c, 'busy_game')}
+        if self._paths_move:
+            return {'error': kp.tr(c, 'busy_move')}
+        try:  # checked again: the answer to the question may have come a minute later
+            plan = kp.reset_plan(c, self._settings, kind) if reset else kp.plan(c, self._settings, kind, chosen)
+        except kp.Rejected as error:
+            return {'error': kp.tr(c, error.key, **error.values)}
+        self._paths_cancel = False
+        self._paths_move = {'kind': kind, 'text': kp.tr(c, 'progress', done=0, total=plan['files'], size='0 B',
+                                                       size_total=c.human_size(plan['bytes'])), 'pct': 0}
+        threading.Thread(target=self._paths_work, args=(kind, plan), daemon=True).start()
+        return {'started': True, 'view': self.paths_view()}
+
+    def _paths_work(self, kind, plan):
+        c, kp = self._core, kzsf_paths
+        last = [0.0]
+
+        def progress(info):
+            if info.get('verifying'):
+                self._paths_move = {'kind': kind, 'text': kp.tr(c, 'verifying'), 'pct': 100}
+            else:
+                self._paths_move = {'kind': kind, 'pct': int(100 * info['bytes'] / max(1, info['bytes_total'])),
+                                    'text': kp.tr(c, 'progress', done=info['done'], total=info['total'],
+                                                  size=c.human_size(info['bytes']), size_total=c.human_size(info['bytes_total']))}
+            if time.time() - last[0] > 0.25:
+                last[0] = time.time()
+                self._emit('paths', {'move': self._paths_move})
+        text, ok = '', True
+        try:
+            if plan['mode'] == 'move':
+                result = kp.move(c, self._settings, kind, plan['folder'], progress, lambda: self._paths_cancel, c.save_launcher)
+            else:
+                kp.switch(c, self._settings, kind, plan['folder'], c.save_launcher)
+                result = {'source': plan['source'], 'target': str(plan['folder']), 'links': 0}
+            text = kp.tr(c, 'done', target=result['target'], source=result['source']) + (
+                kp.tr(c, 'done_links', n=result['links']) if result['links'] else '')
+        except kp.Cancelled:
+            text, ok = kp.tr(c, 'cancelled'), False
+        except RuntimeError as error:
+            n, first = error.args[1:3] if error.args and error.args[0] == 'verify' else (0, '')
+            text, ok = kp.tr(c, 'verify_failed', n=n, first=first), False
+        except OSError as error:
+            text, ok = kp.tr(c, 'failed', error=error), False
+        self._paths_move = None
+        self._emit('paths', {'move': None, 'text': text, 'ok': ok, 'view': self.paths_view()})
+        self.cache_size()  # the cache line of Maintenance follows the folder
 
     def cache_size(self):
         c = self._core
@@ -1773,18 +2010,26 @@ class Api:
             self._emit('message', {'text': c.tr('update_previous_failed'), 'level': 'warn'})
 
 
+def look_env():
+    """KZSF_LAUNCHER_LOOK=new|classic: the look for this run, whatever launcher.json says; '' when unset."""
+    value = os.environ.get('KZSF_LAUNCHER_LOOK', '').strip().lower()
+    return value if value in LOOKS else ''
+
+
 def page_html(state=None, shim=''):
     """index.html with its style and script inline. With a state: the preview, which answers its
     own calls. With a shim: the page for a web browser (kzsf_browser.py), whose calls go to a local
-    server."""
+    server. Both looks are in the page: style.css and style2.css each in a <style> of its own (the
+    page switches one off with its media attribute), app2.js (the new look) after app.js."""
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
     style = (WEB_DIR / 'style.css').read_text(encoding='utf-8')
-    script = (WEB_DIR / 'app.js').read_text(encoding='utf-8')
+    style2 = (WEB_DIR / 'style2.css').read_text(encoding='utf-8')
+    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js'))
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
     script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)
     script = shim + script
-    return html.replace('/*STYLE*/', style).replace('/*SCRIPT*/', script)
+    return html.replace('/*STYLE2*/', style2).replace('/*STYLE*/', style).replace('/*SCRIPT*/', script)
 
 
 def dark_title_bar(window):

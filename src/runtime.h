@@ -141,6 +141,7 @@ uintptr_t runtime_module_resolve(const char *name);
 uintptr_t runtime_font_resolve(const char *name);
 uintptr_t runtime_png_resolve(const char *name);
 const char *runtime_file_user_dir(void);
+const char *runtime_file_save_dir(void); /* GOW3_SAVE_DIR, else the user folder */
 void runtime_savedata_configure(const char *title);
 uintptr_t runtime_savedata_resolve(const char *name);
 void runtime_savedata_report(void);

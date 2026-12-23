@@ -14,7 +14,7 @@
 namespace Gow3Settings {
 
 enum Upscaler : int { UpscalerOff = 0, UpscalerFsr3 = 1, UpscalerFsr4 = 2, UpscalerFsr411 = 3,
-                      UpscalerTaa = 4, UpscalerDlss = 5, UpscalerCount };
+                      UpscalerTaa = 4, UpscalerDlss = 5, UpscalerXess = 6, UpscalerCount };
 /// FSR 4 v07 or FSR 4.1.1: the same inputs, settings and placement in the frame.
 inline bool IsFsr4(int upscaler) {
     return upscaler == UpscalerFsr4 || upscaler == UpscalerFsr411;
@@ -151,6 +151,10 @@ struct Values {
     std::atomic<bool> quick_menu_hint{true};  ///< startup reminder of that shortcut
     std::atomic<bool> trophy_popups{true};    ///< the pop-up when a trophy is earned (gow3_trophy.h)
     std::atomic<int> menu_combo{0};           ///< controller shortcut of the menu: 0 R3+L2, 1 L3+R3, 2 Back+Start, 3 none
+    /// OWL (src/runtime_owl_menu.c): an OWL tab in the game's own Options menus that opens the
+    /// OWL page (gow3_overlay.cpp OwlPage). Experimental: 0 off (default), 1 on (the launcher's toggle). Read when the game
+    /// first opens a menu file, so a change applies on the next launch. GOW3_OWL_MENU.
+    std::atomic<int> owl_menu{0};
     /// Set when the in-game menu changed the upscaler or frame generation: the launcher adopts
     /// gow3.ini's upscaler/frame_gen into its own settings next time and clears it.
     std::atomic<bool> upscaling_from_menu{false};
@@ -195,6 +199,9 @@ struct Values {
     /// DLSS (gow3_dlss.dll, NVIDIA RTX) is ready, or why not (null before the device exists).
     std::atomic<bool> dlss_supported{false};
     std::atomic<const char*> dlss_problem{nullptr};
+    /// OWL: XeSS (Intel libxess.dll from GOW3_XESS_DIR, vk_xess.h) is ready, or why not.
+    std::atomic<bool> xess_supported{false};
+    std::atomic<const char*> xess_problem{nullptr};
     /// Frame generation (GOW3_FRAME_GEN off|fsr3|dlss): frames per game frame in all (2 with
     /// FSR 3.1, up to 4 with DLSS on RTX 50). dlssg_max_multiplier: 1 without DLSS Frame Generation.
     std::atomic<int> frame_gen{FrameGenOff};
@@ -266,6 +273,8 @@ void Load();
 void ConfigureUpscalerSupport(bool fsr4, bool fsr411);
 /// After device creation: DLSS availability; a DLSS setting falls back to FSR 3.1 without it.
 void ConfigureDlssSupport(bool available, const char* problem);
+/// OWL: the same for XeSS; a XeSS setting falls back to FSR 3.1 without it.
+void ConfigureXessSupport(bool available, const char* problem);
 /// Startup-patched scene dimensions cannot change until run.sh prepares a new image.
 bool FixedRenderSession();
 int RenderPreset();

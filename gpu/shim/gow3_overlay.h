@@ -55,6 +55,13 @@ bool CapturesInput();
 
 /// Game thread (runtime_pad.c, Select/Back/Share held): opens the quick menu.
 void OpenQuickMenu();
+/// OWL in the game's Options (src/runtime_owl_menu.c): the game opened its OWL page; the overlay
+/// draws the OWL page over it (0 settings, 1 Check my setup) until the player goes back.
+void OpenOwlPage(int page);
+/// runtime_pad.c, every pad sample: true while the game should see Circle held (the OWL page was
+/// closed; the game's own page under it goes back to Options).
+bool TakeOwlBackTap();
+void OwlPadFile(int bits);
 /// Loader (src/probe.c FOV hook): the float the FOV setting writes; set right away.
 void SetFovCell(float* cell);
 /// Loader (src/probe.c LOD distance hook): the float the LOD distance setting writes.

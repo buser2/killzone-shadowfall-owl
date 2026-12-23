@@ -5,6 +5,7 @@
  * Paths containing ".." components are rejected rather than normalized. */
 #define _GNU_SOURCE
 #include "runtime.h"
+#include "runtime_owl_menu.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -106,10 +107,32 @@ void runtime_file_unmount(const char *guest) {
     pthread_mutex_unlock(&lock);
 }
 static char user_root[512]="user";
+static char save_root[512]="";
 const char *runtime_file_user_dir(void) { return user_root; }
+/* OWL: where saves and trophy progress live. GOW3_SAVE_DIR (the launcher's "Save folder") when set and
+ * usable, else the user folder exactly as before. An unusable folder is reported and not used: the
+ * launcher checks it first, so this is the second line of defence (a drive removed after the check). */
+const char *runtime_file_save_dir(void) { return save_root[0] ? save_root : user_root; }
+static void configure_save_dir(void) {
+    save_root[0]=0;
+    const char *want=getenv("GOW3_SAVE_DIR");
+    if (!want || !*want) return;
+    char path[700];
+    snprintf(path,sizeof(path),"%s",want);
+    for (char *p=path+1;*p;++p) if (*p=='/' || *p=='\\') { char c=*p; *p=0; mkdir(path,0755); *p=c; }
+    mkdir(path,0755);
+    char probe[760];
+    snprintf(probe,sizeof(probe),"%s/.owl-write-test",path);
+    FILE *f=fopen(probe,"wb");
+    if (!f) { printf("Save folder: %s cannot be written (%s); using %s instead\n",want,strerror(errno),user_root); return; }
+    fclose(f); remove(probe);
+    snprintf(save_root,sizeof(save_root),"%s",want);
+    printf("Save folder: %s\n",save_root);
+}
 void runtime_file_configure(const char *app0,const char *user) {
     char path[600];
     snprintf(user_root,sizeof(user_root),"%s",user);
+    configure_save_dir();
     runtime_file_mount("/app0",app0);
     runtime_file_mount("/hostapp",app0);
     const char *writable[]={"temp0","download0","data"};
@@ -148,6 +171,8 @@ static int translate(const char *guest,char *out,size_t size) {
     else if ((size_t)snprintf(out,size,"%s%s",m->host,buffer+best)>=size) result=ENAMETOOLONG;
     pthread_mutex_unlock(&lock);
     if (result==ENOENT) fprintf(stderr,"Runtime: no mount for guest path %s\n",guest);
+    /* OWL in the game's Options (runtime_owl_menu.c, owl_menu, off by default): its copy of a menu file. */
+    if (!result) runtime_owl_menu_redirect(buffer,out,size);
     return result;
 }
 static int host_flags(int flags) {
@@ -327,6 +352,7 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     ++opens;
     pthread_mutex_unlock(&lock);
     if (audio_trace() && strstr(guest,"sound/")) printf("Audio trace: open(%s) -> fd %d, %lld bytes\n",guest,fd,(long long)s.st_size);
+    if (strstr(guest,".gum")) runtime_owl_menu_opened(guest);
     return fd;
 }
 static int64_t do_close(int fd) {

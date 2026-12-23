@@ -127,10 +127,12 @@ async function setValue(key, value) {
     if (r.shader) S.shader = r.shader;
     if (r.pages) S.pages = r.pages;      // the video memory budget changes which options are greyed out
     if (r.vram) S.vram = r.vram;
+    if (r.recommend) S.recommend = r.recommend;
     renderPage();
     return;
   }
   S.values[key] = r;
+  if (key === 'launcher_ui') { ui.page = 'home'; return render(); }  // the other look (app2.js)
   if (S.pages.some(p => JSON.stringify(p).includes(`"show_if":{"key":"${key}"`))) renderPage();
 }
 
@@ -240,6 +242,47 @@ function colorControl(item) {
   } }, h('span.swatch', { style: `background:${hex(value)}` }), label))];
 }
 
+// Storage (kzsf_paths.py): the folder of the shader cache / the saves, with its state, Change, Use default and
+// Open. A move in progress shows its progress line and Cancel in place of the buttons.
+function pathsRow(kind) {
+  const p = S.paths && S.paths[kind];
+  if (!p) return null;
+  const labels = S.paths.labels;
+  const move = S.paths.move && S.paths.move.kind === kind ? S.paths.move : null;
+  const busyOther = S.paths.move && !move;
+  const chip = h(`span.status-chip${p.chip_state ? '.' + p.chip_state : ''}`, p.chip);
+  let control;
+  if (move) {
+    control = [h('div.progress', h('div.progress-bar', { style: `width:${move.pct}%` })), h('span.paths-line', move.text),
+      h('button.btn.ghost', { onclick: () => api().paths_cancel() }, labels.cancel)];
+  } else {
+    control = [chip,
+      h('button.btn', { disabled: busyOther, onclick: () => pathsAsk(kind, api().paths_choose(kind)) }, icon('folder'), labels.change),
+      p.half ? h('button.btn', { disabled: busyOther, onclick: async () => pathsStart(kind, await api().paths_resume(kind)) }, labels.resume) : null,
+      p.custom ? h('button.btn.ghost', { disabled: busyOther, onclick: () => pathsAsk(kind, api().paths_reset(kind)) }, labels.use_default) : null,
+      h('button.btn.ghost', { onclick: () => api().open(kind === 'cache' ? 'cache' : 'saves') }, labels.open)];
+  }
+  // The buttons sit under the text (three of them would squeeze the text column to a sliver).
+  return h('div.row.wide', h('div', h('div.row-label', p.title), helpText(p.help),
+    h('div.help', { style: 'font-family:monospace;word-break:break-all' }, p.folder),
+    p.warn ? h('div.vram-note', p.warn) : null, h('div.paths-controls', control)));
+}
+
+async function pathsAsk(kind, pending) {
+  const r = await pending;
+  if (!r) return;
+  if (r.error) return message(r.error);
+  if (!r.confirm || !await confirmBox(r.confirm)) return;
+  pathsStart(kind, await api().paths_apply(kind, r.chosen, !!r.reset));
+}
+
+function pathsStart(kind, r) {
+  if (!r) return;
+  if (r.error) return message(r.error);
+  if (r.view) S.paths = r.view;
+  renderPage();
+}
+
 function row(item) {
   if (item.type === 'help') return h('div.row-help', helpText(item.help));
   let control;
@@ -255,6 +298,7 @@ function row(item) {
     case 'fsr4': control = fsr4Control(); wide = true; break;
     case 'texpack': control = texpackControl(item); wide = true; break;
     case 'keys_info': control = h('div.keys-row', item.keys.map(k => h('span.keycap.static', k))); wide = true; break;
+    case 'paths': return pathsRow(item.kind);
     case 'cache':
       control = [h('button.btn', { onclick: () => action('clear_cache') }, icon('trash'), item.button)];
       wide = true;
@@ -265,7 +309,7 @@ function row(item) {
   }
   if (item.type === 'toggle') wide = true;
   const reason = item.type === 'select' ? chosenReason(item) : '';
-  return h(`div.row${wide ? '.wide' : ''}`, h('div', h('div.row-label', item.label), helpText(item.help),
+  return h(`div.row${wide ? '.wide' : ''}`, { 'data-key': item.key || null }, h('div', h('div.row-label', item.label), helpText(item.help),
     item.vram_note ? h('div.vram-note', item.vram_note) : null,
     reason ? h('div.vram-why', { id: `why-${item.key}`, role: 'note' }, reason) : null), h('div.control', control));
 }
@@ -893,10 +937,12 @@ function settingsPage(page) {
 }
 
 function renderPage() {
+  if (isNewLook()) return renderPageNew();
   const scroll = document.querySelector('.scroll');
   if (!scroll) return render();
   const top = scroll.scrollTop;
-  const page = S.pages.find(p => p.id === ui.page);
+  let page = S.pages.find(p => p.id === ui.page);
+  if (!page) { ui.page = 'home'; page = S.pages[0]; }  // a page of the new look only (Performance)
   if (page.type === 'health' && !S.health && !ui.healthBusy) return runHealth();
   if (page.type === 'trophies' && !S.trophy_view && !ui.trophyBusy) return openTrophies();
   const head = h('div.page-head', h('h1.page-title', page.type === 'home' ? '' : page.title),
@@ -916,6 +962,7 @@ function renderPage() {
 }
 
 function renderBar() {
+  if (isNewLook()) return renderBarNew();
   const bar = document.querySelector('.actionbar');
   if (!bar) return;
   const g = S.game;
@@ -942,6 +989,7 @@ async function setTheme(id) {
 }
 
 function render() {
+  if (applyLook()) return renderNew();
   document.documentElement.dataset.theme = theme();
   const app = document.getElementById('app');
   const nav = h('nav.nav', S.pages.map(p => h(`button.nav-item${p.id === ui.page ? '.active' : ''}`,
@@ -1109,11 +1157,16 @@ window.kz = {
     if (!S) return;
     switch (kind) {
       case 'health': S.health = data; ui.healthBusy = false; if (ui.page === 'health') renderPage(); break;
-      case 'cache': ui.cache = data.size; ui.cacheText = data.text; if (ui.page === 'advanced') renderPage(); break;
+      case 'paths':
+        if (data.view) S.paths = data.view; else if (S.paths) S.paths.move = data.move;
+        if (ui.page === 'advanced' || ui.page === 'performance') renderPage();
+        if (data.text) message(data.text);
+        break;
+      case 'cache': ui.cache = data.size; ui.cacheText = data.text; if (ui.page === 'advanced' || ui.page === 'performance') renderPage(); break;
       case 'fsr4': ui.fsr4 = data; if (data.state === 'ready') S.fsr4_ready = true; renderPage(); break;
       case 'texpack': ui.texpack = data; renderPage(); break;
       case 'update': S.update = data; renderPage(); break;
-      case 'shader': S.shader = data; if (ui.page === 'home') renderPage(); break;
+      case 'shader': S.shader = data; if (ui.page === 'home' || ui.page === 'performance') renderPage(); break;
       case 'shader_sent':
         S.shader = data.shader;
         renderPage();

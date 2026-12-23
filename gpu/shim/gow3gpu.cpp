@@ -451,6 +451,22 @@ extern "C" void gow3gpu_quick_menu_open(void) {
     Gow3Overlay::OpenQuickMenu();
 }
 
+extern "C" int gow3gpu_owl_menu_enabled(void) {
+    return Gow3Settings::Get().owl_menu.load() ? 1 : 0;
+}
+
+extern "C" void gow3gpu_owl_page_open(int page) {
+    Gow3Overlay::OpenOwlPage(page);
+}
+
+extern "C" int gow3gpu_owl_back_tap(void) {
+    return Gow3Overlay::TakeOwlBackTap() ? 1 : 0;
+}
+
+extern "C" void gow3gpu_owl_pad_file(int bits) {
+    Gow3Overlay::OwlPadFile(bits);
+}
+
 extern "C" void gow3gpu_fov_register(float* cell) {
     Gow3Overlay::SetFovCell(cell);
 }
