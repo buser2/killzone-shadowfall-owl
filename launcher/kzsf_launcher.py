@@ -33,6 +33,7 @@ import kzsf_health
 import kzsf_report
 import kzsf_shaders
 import kzsf_trophy
+import kzsf_xess
 import kzsf_texpack
 import kzsf_undo
 import kzsf_update
@@ -71,6 +72,8 @@ LOGS_DIR = USER_DIR / 'logs'
 UPDATE_DIR = USER_DIR / 'update'
 # FSR 4 shaders, downloaded by the launcher (kzsf_fsr4.py); the game reads GOW3_FSR4_DIR.
 FSR4_DIR = PORT_DIR / 'fsr4_shaders'
+# Intel XeSS: the player's own libxess.dll in 'xess' next to the port, or the 'xess_dir' setting
+# (kzsf_xess.py); the game reads GOW3_XESS_DIR. Never in the release zip (Intel's licence).
 KEEP_LOGS = 10
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -1106,7 +1109,7 @@ DISCORD_DETAILS = 'OWL by Buser'
 # The classic game resolution patch ('patch') was retired on 2026-12-10: it broke the HUD counters
 # and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
 # the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
-RES_METHODS = ('upscale', 'fsr4', 'dlss')
+RES_METHODS = ('upscale', 'fsr4', 'dlss', 'xess')
 # Sound output (src/runtime_audio.c): '7.1' is for Windows spatial sound on headphones.
 SOUND_OUTPUTS = ('auto', 'stereo', '7.1')
 
@@ -1174,9 +1177,13 @@ def is_radeon_rdna12(name):
 
 def fsr3_in_use(settings, graphics):
     """(upscaling, frame generation): whether the chosen options run FSR 3.1 in the game. DLSS and FSR 4
-    fall back to FSR 3.1 on a card that cannot run them, so only FSR 4 is not counted."""
+    fall back to FSR 3.1 on a card that cannot run them, so only FSR 4 is not counted. XeSS counts only
+    when its libxess.dll is missing (the game then takes FSR 3.1)."""
     frame_gen = settings.get('frame_gen') in ('fsr3', 'dlss')
-    upscaling = settings.get('res_method', 'upscale') in ('upscale', 'dlss') and (
+    fsr3_methods = ('upscale', 'dlss')
+    if settings.get('res_method') == 'xess' and not kzsf_xess.status(kzsf_xess.folder(PORT_DIR, settings))['ok']:
+        fsr3_methods = ('upscale', 'dlss', 'xess')
+    upscaling = settings.get('res_method', 'upscale') in fsr3_methods and (
         graphics.get('render_resolution', 'native') not in ('native', '720p')
         or settings.get('upscale_quality', 'native') != 'native')
     return upscaling, frame_gen
@@ -1692,10 +1699,17 @@ def game_env(settings, graphics, needs_update):
         output, native_aa = ultrawide, False
         method = method if method != 'patch' else 'upscale'
         render = ultrawide_scene(ultrawide, quality)
+    # The game looks for XeSS only when this names its folder: set below for XeSS alone.
+    env.pop('GOW3_XESS_DIR', None)
     if output and (method != 'patch' or native_aa):
         # DLSS falls back to FSR 3.1 by itself when the card or the DLLs cannot run it.
         # FSR 4 falls back to FSR 3.1 the same way (no INT8 support, files missing: fsr4_problem).
         upscaler = {'dlss': 'dlss', 'fsr4': 'fsr4'}.get(method, 'fsr3')
+        # XeSS only with the player's libxess.dll (kzsf_xess.py); without it, FSR 3.1 as before.
+        xess = kzsf_xess.status(kzsf_xess.folder(PORT_DIR, settings)) if method == 'xess' else None
+        if xess and xess['ok']:
+            upscaler = 'xess'
+            env.update(kzsf_xess.game_env(xess))
         env.update({'GOW3_OUTPUT_RES': output, 'GOW3_UPSCALER': upscaler,
                     'GOW3_FSR4_DIR': os.environ.get('GOW3_FSR4_DIR', str(FSR4_DIR)),
                     'GOW3_SCENE_NATIVE': '1',

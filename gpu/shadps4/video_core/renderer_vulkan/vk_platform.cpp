@@ -25,6 +25,7 @@
 #include "sdl_window.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/vk_dlss.h"
+#include "video_core/renderer_vulkan/vk_xess.h"
 
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -302,6 +303,10 @@ vk::UniqueInstance CreateInstance(Frontend::WindowSystemType window_type, bool e
     // gow3: DLSS (optional bridge DLL) needs its own instance extensions.
     if (Dlss* dlss = Dlss::Get()) {
         dlss->AppendInstanceExtensions(extensions);
+    }
+    // OWL: XeSS (only when the launcher named its folder: GOW3_XESS_DIR).
+    if (Xess* xess = Xess::Get()) {
+        xess->AppendInstanceExtensions(extensions, available_version);
     }
 
     const vk::ApplicationInfo application_info = {

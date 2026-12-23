@@ -18,6 +18,7 @@
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_amd_paths.h"
 #include "video_core/renderer_vulkan/vk_dlss.h"
+#include "video_core/renderer_vulkan/vk_xess.h"
 #include "video_core/renderer_vulkan/vk_low_latency.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
@@ -626,6 +627,12 @@ bool Instance::CreateDevice() {
     std::vector<const char*> dlss_extensions;
     if (Dlss* dlss = Dlss::Get()) {
         dlss->AppendDeviceExtensions(*instance, physical_device, dlss_extensions);
+    }
+    // OWL: XeSS's device extensions, in the same list (only when GOW3_XESS_DIR is set).
+    if (Xess* xess = Xess::Get()) {
+        xess->AppendDeviceExtensions(*instance, physical_device, dlss_extensions);
+    }
+    {
         for (const char* name : dlss_extensions) {
             if (std::none_of(enabled_extensions.begin(), enabled_extensions.end(),
                              [&](const char* e) { return std::string_view{e} == name; }) &&
@@ -891,6 +898,9 @@ bool Instance::CreateDevice() {
         device_chain.unlink<vk::PhysicalDevicePresentIdFeaturesKHR>();
     }
 
+    if (Xess* xess = Xess::Get()) {
+        xess->AppendDeviceFeatures(physical_device, *instance, device_chain.get<vk::DeviceCreateInfo>());
+    }
     auto [device_result, dev] = physical_device.createDeviceUnique(device_chain.get());
     if (device_result != vk::Result::eSuccess) {
         LOG_CRITICAL(Render_Vulkan, "Failed to create device: {}", vk::to_string(device_result));
@@ -906,6 +916,9 @@ bool Instance::CreateDevice() {
         InitializePipelineBinaryCache(*device, pipeline_binaries, pipeline_binary_global_key);
     if (Dlss* dlss = Dlss::Get()) {
         dlss->Initialize(*instance, physical_device, *device);
+    }
+    if (Xess* xess = Xess::Get()) {
+        xess->Initialize(*instance, physical_device, *device);
     }
 
     graphics_queue = device->getQueue(queue_family_index, 0);
