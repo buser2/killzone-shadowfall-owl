@@ -81,6 +81,10 @@ int gow3gpu_pad_speaker_percent(void);
 int gow3gpu_sound_output(void);
 /* OWL: DualSense adaptive triggers, 0 off .. 3 strong (live). */
 int gow3gpu_adaptive_triggers(void);
+/* OWL, DualSense (live): the triggers' feel, 0 even, 1 per weapon; the player lights, 0 the player
+ * number (SDL's), 1 ammo, 2 health (src/runtime_pad_ds5.c). */
+int gow3gpu_adaptive_trigger_style(void);
+int gow3gpu_player_lights(void);
 /* Opens the quick menu (Resume / Settings / Exit game) over the game. */
 void gow3gpu_quick_menu_open(void);
 /* OWL in the game's own Options (src/runtime_owl_menu.c): whether the OWL tab is on
@@ -89,6 +93,8 @@ void gow3gpu_quick_menu_open(void);
  * page under it goes back to Options). */
 int gow3gpu_owl_menu_enabled(void);
 void gow3gpu_owl_page_open(int page);
+/* The experimental third-person camera (third_person / GOW3_THIRD_PERSON, src/thirdperson_hook.h). */
+int gow3gpu_third_person_enabled(void);
 int gow3gpu_owl_back_tap(void);
 /* Pad-file presses for the OWL page: bits 1 up, 2 down, 4 left, 8 right, 16 Cross, 32 Circle. */
 void gow3gpu_owl_pad_file(int bits);

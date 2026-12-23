@@ -201,6 +201,22 @@ TEXTS = {
         'light_strip_help': 'DualSense y DualShock 4. Colores del juego: los que manda el juego. Color propio: siempre el '
                             'tuyo. Apagada: sin luz. También en el menú del juego (Insert → Controller).',
         'light_strip_presets': ['Rojo Helghast', 'Azul VSA', 'Blanco'],
+        # OWL, DualSense (src/runtime_pad_ds5.c).
+        'sec_dualsense': 'DualSense',
+        'adaptive_triggers': 'Gatillos adaptativos',
+        'adaptive_trigger_levels': ['No', 'Suaves', 'Medios', 'Fuertes'],
+        'adaptive_trigger_style': 'Sensación de los gatillos',
+        'adaptive_trigger_styles': ['Pareja (todas las armas)', 'Según el arma'],
+        'player_lights': 'Luces de jugador',
+        'player_lights_modes': ['Número de jugador', 'Munición', 'Salud'],
+        'dualsense_help': 'Para un DualSense, por cable o Bluetooth. Los gatillos adaptativos ponen resistencia en L2 y '
+                          'R2; vienen apagados hasta que los actives. Sensación de los gatillos: «Pareja» se siente '
+                          'igual con todas las armas; «Según el arma» hace que R2 se sienta como el arma que llevas (un '
+                          'clic en armas de tiro a tiro, un tirón firme en escopetas y lanzacohetes, una vibración '
+                          'mientras dispara una automática) y que L2 tire un poco al apuntar. Reconoce un arma nueva '
+                          'tras su primer disparo. Las luces de jugador (las lucecitas bajo el panel táctil) pueden '
+                          'mostrar tu cargador o tu salud: las cinco encendidas = lleno. Solo cambian cómo se siente y '
+                          'se ilumina el mando, nunca el juego. También puedes cambiarlo jugando (Insert → Controller).',
         'vibration': 'Vibración',
         'dead_zone': 'Zona muerta de sticks', 'pad_speaker': 'Altavoz del mando',
         'pad_look': 'Puntería OWL con el stick',
@@ -225,6 +241,11 @@ TEXTS = {
         'owl_menu_help': 'Agrega una pestaña OWL a las Opciones del propio juego (menú principal y pausa): los '
                          'ajustes principales de OWL y Revisar mi equipo, con el mando o el teclado. Se aplica '
                          'al volver a iniciar el juego.',
+        'third_person': 'Cámara en tercera persona (experimental)',
+        'third_person_help': 'Muestra a Lucas desde detrás del hombro en vez de por sus ojos. Al apuntar con la '
+                             'mira, en las escenas y con la cámara libre vuelve a primera persona. La cámara no '
+                             'se detiene en las paredes: en sitios estrechos puede verse a través de ellas. Se '
+                             'aplica al volver a iniciar el juego.',
         'trophy_popups': 'Aviso al ganar un trofeo',
         'menu_combo': 'Botones que abren el menú del port',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'Ninguno (solo Insert)'],
@@ -503,6 +524,22 @@ TEXTS = {
         'light_strip_help': 'DualSense and DualShock 4. Game colours: what the game sends. Custom colour: always '
                             'yours. Off: dark. Also in the in-game menu (Insert → Controller).',
         'light_strip_presets': ['Helghast red', 'VSA blue', 'White'],
+        # OWL, DualSense (src/runtime_pad_ds5.c).
+        'sec_dualsense': 'DualSense',
+        'adaptive_triggers': 'Adaptive triggers',
+        'adaptive_trigger_levels': ['Off', 'Light', 'Medium', 'Strong'],
+        'adaptive_trigger_style': 'Trigger feel',
+        'adaptive_trigger_styles': ['Even (every weapon)', 'Per weapon'],
+        'player_lights': 'Player lights',
+        'player_lights_modes': ['Player number', 'Ammo', 'Health'],
+        'dualsense_help': 'For a DualSense, wired or Bluetooth. Adaptive triggers add resistance to L2 and R2; they stay '
+                          'off until you turn them on. Trigger feel: "Even" feels the same with every gun; "Per weapon" '
+                          'makes R2 feel like the gun in your hands (a click for single shots, a firm pull for shotguns '
+                          'and launchers, a buzz while an automatic fires) and gives L2 a light pull when you aim. It '
+                          'picks up a new gun after its first shot. Player lights (the little lights under the touchpad) '
+                          'can show your magazine or your health: all five lit = full. These only change how the '
+                          'controller feels and lights up, never the game. You can also change them while playing '
+                          '(Insert → Controller).',
         'vibration': 'Vibration',
         'dead_zone': 'Stick dead zone', 'pad_speaker': 'Controller speaker',
         'pad_look': 'OWL stick aiming',
@@ -526,6 +563,11 @@ TEXTS = {
         'owl_menu_help': 'Adds an OWL tab to the game\'s own Options (main menu and pause menu): the main OWL '
                          'settings and Check my setup, with the controller or the keyboard. Applies the next '
                          'time the game starts.',
+        'third_person': 'Third-person camera (experimental)',
+        'third_person_help': 'Shows Lucas from over his shoulder instead of through his eyes. Aiming down the '
+                             'sights, cutscenes and the free camera go back to first person. The camera does not '
+                             'stop at walls, so in tight spaces you may see through them. Applies the next time '
+                             'the game starts.',
         'trophy_popups': 'Trophy pop-ups',
         'menu_combo': 'Buttons that open the port menu',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'None (Insert only)'],
@@ -1085,6 +1127,8 @@ GRAPHICS_DEFAULTS = {
     'display_mode': 'windowed', 'render_resolution': 'native', 'fps_limit': '60', 'vsync': '1', 'anisotropy': '16',
     'rcas': '0', 'fsr1': '0', 'mip_lod_bias': '0', 'lod_distance': '100',
     'show_fps': '0', 'vibration': '100', 'async_shaders': '1', 'stale_readback': '1',
+    # OWL, DualSense (src/runtime_pad_ds5.c): off / even / SDL's player number by default.
+    'adaptive_triggers': '0', 'adaptive_trigger_style': 'even', 'player_lights': 'player',
     'deferred_readback': '1', 'frames_queued': '1',
     'motion_blur': '1', 'depth_of_field': '1', 'bloom': '1', 'film_grain': '1', 'camera_shake': '1',
     'cheat_god': '0', 'cheat_ammo': '0', 'cheat_no_reload': '0', 'cheat_sprint': '0', 'cheat_echo': '0',
@@ -1110,7 +1154,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_look_ramp': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
-                     'owl_menu': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'owl_menu': False, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
                      'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
@@ -1130,6 +1174,10 @@ SOUND_OUTPUTS = ('auto', 'stereo', '7.1')
 # Controller light strip (src/runtime_pad.c apply_light_strip): the colour is 'r,g,b'.
 LIGHT_STRIPS = ('game', 'custom', 'off')
 LIGHT_PRESETS = ('200,30,20', '0,90,255', '255,255,255')  # light_strip_presets' colours
+# DualSense (src/runtime_pad_ds5.c, gow3_settings.cpp): settings.ini values, in the order of their texts.
+ADAPTIVE_TRIGGER_LEVELS = ('0', '1', '2', '3')
+TRIGGER_STYLES = ('even', 'weapon')
+PLAYER_LIGHTS = ('player', 'ammo', 'health')
 
 
 def light_color(value):
@@ -1373,6 +1421,7 @@ SHARED_SETTINGS = {
     'quick_menu': (bool, lambda v: '1' if v else '0'),
     'quick_menu_hint': (bool, lambda v: '1' if v else '0'),
     'owl_menu': (bool, lambda v: '1' if v else '0'),  # the OWL tab in the game's Options (runtime_owl_menu.c)
+    'third_person': (bool, lambda v: '1' if v else '0'),  # experimental camera (src/thirdperson_hook.h)
     'trophy_popups': (bool, lambda v: '1' if v else '0'),
     'menu_combo': (int, lambda v: str(max(0, min(3, int(v))))),
     'prompt_style': (int, lambda v: str(int(v))),
@@ -1573,6 +1622,12 @@ def load_graphics():
         values['frames_queued'] = '1'
     if values['reflex'] not in ('0', '1', '2'):
         values['reflex'] = '0'
+    if values['adaptive_triggers'] not in ADAPTIVE_TRIGGER_LEVELS:
+        values['adaptive_triggers'] = '0'
+    if values['adaptive_trigger_style'] not in TRIGGER_STYLES:
+        values['adaptive_trigger_style'] = 'even'
+    if values['player_lights'] not in PLAYER_LIGHTS:
+        values['player_lights'] = 'player'
     values['vram_budget'] = kzsf_vram.normalize_budget(values['vram_budget'])
     try:  # the in-game menu's range, in the launcher slider's steps
         values['hdr_paper_white'] = str(min(500, max(80, round(int(values['hdr_paper_white']) / 10) * 10)))

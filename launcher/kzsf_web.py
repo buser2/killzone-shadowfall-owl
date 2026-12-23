@@ -160,9 +160,11 @@ WEB_TEXTS = {
                            'Radeon anterior, pasa a FSR 3.1.',
         'upscale_quality': 'Calidad del escalado',
         'upscale_quality_help': 'Resolución completa dibuja la escena 3D a la resolución de salida (4K real en 4K): '
-                                'la más nítida y la más pesada. Calidad, Equilibrado y Rendimiento la dibujan más '
-                                'chica para más FPS. Nativo la dibuja en 1080p. El HUD y los menús quedan nítidos '
-                                'en todos los modos.',
+                                'la más nítida y la más pesada. Nativa la dibuja en 1080p. Calidad, Equilibrado y '
+                                'Rendimiento la dibujan más chica para más FPS, pero nunca por encima de 1080p: en 4K '
+                                'los tres usan la misma escena de 1080p que Nativa, así que no van más rápido (una '
+                                'escena más grande daba fallos de luz). Ultra rendimiento baja más (720p en 4K). El '
+                                'HUD y los menús quedan nítidos en todos los modos.',
         'frame_gen_help': 'Agrega un frame inventado entre cada par de frames reales: casi el doble de FPS en '
                           'pantalla, un poco más de retraso. Ideal desde 60 FPS reales. DLSS necesita una '
                           'GeForce RTX 40 o 50. El límite de FPS cuenta los frames que se ven, los inventados '
@@ -212,6 +214,35 @@ WEB_TEXTS = {
                              'desafíos desbloqueados; tu campaña no se toca. En multijugador la escena se dibuja '
                              'a resolución completa (Calidad, Equilibrado y Rendimiento son solo para la campaña '
                              'por ahora).',
+        # The new look (web/app2.js, web/style2.css); "ui_" keys are its own.
+        'ui_look': 'Aspecto del launcher', 'ui_look_labels': ['Clásico', 'Nuevo'],
+        'ui_look_help': 'Nuevo: el diseño más simple (Jugar, Gráficos, Pantalla y sonido, Controles, Rendimiento, '
+                        'Ayuda). Clásico: el diseño anterior, con todo en su lugar de siempre. Los dos cambian las mismas opciones.',
+        'ui_classic_view': 'Vista clásica',
+        'ui_nav_play': 'Jugar', 'ui_nav_display': 'Pantalla y sonido', 'ui_nav_perf': 'Rendimiento',
+        'ui_nav_help': 'Ayuda y revisión', 'ui_nav_more': 'Más', 'ui_sec_sound_lang': 'Sonido e idioma',
+        'ui_desc_graphics': 'Preset de calidad, escalado, generación de cuadros y opciones de imagen.',
+        'ui_desc_display': 'Modo de ventana, resolución, FPS, HDR, sonido e idioma del juego.',
+        'ui_desc_controls': 'Teclado, mouse y mando.',
+        'ui_desc_performance': 'Memoria de video, preparación de shaders y tu lista de shaders.',
+        'ui_desc_health': 'Archivos del juego, add-ons y una revisión de esta PC.',
+        'ui_desc_advanced': 'Interruptores que casi nunca hacen falta y opciones del launcher.',
+        'ui_rec_title': 'Recomendado para tu PC',
+        'ui_rec_line': 'Para {card}: preset {preset} con {method}.',
+        'ui_rec_card_unknown': 'tu placa de video',
+        'ui_rec_active': 'Auto está activado: el launcher elige esto según tu placa de video.',
+        'ui_rec_custom': 'Ahora usás el preset {preset}. Usar lo recomendado cambia las opciones de calidad del '
+                         'preset (no tus controles).',
+        'ui_rec_match': 'Tu configuración ya es la recomendada.',
+        'ui_rec_apply': 'Usar lo recomendado', 'ui_rec_in_use': 'En uso', 'ui_rec_tune': 'Ajustar gráficos',
+        'ui_st_game_ok': 'Juego listo', 'ui_st_game_missing': 'Falta la carpeta del juego',
+        'ui_st_vram': '{gb} GB de memoria de video', 'ui_st_vram_shared': 'Memoria de video compartida',
+        'ui_st_mem_low': 'Poca memoria libre ahora',
+        'ui_st_shaders_ok': 'Shaders preparados antes de jugar', 'ui_st_shaders_off': 'Preparación de shaders apagada',
+        'ui_setup_first': 'Elegí la carpeta del juego para jugar',
+        'ui_checks_passed': '{n} revisiones sin problemas',
+        'ui_game_files': 'Archivos del juego', 'ui_tools': 'Herramientas',
+        'ui_pad_hint': 'Mando: cruceta para moverte, A para elegir, B para volver, LB / RB para cambiar de página.',
     },
     'en': {
         # The Controller page's picture (web/pads.js).
@@ -330,8 +361,11 @@ WEB_TEXTS = {
                            'an older Radeon, falls back to FSR 3.1.',
         'upscale_quality': 'Upscaling quality',
         'upscale_quality_help': 'Full resolution draws the 3D scene at the output resolution (true 4K at 4K): '
-                                'sharpest, heaviest. Quality, Balanced and Performance draw it smaller for more '
-                                'FPS. Native draws it at 1080p. HUD and menus stay sharp in every mode.',
+                                'sharpest, heaviest. Native draws it at 1080p. Quality, Balanced and Performance '
+                                'draw it smaller for more FPS, but never above 1080p: at 4K all three use the same '
+                                '1080p scene as Native, so they are not faster (a bigger scene caused lighting '
+                                'glitches). Ultra performance goes lower (720p at 4K). HUD and menus stay sharp in '
+                                'every mode.',
         'frame_gen_help': 'Adds a made-up frame between each pair of real ones: about twice the FPS on screen, '
                           'a little more input delay. Best from 60 real FPS up. DLSS needs a GeForce RTX 40 or 50. '
                           'The FPS limit counts the frames you see, made-up ones included: with 2x, a limit of 60 '
@@ -378,10 +412,45 @@ WEB_TEXTS = {
                              'challenges unlocked; your campaign save is untouched. In multiplayer the scene '
                              'renders at full resolution (Quality, Balanced and Performance are campaign-only '
                              'for now).',
+        # The new look (web/app2.js, web/style2.css); "ui_" keys are its own.
+        'ui_look': 'Launcher look', 'ui_look_labels': ['Classic', 'New'],
+        'ui_look_help': 'New: the simpler layout (Play, Graphics, Display & sound, Controls, Performance, Help). '
+                        'Classic: the earlier layout, with everything where it always was. Both change the same settings.',
+        'ui_classic_view': 'Classic view',
+        'ui_nav_play': 'Play', 'ui_nav_display': 'Display & sound', 'ui_nav_perf': 'Performance',
+        'ui_nav_help': 'Help & setup', 'ui_nav_more': 'More', 'ui_sec_sound_lang': 'Sound & language',
+        'ui_desc_graphics': 'Quality preset, upscaling, frame generation and image options.',
+        'ui_desc_display': 'Window mode, resolution, frame rate, HDR, sound and the game\'s language.',
+        'ui_desc_controls': 'Keyboard, mouse and controller.',
+        'ui_desc_performance': 'Video memory, shader preparation and your shader list.',
+        'ui_desc_health': 'Game files, add-ons and a check of this PC.',
+        'ui_desc_advanced': 'Rarely needed switches and launcher options.',
+        'ui_rec_title': 'Recommended for your PC',
+        'ui_rec_line': 'For {card}: the {preset} preset with {method}.',
+        'ui_rec_card_unknown': 'your graphics card',
+        'ui_rec_active': 'Auto is on: the launcher picks this from your graphics card.',
+        'ui_rec_custom': 'Your preset now: {preset}. Using the recommendation changes the preset\'s quality options '
+                         '(not your controls).',
+        'ui_rec_match': 'Your settings already match the recommendation.',
+        'ui_rec_apply': 'Use recommended', 'ui_rec_in_use': 'In use', 'ui_rec_tune': 'Fine-tune graphics',
+        'ui_st_game_ok': 'Game ready', 'ui_st_game_missing': 'Game folder needed',
+        'ui_st_vram': '{gb} GB video memory', 'ui_st_vram_shared': 'Shared video memory',
+        'ui_st_mem_low': 'Low free memory right now',
+        'ui_st_shaders_ok': 'Shaders prepared before play', 'ui_st_shaders_off': 'Shader preparation off',
+        'ui_setup_first': 'Choose your game folder to play',
+        'ui_checks_passed': '{n} checks passed',
+        'ui_game_files': 'Game files', 'ui_tools': 'Tools',
+        'ui_pad_hint': 'Controller: D-pad to move, A to choose, B to go back, LB / RB to change page.',
     },
 }
 # The window's colours (style.css [data-theme]) and its background while the page loads.
 THEMES = {'vektan': '#0b0f13', 'helghast': '#070606'}
+# The launcher's look: 'classic' (web/app.js + style.css, OWL 1.3) or 'new' (web/app2.js + style2.css on the
+# same page, same calls, same settings). "launcher_ui" in user/launcher.json; KZSF_LAUNCHER_LOOK=new|classic
+# overrides it for one run, and so does ?ui=new|classic in the browser launcher's address. The new look is the
+# default from OWL 1.3.0 on; "Classic view" at the bottom of its menu (or Advanced > Launcher look) goes back.
+LOOKS = ('classic', 'new')
+LOOK_DEFAULT = 'new'
 BUTTON_GROUPS = (('grp_face', ('cross', 'circle', 'square', 'triangle')),
                  ('grp_shoulders', ('l1', 'r1', 'l2', 'r2', 'l3', 'r3')),
                  ('grp_menu', ('options', 'touchpad_left', 'touchpad_right')),
@@ -678,9 +747,18 @@ class Api:
                     toggle('quick_menu', 'quick_menu'),
                     toggle('quick_menu_hint', 'quick_menu_hint'),
                     toggle('owl_menu', 'owl_menu', 'owl_menu_help'),
+                    toggle('third_person', 'third_person', 'third_person_help'),
                     toggle('trophy_popups', 'trophy_popups'),
                     select('menu_combo', 'menu_combo', [0, 1, 2, 3], t('menu_combos')),
                     {'type': 'help', 'help': t('quick_menu_help')},
+                ]},
+                {'title': t('sec_dualsense'), 'items': [
+                    select('adaptive_triggers', 'adaptive_triggers', c.ADAPTIVE_TRIGGER_LEVELS,
+                           t('adaptive_trigger_levels')),
+                    select('adaptive_trigger_style', 'adaptive_trigger_style', c.TRIGGER_STYLES,
+                           t('adaptive_trigger_styles'), show_if={'key': 'adaptive_triggers', 'in': ['1', '2', '3']}),
+                    select('player_lights', 'player_lights', c.PLAYER_LIGHTS, t('player_lights_modes')),
+                    {'type': 'help', 'help': t('dualsense_help')},
                 ]},
             ]},
         ], 'actions': [{'id': 'reset_controls', 'label': t('reset_defaults')}]}
@@ -719,6 +797,7 @@ class Api:
                        [t('queued_1'), t('queued_2'), t('queued_0')]),
             ]},
             {'title': t('sec_launcher'), 'items': [
+                select('launcher_ui', 'ui_look', list(LOOKS), t('ui_look_labels'), 'ui_look_help'),
                 toggle('discord_rpc', 'discord_rpc', 'discord_rpc_help'),
                 toggle('launcher_browser', 'launcher_browser', 'launcher_browser_help'),
                 {'type': 'button', 'label': t('reshade'), 'id': 'open_bin', 'button': t('open_bin'), 'icon': 'folder',
@@ -773,7 +852,7 @@ class Api:
                     'mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
-                    'owl_menu', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
+                    'owl_menu', 'third_person', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
                     'launcher_browser', 'vram_override'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
@@ -791,6 +870,7 @@ class Api:
         if values['upscale_quality'] not in c.UPSCALE_QUALITIES:
             values['upscale_quality'] = 'native'
         values['launcher_theme'] = s.get('launcher_theme') if s.get('launcher_theme') in THEMES else 'vektan'
+        values['launcher_ui'] = s.get('launcher_ui') if s.get('launcher_ui') in LOOKS else LOOK_DEFAULT
         if values['game_language'] not in [l[0] for l in c.game_languages(s['game_dir'], s['update_dir'])]:
             values['game_language'] = 'auto'
         values['fov'] = c.fov_percent(s.get('fov'))
@@ -845,7 +925,19 @@ class Api:
                 'dlc': self._dlc(), 'trophy': self._trophy(), 'vram': self._vram_view(),
                 'warmup': kzsf_health.warmup_note(c),
                 'online': self.online_info(), 'health': self._health, 'shader': self._shader_view(),
-                'paths': self.paths_view()}
+                'paths': self.paths_view(), 'recommend': self._recommend(), 'look_env': look_env()}
+
+    def _recommend(self):
+        """What Auto would pick for this PC (kzsf_launcher.auto_preset: the card's name and video memory, or the
+        player's budget), for the new look's "Recommended for your PC". Choosing it is set('graphics_preset',
+        'auto'), the same as picking Auto on the Graphics page."""
+        c, t = self._core, self._t
+        preset, method = c.auto_preset(self._card())
+        labels = dict(zip(c.GRAPHICS_PRESETS, t('gp_labels')))
+        name, mb = self._card()
+        return {'preset': preset, 'preset_label': labels.get(preset, preset), 'method': method,
+                'method_label': self._suggested_method(), 'card': self._card_text() if name else '',
+                'mb': mb or None}
 
     # -- check my setup (kzsf_health.py) -------------------------------------------------------
 
@@ -922,6 +1014,8 @@ class Api:
         c = self._core
         if key == 'launcher_theme' and value not in THEMES:
             value = 'vektan'
+        if key == 'launcher_ui' and value not in LOOKS:
+            value = LOOK_DEFAULT
         if key == 'shader_share':
             self._settings['shader_share'] = 'yes' if value else 'no'
             c.save_launcher(self._settings)
@@ -936,7 +1030,8 @@ class Api:
             else:
                 self._settings[key] = bool(value)
                 c.save_launcher(self._settings)
-            return {'values': self._values(), 'pages': self._pages(), 'vram': self._vram_view()}
+            return {'values': self._values(), 'pages': self._pages(), 'vram': self._vram_view(),
+                    'recommend': self._recommend()}
         if key == 'graphics_preset':
             value = value if value in c.GRAPHICS_PRESETS else 'custom'
             graphics, _ = c.apply_preset(value, self._settings, self._card())
@@ -1094,6 +1189,8 @@ class Api:
                               **{k: self._core.LAUNCHER_DEFAULTS[k] for k in AIM_KEYS})
         self._core.save_launcher(self._settings)
         self.set('vibration', '100')
+        for key in ('adaptive_triggers', 'adaptive_trigger_style', 'player_lights'):  # DualSense
+            self.set(key, self._core.GRAPHICS_DEFAULTS[key])
         return self.get_state()
 
     def reset_all(self):
@@ -1108,6 +1205,7 @@ class Api:
                               light_strip_color=c.LAUNCHER_DEFAULTS['light_strip_color'],
                               quick_menu=True, quick_menu_hint=True, trophy_popups=True,
                               owl_menu=c.LAUNCHER_DEFAULTS['owl_menu'],
+                              third_person=c.LAUNCHER_DEFAULTS['third_person'],
                               **{k: c.LAUNCHER_DEFAULTS[k] for k in AIM_KEYS})
         c.save_launcher(self._settings)
         return self.get_state()
@@ -1914,18 +2012,26 @@ class Api:
             self._emit('message', {'text': c.tr('update_previous_failed'), 'level': 'warn'})
 
 
+def look_env():
+    """KZSF_LAUNCHER_LOOK=new|classic: the look for this run, whatever launcher.json says; '' when unset."""
+    value = os.environ.get('KZSF_LAUNCHER_LOOK', '').strip().lower()
+    return value if value in LOOKS else ''
+
+
 def page_html(state=None, shim=''):
     """index.html with its style and script inline. With a state: the preview, which answers its
     own calls. With a shim: the page for a web browser (kzsf_browser.py), whose calls go to a local
-    server."""
+    server. Both looks are in the page: style.css and style2.css each in a <style> of its own (the
+    page switches one off with its media attribute), app2.js (the new look) after app.js."""
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
     style = (WEB_DIR / 'style.css').read_text(encoding='utf-8')
-    script = (WEB_DIR / 'app.js').read_text(encoding='utf-8')
+    style2 = (WEB_DIR / 'style2.css').read_text(encoding='utf-8')
+    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js'))
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
     script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)
     script = shim + script
-    return html.replace('/*STYLE*/', style).replace('/*SCRIPT*/', script)
+    return html.replace('/*STYLE2*/', style2).replace('/*STYLE*/', style).replace('/*SCRIPT*/', script)
 
 
 def dark_title_bar(window):
