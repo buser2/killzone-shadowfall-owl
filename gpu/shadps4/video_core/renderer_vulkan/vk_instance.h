@@ -641,6 +641,7 @@ private:
     std::vector<size_t> valid_heaps;
     u64 user_vram_budget{}; ///< gow3: GOW3_VRAM_BUDGET_MB in bytes, 0 when Auto
     u32 low_vram_max_dim{}; ///< gow3: Low VRAM mode texture side cap, 0 = off
+    u64 device_local_mb{};  ///< gow3: size of the device-local heaps (Low VRAM mode on Auto)
     u64 vram_ballast{}; ///< gow3: bytes held back by GOW3_VRAM_LIMIT_MB (not counted as usage)
     std::vector<vk::DeviceMemory> vram_ballast_blocks;
 };
