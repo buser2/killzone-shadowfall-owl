@@ -27,6 +27,7 @@ import kzsf_pads
 
 import kzsf_shaders
 import kzsf_support
+import kzsf_rollback
 import kzsf_trophy_page
 import kzsf_undo
 import kzsf_vram
@@ -570,6 +571,7 @@ class Api:
         self._shader_sent_rl = False
         self._support = kzsf_support.Session(core)  # Create support file (kzsf_support.py)
         self._support_busy = False
+        self._rollback = None  # going back to OWL 1.2.0 (kzsf_rollback.py): cancel / done / finished
         self._ready_at = None  # when the page drew itself (time.monotonic)
         self._touched = False  # the player used the page (a call beyond opening it)
         self._vram_late = False  # the page drew before the graphics probe answered: redraw when it does
@@ -818,6 +820,10 @@ class Api:
                 {'type': 'button', 'label': t('all_options'), 'help': t('all_options_help'), 'button': t('reset_all'),
                  'id': 'reset_all', 'danger': True},
             ]},
+            # Going back to OWL 1.2.0 (kzsf_rollback.py, web/rollback.js). Not inside RecompLauncher: it installs OWL.
+            *([] if c.RECOMPLAUNCHER else [{'title': kzsf_rollback.tr(c, 'sec'), 'items': [
+                {'type': 'button', 'label': kzsf_rollback.tr(c, 'label'), 'help': kzsf_rollback.tr(c, 'help'),
+                 'button': kzsf_rollback.tr(c, 'button'), 'id': 'rollback', 'icon': 'reset'}]}]),
         ]}
         home = {'id': 'home', 'icon': 'home', 'title': t('nav_home'), 'type': 'home'}
         online = {'id': 'online', 'icon': 'users', 'title': t('tab_online'), 'type': 'online', 'badge': t('online_beta')}
@@ -839,6 +845,7 @@ class Api:
         texts.update(kzsf_trophy_page.texts(self._core))
         texts.update(kzsf_shaders.texts(self._core))
         texts.update(kzsf_support.texts(self._core))
+        texts.update(kzsf_rollback.texts(self._core))
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
 
@@ -1381,6 +1388,94 @@ class Api:
                'notes': (self._update or {}).get('page'), 'trophy_key': c.kzsf_trophy.KEY_HELP_URL}.get(name)
         if url:
             webbrowser.open(url)
+
+    # -- going back to OWL 1.2.0 (kzsf_rollback.py) ---------------------------------------------
+
+    def _rollback_check(self):
+        c, rb = self._core, kzsf_rollback
+        if self._process is not None:
+            return rb.tr(c, 'busy_game')
+        if self._updating:
+            return rb.tr(c, 'busy_update')
+        if self._rollback and not self._rollback.get('finished'):
+            return rb.tr(c, 'busy')
+        return ''
+
+    def rollback_info(self):
+        """Step 1 and 2 of "Go back to OWL 1.2.0": what happens, then the exact file. Nothing is done yet."""
+        c, rb = self._core, kzsf_rollback
+        busy = self._rollback_check()
+        if busy:
+            return {'error': busy}
+        try:
+            plan = rb.plan(c, self._settings)
+        except rb.RollbackError as error:
+            return {'error': rb.tr(c, error.key, **error.values)}
+        except OSError as error:
+            return {'error': rb.tr(c, 'failed', error=error)}
+        return {'text': rb.explain(c, plan), 'confirm': rb.confirm_text(c), 'next': rb.tr(c, 'next')}
+
+    def rollback_start(self, use_zip=False):
+        """After the player's click on "Download and install" (or "I have the zip": a folder dialog for the
+        downloaded file). Works in a thread; the page follows the 'rollback' events."""
+        c, rb = self._core, kzsf_rollback
+        busy = self._rollback_check()
+        if busy:
+            return {'error': busy}
+        zip_path = None
+        if use_zip:
+            folder = self._ask_folder(str(Path.home() / 'Downloads'))
+            if not folder:
+                return {}
+            zip_path = rb.find_zip(folder)
+            if zip_path is None:
+                return {'error': rb.tr(c, 'no_zip', name=rb.NAME)}
+        try:
+            plan = rb.plan(c, self._settings)
+        except rb.RollbackError as error:
+            return {'error': rb.tr(c, error.key, **error.values)}
+        state = self._rollback = {'cancel': False}
+
+        def progress(stage, done, total):
+            if stage == 'download':
+                text = rb.tr(c, 'downloading', done=c.human_size(done), total=c.human_size(total))
+                pct = int(done * 100 / total) if total else 0
+            else:
+                text, pct = rb.tr(c, stage, target=plan['target']), None
+            self._emit('rollback', {'text': text, 'pct': pct})
+
+        def work():
+            try:
+                folder = rb.run(c, self._settings, plan, c.USER_DIR / 'temp' / 'rollback', zip_path=zip_path,
+                                download=c.kzsf_update.download, progress=progress, cancelled=lambda: state['cancel'])
+                state['done'] = str(folder)
+                result = {'done': rb.tr(c, 'done', target=folder, exe=rb.LAUNCHER_EXE), 'folder': str(folder)}
+            except rb.Cancelled:
+                result = {'cancelled': rb.tr(c, 'cancelled')}
+            except rb.RollbackError as error:
+                result = {'error': rb.tr(c, error.key, **error.values)}
+            except (OSError, ValueError, zipfile.BadZipFile) as error:
+                offline = not zip_path
+                result = {'error': rb.tr(c, 'failed', error=error) + ('\n\n' + rb.tr(c, 'manual', name=rb.NAME)
+                                                                         if offline else ''), 'manual': offline}
+            state['finished'] = True
+            self._emit('rollback', result)
+
+        threading.Thread(target=work, daemon=True).start()
+        return {'started': True, 'text': rb.tr(c, 'checking') if zip_path else ''}
+
+    def rollback_cancel(self):
+        if self._rollback:
+            self._rollback['cancel'] = True
+        return {}
+
+    def rollback_open(self, what):
+        """'folder': the folder just installed; 'page': the 1.2.0 release page."""
+        if what == 'page':
+            webbrowser.open(kzsf_rollback.PAGE)
+        elif what == 'folder' and self._rollback and self._rollback.get('done'):
+            self._core.open_folder(Path(self._rollback['done']))
+        return {}
 
     # -- storage folders (kzsf_paths.py) ------------------------------------------------------
 
@@ -2027,7 +2122,7 @@ def page_html(state=None, shim=''):
     html = (WEB_DIR / 'index.html').read_text(encoding='utf-8')
     style = (WEB_DIR / 'style.css').read_text(encoding='utf-8')
     style2 = (WEB_DIR / 'style2.css').read_text(encoding='utf-8')
-    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js'))
+    script = '\n'.join((WEB_DIR / name).read_text(encoding='utf-8') for name in ('layout.js', 'app.js', 'app2.js', 'rollback.js'))
     if state is not None:
         script = f'window.KZ_PREVIEW = {json.dumps(state)};\n' + script
     script = kzsf_pads.page_script(WEB_DIR) + script  # the controller pictures (web/pads.js)
