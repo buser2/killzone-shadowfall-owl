@@ -154,6 +154,7 @@ WEB_TEXTS = {
         'res_method_upscale': 'AMD FSR 3.1 (cualquier placa)',
         'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
         'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
+        'res_method_xess': 'Intel XeSS (cualquier placa reciente)',
         'res_method_native': 'ninguno, resolución nativa (FSR 3.1 puede perder la placa en las Radeon RX 5000/6000)',
         'res_method_help': 'Sugerido para tu placa: {pick}. DLSS en una placa que no lo tiene, o FSR 4 en una '
                            'Radeon anterior, pasa a FSR 3.1.',
@@ -352,6 +353,7 @@ WEB_TEXTS = {
         'res_method_upscale': 'AMD FSR 3.1 (any graphics card)',
         'res_method_fsr4': 'AMD FSR 4 (Radeon RX 9000)',
         'res_method_dlss': 'NVIDIA DLSS (GeForce RTX)',
+        'res_method_xess': 'Intel XeSS (any recent graphics card)',
         'res_method_native': 'none, native resolution (FSR 3.1 can lose the card on Radeon RX 5000/6000)',
         'res_method_help': 'Suggested for your graphics card: {pick}. DLSS on a card without it, or FSR 4 on '
                            'an older Radeon, falls back to FSR 3.1.',
@@ -648,9 +650,9 @@ class Api:
                 toggle('vram_override', 'vram_override', 'vram_override_help'),
             ]},
             {'title': t('sec_upscaling'), 'subtitle': t('sec_upscaling_sub'), 'items': [
-                vselect('res_method', 'res_method', 'res_method', c.RES_METHODS,
-                       [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss')],
-                       help_text=t('res_method_help', pick=self._suggested_method())),
+                self._xess_select(vselect('res_method', 'res_method', 'res_method', c.RES_METHODS,
+                       [t('res_method_upscale'), t('res_method_fsr4'), t('res_method_dlss'), t('res_method_xess')],
+                       help_text=t('res_method_help', pick=self._suggested_method()))),
                 {'type': 'fsr4', 'label': t('fsr4_files'), 'help': t('fsr4_help'),
                  'show_if': {'key': 'res_method', 'in': ['fsr4']}},
                 select('upscale_quality', 'upscale_quality', c.UPSCALE_QUALITIES,
@@ -739,6 +741,7 @@ class Api:
                     {'type': 'help', 'help': t('pad_extra_help')},
                     toggle('quick_menu', 'quick_menu'),
                     toggle('quick_menu_hint', 'quick_menu_hint'),
+                    toggle('owl_menu', 'owl_menu', 'owl_menu_help'),
                     toggle('trophy_popups', 'trophy_popups'),
                     select('menu_combo', 'menu_combo', [0, 1, 2, 3], t('menu_combos')),
                     {'type': 'help', 'help': t('quick_menu_help')},
@@ -835,7 +838,7 @@ class Api:
                     'mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
-                    'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
+                    'owl_menu', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
                     'launcher_browser', 'vram_override'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
@@ -1121,6 +1124,16 @@ class Api:
         # The name of the card the game picks (Vulkan), the one the size belongs to.
         return (info['name'] if info['source'] == 'vulkan' and info['name'] else name, mb or 0)
 
+    def _xess_select(self, item):
+        """OWL: "Intel XeSS" greyed out with the reason while Intel's libxess.dll is not in the XeSS folder
+        (kzsf_xess.py; nothing is downloaded), and the XeSS line under the upscaler help."""
+        c = self._core
+        state = c.kzsf_xess.status(c.kzsf_xess.folder(c.PORT_DIR, self._settings))
+        item['options'] = c.kzsf_xess.grey_options(item['options'], state, c.LANG)
+        item['help'] = (item.get('help') or '') + ' ' + c.kzsf_xess.text('help', c.LANG) + ' ' + \
+            c.kzsf_xess.describe(state, c.LANG) + '.'
+        return item
+
     def _suggested_method(self):
         """The upscaler Auto picks for this graphics card, as its menu label."""
         method = self._core.auto_preset(self._card())[1]
@@ -1175,6 +1188,7 @@ class Api:
                               sound_output='auto', light_strip='game',
                               light_strip_color=c.LAUNCHER_DEFAULTS['light_strip_color'],
                               quick_menu=True, quick_menu_hint=True, trophy_popups=True,
+                              owl_menu=c.LAUNCHER_DEFAULTS['owl_menu'],
                               **{k: c.LAUNCHER_DEFAULTS[k] for k in AIM_KEYS})
         c.save_launcher(self._settings)
         return self.get_state()
