@@ -684,11 +684,8 @@ MSYS2 CLANG64 with the packages in `packaging/windows/README.md`, then `bash bui
 Tested with clang 23.1.7 and CMake 4.5.1.
 
 ## Known issues
-- Frame generation (DLSS and FSR 3.1) adds no frames yet: it caps the game a little under half the
-  screen's refresh rate (58 FPS at 120 Hz), but no generated frame reaches the screen, so the game
-  runs slower than with it off. Seen at native 4K with DLSS on two RTX cards; turn frame generation
-  off until it is fixed (planned for OWL 1.3). Above 60 FPS, Killzone runs at its own frame rate:
-  there is no frame rate patch to apply (the old "120 FPS patch" line was a God of War III leftover).
+- Above 60 FPS, Killzone runs at its own frame rate: there is no frame rate patch to apply (the old "120 FPS
+  patch" line was a God of War III leftover). Frame generation works since 1.3.
 - Bullet holes don't stay on walls: the impact debris shows, the lasting marks don't. Still open in
   OWL 1.3.
 - EU copies (CUSA00002) may still close at the campaign start whatever the language. If yours does,
