@@ -214,7 +214,8 @@ WEB_TEXTS = {
         # The new look (web/app2.js, web/style2.css); "ui_" keys are its own.
         'ui_look': 'Aspecto del launcher', 'ui_look_labels': ['Clásico', 'Nuevo'],
         'ui_look_help': 'Nuevo: el diseño más simple (Jugar, Gráficos, Pantalla y sonido, Controles, Rendimiento, '
-                        'Ayuda). Clásico: el de OWL 1.3. Los dos cambian las mismas opciones.',
+                        'Ayuda). Clásico: el diseño anterior, con todo en su lugar de siempre. Los dos cambian las mismas opciones.',
+        'ui_classic_view': 'Vista clásica',
         'ui_nav_play': 'Jugar', 'ui_nav_display': 'Pantalla y sonido', 'ui_nav_perf': 'Rendimiento',
         'ui_nav_help': 'Ayuda y revisión', 'ui_nav_more': 'Más', 'ui_sec_sound_lang': 'Sonido e idioma',
         'ui_desc_graphics': 'Preset de calidad, escalado, generación de cuadros y opciones de imagen.',
@@ -407,7 +408,8 @@ WEB_TEXTS = {
         # The new look (web/app2.js, web/style2.css); "ui_" keys are its own.
         'ui_look': 'Launcher look', 'ui_look_labels': ['Classic', 'New'],
         'ui_look_help': 'New: the simpler layout (Play, Graphics, Display & sound, Controls, Performance, Help). '
-                        'Classic: the layout of OWL 1.3. Both change the same settings.',
+                        'Classic: the earlier layout, with everything where it always was. Both change the same settings.',
+        'ui_classic_view': 'Classic view',
         'ui_nav_play': 'Play', 'ui_nav_display': 'Display & sound', 'ui_nav_perf': 'Performance',
         'ui_nav_help': 'Help & setup', 'ui_nav_more': 'More', 'ui_sec_sound_lang': 'Sound & language',
         'ui_desc_graphics': 'Quality preset, upscaling, frame generation and image options.',
@@ -438,9 +440,10 @@ WEB_TEXTS = {
 THEMES = {'vektan': '#0b0f13', 'helghast': '#070606'}
 # The launcher's look: 'classic' (web/app.js + style.css, OWL 1.3) or 'new' (web/app2.js + style2.css on the
 # same page, same calls, same settings). "launcher_ui" in user/launcher.json; KZSF_LAUNCHER_LOOK=new|classic
-# overrides it for one run, and so does ?ui=new|classic in the browser launcher's address.
+# overrides it for one run, and so does ?ui=new|classic in the browser launcher's address. The new look is the
+# default from OWL 1.3.0 on; "Classic view" at the bottom of its menu (or Advanced > Launcher look) goes back.
 LOOKS = ('classic', 'new')
-LOOK_DEFAULT = 'classic'
+LOOK_DEFAULT = 'new'
 BUTTON_GROUPS = (('grp_face', ('cross', 'circle', 'square', 'triangle')),
                  ('grp_shoulders', ('l1', 'r1', 'l2', 'r2', 'l3', 'r3')),
                  ('grp_menu', ('options', 'touchpad_left', 'touchpad_right')),

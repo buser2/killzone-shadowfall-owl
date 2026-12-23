@@ -18,9 +18,11 @@ function owlLayout(pages, T) {
   const game = sections('advanced').find(s => has(s, 'game_language'));
   const shaders = sections('advanced').find(s => has(s, 'precompile'));
   const maint = sections('advanced').find(s => has(s, 'shader_share', 'cache'));
+  // Storage (where the shader cache and the saves live, kzsf_paths.py): next to the cache, on Performance.
+  const storage = sections('advanced').find(s => has(s, 'paths'));
   const shareItems = maint ? maint.items.filter(i => i.key === 'shader_share' || i.type === 'cache') : [];
   const maintRest = maint ? maint.items.filter(i => !shareItems.includes(i)) : [];
-  const moved = new Set([game, shaders, maint].filter(Boolean));
+  const moved = new Set([game, shaders, maint, storage].filter(Boolean));
 
   const page = (id, extra) => src[id] ? { ...src[id], ...extra } : null;
   const perfSections = [];
@@ -28,6 +30,7 @@ function owlLayout(pages, T) {
   if (shaders || shareItems.length) {
     perfSections.push({ ...(shaders || { title: T('sec_shaders') }), items: [...((shaders && shaders.items) || []), ...shareItems] });
   }
+  if (storage) perfSections.push(storage);
   const advancedSections = sections('advanced').filter(s => !moved.has(s));
   if (maint && maintRest.length) advancedSections.push({ ...maint, items: maintRest });
 

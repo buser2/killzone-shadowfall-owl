@@ -79,9 +79,9 @@ class PageBase(unittest.TestCase):
 
 
 class LookSettingTests(PageBase):
-    def test_classic_by_default_and_nothing_saved_for_it(self):
+    def test_new_by_default_and_nothing_saved_for_it(self):
         state = self.api().get_state()
-        self.assertEqual(state['values']['launcher_ui'], 'classic')
+        self.assertEqual(state['values']['launcher_ui'], 'new')
         self.assertEqual(state['look_env'], '')
         self.assertNotIn('launcher_ui', self.saved())
 
@@ -90,12 +90,21 @@ class LookSettingTests(PageBase):
         self.assertEqual(api.set('launcher_ui', 'new'), 'new')
         self.assertEqual(self.saved()['launcher_ui'], 'new')
         self.assertEqual(api.get_state()['values']['launcher_ui'], 'new')
-        self.assertEqual(api.set('launcher_ui', '<script>'), 'classic')
+        self.assertEqual(api.set('launcher_ui', 'classic'), 'classic')
         self.assertEqual(self.saved()['launcher_ui'], 'classic')
+        self.assertEqual(api.get_state()['values']['launcher_ui'], 'classic')
+        self.assertEqual(api.set('launcher_ui', '<script>'), 'new')
+        self.assertEqual(self.saved()['launcher_ui'], 'new')
 
-    def test_a_broken_saved_value_reads_classic(self):
+    def test_a_broken_saved_value_reads_the_default(self):
         core.LAUNCHER_FILE.write_text(json.dumps({'launcher_ui': 'neon'}), encoding='utf-8')
-        self.assertEqual(self.api().get_state()['values']['launcher_ui'], 'classic')
+        self.assertEqual(self.api().get_state()['values']['launcher_ui'], 'new')
+
+    def test_one_click_classic_view(self):
+        js = (WEB / 'app2.js').read_text(encoding='utf-8')
+        self.assertIn("setValue('launcher_ui', 'classic')", js)
+        for lang in ('en', 'es'):
+            self.assertTrue(kzsf_web.WEB_TEXTS[lang]['ui_classic_view'])
 
     def test_the_environment_overrides_for_one_run(self):
         with mock.patch.dict('os.environ', {'KZSF_LAUNCHER_LOOK': ' New '}):
@@ -207,6 +216,8 @@ process.stdin.on('data', d => data += d).on('end', () => {
         self.assertIn('precompile', pages['performance'])
         self.assertIn('shader_share', pages['performance'])
         self.assertIn('cache', pages['performance'])
+        self.assertIn('paths', pages['performance'])   # Storage (kzsf_paths): next to the shader cache
+        self.assertNotIn('paths', pages['advanced'])
         self.assertIn('game_language', pages['display'])
         self.assertIn('sound_output', pages['display'])
         self.assertNotIn('vram_budget', pages['graphics'])

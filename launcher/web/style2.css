@@ -227,6 +227,37 @@ select option.vram-warn { color: #ffa197; }
 .btn.danger:hover { background: var(--error-soft); border-color: rgba(240, 118, 118, 0.3); }
 .btn[disabled], .btn:disabled { opacity: .45; cursor: not-allowed; filter: none; }
 .status-chip { font-size: 12.5px; color: var(--text-2); }
+/* The reason under a greyed-out or tight choice (app.js row(): div.vram-why) */
+.vram-why { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: 12px; line-height: 1.4; color: var(--warn); }
+.vram-why::before { content: "\24D8"; }
+/* Storage rows (kzsf_paths.py) */
+.progress { flex: 1 1 160px; min-width: 120px; height: 8px; border-radius: 4px; background: var(--field); overflow: hidden; }
+.progress-bar { height: 100%; background: var(--accent); transition: width .2s; }
+.paths-line { font-size: 12px; color: var(--text-2); }
+.paths-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+/* Controller picture (web/pads.js) */
+.padcard { margin-bottom: 18px; }
+.padcard .card-head { display: flex; align-items: center; gap: 12px; }
+.padcard .card-title { flex: 1; }
+.padpick { width: 220px; }
+.padpic { padding: 4px 20px 0; }
+.padpic svg { display: block; width: 100%; max-width: 640px; height: auto; margin: 0 auto; }
+.padpic .btn { cursor: default; }
+.padpic .btn.hl .cap, .padpic .btn.hl .sh, .padpic .btn.hl .tp, .padpic .btn.hl .rear { fill: var(--accent); stroke: var(--text); }
+.padpic .btn.hl .lbl, .padpic .btn.hl text { fill: var(--accent-ink) !important; }
+.padpic .btn.hl .sym { stroke: var(--accent-ink) !important; }
+.padnote { padding: 8px 20px 16px; color: var(--text-2); font-size: 12.5px; }
+.bind.lit { background: var(--accent-soft); }
+/* Create support file (kzsf_support.py) */
+.modal:has(.support-dialog) { width: min(680px, calc(100vw - 40px)); max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
+.modal:has(.support-dialog) > p { overflow-y: auto; min-height: 0; margin-bottom: 16px; white-space: normal; }
+.support-dialog p { margin: 0 0 12px; white-space: normal; }
+.support-list-title { margin: 6px 0; }
+.support-list { margin: 0 0 12px; padding-left: 20px; font-size: 12.5px; color: var(--text-2); }
+.support-list li { margin-bottom: 3px; }
+.support-list b { color: var(--text); font-weight: 600; }
+.support-list.missing { color: var(--warn); }
+.support-steps { white-space: pre-line; font-size: 13px; margin-bottom: 4px; }
 .status-chip.ok { color: var(--ok); }
 .status-chip.error { color: var(--error); }
 

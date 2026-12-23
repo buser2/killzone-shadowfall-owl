@@ -19,7 +19,7 @@ function lookQuery() {
 }
 
 function look() {
-  return lookQuery() || (S && S.look_env) || (S && S.values && S.values.launcher_ui) || 'classic';
+  return lookQuery() || (S && S.look_env) || (S && S.values && S.values.launcher_ui) || 'new';
 }
 
 function isNewLook() { return !!S && look() === 'new'; }
@@ -71,6 +71,9 @@ function renderNew() {
         h(`button${theme() === id ? '.active' : ''}`, { title: name, 'aria-pressed': String(theme() === id), onclick: () => setTheme(id) },
           h(`span.swatch.${id}`), h('span.seg-label', name)))),
       h('button.link', { title: T('donate'), onclick: () => api().open_url('donate') }, icon('heart'), h('span', T('donate'))),
+      // One click back to the earlier layout (the same settings; Advanced > Launcher look brings this one back).
+      h('button.link.classic-view', { title: T('ui_look_help'), onclick: () => setValue('launcher_ui', 'classic') },
+        icon('reset'), h('span', T('ui_classic_view'))),
       h('div.version', h('b', `OWL ${S.owl_version || ''}`), h('span.by', ` by ${S.owl_author || 'Buser'}`), h('br'),
         h('span.based', `based on Lesca's port v${S.version}`))));
   const main = h('main.main', h('div.scroll'), h('footer.actionbar'));
@@ -133,23 +136,12 @@ function renderPageNew() {
     n.classList.toggle('active', on);
     if (on) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current');
   });
-  showReasons(content);
   dropEchoTitles(content);
   renderBar();
   if (focusAt >= 0) {
     const el = focusables()[focusAt];
     if (el) el.focus({ preventScroll: true });
   }
-}
-
-// A greyed (or tight) choice that is the saved one: its reason as a line under the label, not only as a tooltip.
-function showReasons(root) {
-  root.querySelectorAll('.row').forEach(row => {
-    const sel = row.querySelector('.select select');
-    if (!sel || !sel.title || row.querySelector('.why')) return;
-    const label = row.firstElementChild;
-    if (label) label.append(h('div.why', icon('info'), h('span', sel.title)));
-  });
 }
 
 // -- play bar and status ---------------------------------------------------------------------------------
@@ -276,7 +268,7 @@ function helpNew() {
     dlc.querySelector('.game-state > div').append(fold);
   }
   return [
-    h('h2.section-title', T('health_nav')), healthNew(),
+    h('h2.section-title', T('health_nav')), healthNew(), supportCard(),
     h('h2.section-title', T('ui_game_files')), folderCardNew(), dlc,
     h('h2.section-title', T('ui_tools')),
     h('section.card', h('div.quick',
