@@ -241,6 +241,11 @@ TEXTS = {
         'owl_menu_help': 'Agrega una pestaña OWL a las Opciones del propio juego (menú principal y pausa): los '
                          'ajustes principales de OWL y Revisar mi equipo, con el mando o el teclado. Se aplica '
                          'al volver a iniciar el juego.',
+        'third_person': 'Cámara en tercera persona (experimental)',
+        'third_person_help': 'Muestra a Lucas desde detrás del hombro en vez de por sus ojos. Al apuntar con la '
+                             'mira, en las escenas y con la cámara libre vuelve a primera persona. La cámara no '
+                             'se detiene en las paredes: en sitios estrechos puede verse a través de ellas. Se '
+                             'aplica al volver a iniciar el juego.',
         'trophy_popups': 'Aviso al ganar un trofeo',
         'menu_combo': 'Botones que abren el menú del port',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'Ninguno (solo Insert)'],
@@ -558,6 +563,11 @@ TEXTS = {
         'owl_menu_help': 'Adds an OWL tab to the game\'s own Options (main menu and pause menu): the main OWL '
                          'settings and Check my setup, with the controller or the keyboard. Applies the next '
                          'time the game starts.',
+        'third_person': 'Third-person camera (experimental)',
+        'third_person_help': 'Shows Lucas from over his shoulder instead of through his eyes. Aiming down the '
+                             'sights, cutscenes and the free camera go back to first person. The camera does not '
+                             'stop at walls, so in tight spaces you may see through them. Applies the next time '
+                             'the game starts.',
         'trophy_popups': 'Trophy pop-ups',
         'menu_combo': 'Buttons that open the port menu',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'None (Insert only)'],
@@ -1144,7 +1154,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_look_ramp': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
-                     'owl_menu': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'owl_menu': False, 'third_person': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
                      'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
@@ -1411,6 +1421,7 @@ SHARED_SETTINGS = {
     'quick_menu': (bool, lambda v: '1' if v else '0'),
     'quick_menu_hint': (bool, lambda v: '1' if v else '0'),
     'owl_menu': (bool, lambda v: '1' if v else '0'),  # the OWL tab in the game's Options (runtime_owl_menu.c)
+    'third_person': (bool, lambda v: '1' if v else '0'),  # experimental camera (src/thirdperson_hook.h)
     'trophy_popups': (bool, lambda v: '1' if v else '0'),
     'menu_combo': (int, lambda v: str(max(0, min(3, int(v))))),
     'prompt_style': (int, lambda v: str(int(v))),

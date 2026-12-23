@@ -265,6 +265,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.menu_combo = std::clamp(i, 0, 3);
     } else if (key == "owl_menu") {
         v.owl_menu = i ? 1 : 0;
+    } else if (key == "third_person") {
+        v.third_person = i ? 1 : 0;
     } else if (key == "motion_blur") {
         v.motion_blur = value.empty() || i != 0;
     } else if (key == "depth_of_field") {
@@ -375,7 +377,7 @@ void Load() {
         {"GOW3_GYRO_AIM", "gyro_aim"},              {"GOW3_GYRO_SENS", "gyro_sens"},
         {"GOW3_GYRO_INVERT", "gyro_invert"},
         {"GOW3_QUICK_MENU_HINT", "quick_menu_hint"},  {"GOW3_MENU_COMBO", "menu_combo"},
-        {"GOW3_OWL_MENU", "owl_menu"},
+        {"GOW3_OWL_MENU", "owl_menu"},                {"GOW3_THIRD_PERSON", "third_person"},
         {"GOW3_MOTION_BLUR", "motion_blur"},          {"GOW3_DEPTH_OF_FIELD", "depth_of_field"},
         {"GOW3_BLOOM", "bloom"},                      {"GOW3_FILM_GRAIN", "film_grain"},
         {"GOW3_CAMERA_SHAKE", "camera_shake"},        {"GOW3_UPSCALE_QUALITY", "upscale_quality"},
@@ -626,6 +628,7 @@ void SaveKnown() {
     std::fprintf(file, "texture_pack=%d\n", v.texture_pack.load());
     std::fprintf(file, "adaptive_triggers=%d\n", v.adaptive_triggers.load());
     std::fprintf(file, "owl_menu=%d\n", v.owl_menu.load());
+    std::fprintf(file, "third_person=%d\n", v.third_person.load());
     std::fprintf(file, "adaptive_trigger_style=%s\nplayer_lights=%s\n",
                  TriggerStyleNames[std::clamp(v.adaptive_trigger_style.load(), 0, TriggerStyleCount - 1)],
                  PlayerLightsNames[std::clamp(v.player_lights.load(), 0, PlayerLightsCount - 1)]);

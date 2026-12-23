@@ -747,6 +747,7 @@ class Api:
                     toggle('quick_menu', 'quick_menu'),
                     toggle('quick_menu_hint', 'quick_menu_hint'),
                     toggle('owl_menu', 'owl_menu', 'owl_menu_help'),
+                    toggle('third_person', 'third_person', 'third_person_help'),
                     toggle('trophy_popups', 'trophy_popups'),
                     select('menu_combo', 'menu_combo', [0, 1, 2, 3], t('menu_combos')),
                     {'type': 'help', 'help': t('quick_menu_help')},
@@ -851,7 +852,7 @@ class Api:
                     'mouse_look_ramp', 'mouse_aim_assist', 'mouse_ads', 'mouse_sprint_turn',
                     'pad_look_ramp', 'pad_aim_assist', 'pad_ads', 'pad_sprint_turn',
                     'pad_speaker', 'music_volume', 'sound_output', 'quick_menu', 'quick_menu_hint', 'trophy_popups', 'prompt_style', 'upscale_quality',
-                    'owl_menu', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
+                    'owl_menu', 'third_person', 'check_updates', 'game_language', 'menu_combo', 'graphics_preset', 'overlays_off',
                     'launcher_browser', 'vram_override'):
             values[key] = s.get(key, c.LAUNCHER_DEFAULTS.get(key))
         values['window_size'] = s.get('window_size') if s.get('window_size') in c.WINDOW_SIZES else '1920x1080'
@@ -1204,6 +1205,7 @@ class Api:
                               light_strip_color=c.LAUNCHER_DEFAULTS['light_strip_color'],
                               quick_menu=True, quick_menu_hint=True, trophy_popups=True,
                               owl_menu=c.LAUNCHER_DEFAULTS['owl_menu'],
+                              third_person=c.LAUNCHER_DEFAULTS['third_person'],
                               **{k: c.LAUNCHER_DEFAULTS[k] for k in AIM_KEYS})
         c.save_launcher(self._settings)
         return self.get_state()

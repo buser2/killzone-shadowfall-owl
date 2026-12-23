@@ -231,6 +231,7 @@ process.stdin.on('data', d => data += d).on('end', () => {
         self.assertIn('paths', pages['performance'])   # Storage (kzsf_paths): next to the shader cache
         self.assertNotIn('paths', pages['advanced'])
         self.assertIn('owl_menu', pages['controls'])   # the in-game OWL tab toggle (owl-1.3 bc2b4ce)
+        self.assertIn('third_person', pages['controls'])  # experimental third-person camera (B20)
         self.assertIn('res_method', pages['graphics'])  # its XeSS choice greyed by kzsf_web._xess_select
         self.assertIn('game_language', pages['display'])
         self.assertIn('sound_output', pages['display'])

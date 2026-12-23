@@ -455,6 +455,10 @@ extern "C" int gow3gpu_owl_menu_enabled(void) {
     return Gow3Settings::Get().owl_menu.load() ? 1 : 0;
 }
 
+extern "C" int gow3gpu_third_person_enabled(void) {
+    return Gow3Settings::Get().third_person.load() ? 1 : 0;
+}
+
 extern "C" void gow3gpu_owl_page_open(int page) {
     Gow3Overlay::OpenOwlPage(page);
 }

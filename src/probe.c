@@ -20,6 +20,7 @@
 #include "prompt_hook.h"
 #include "pad_family.h"
 #include "free_camera_hook.h"
+#include "thirdperson_hook.h"
 #include "gpu/gow3gpu.h"
 #if !defined(__x86_64__) || !defined(__GNUC__)
 #error This prototype requires x86-64 GCC or Clang (including MinGW).
@@ -1023,8 +1024,41 @@ static void photo_mode_set(int on) {
     }
     photo.on = on;
 }
+/* Experimental third person (src/thirdperson_hook.h): nothing is installed unless
+ * GOW3_THIRD_PERSON or GOW3_THIRD_PERSON_FILE is set. */
+static Gow3ThirdPersonSettings third_person;
+static Gow3ThirdPersonState third_person_state = {.reason = -1};
+static Gow3ThirdPersonCell *third_person_cell;
+static void third_person_visit(uintptr_t view, float *pose, uintptr_t camera, int free_cam, float seconds) {
+    if (!third_person_cell) return;
+    gow3_third_person_poll(&third_person_state, &third_person, seconds);
+    third_person_cell->force = (uint8_t)gow3_third_person_step(
+        &third_person_state, &third_person, third_person.wanted, view, pose, gow3_third_person_zoom(camera),
+        third_person_cell->first_person, free_cam, seconds);
+    if (third_person.diag) { /* once a second: site calls/true answers, camera and view floats */
+        static float clock;
+        static uint32_t calls[GOW3_THIRD_PERSON_SITES], plays[GOW3_THIRD_PERSON_SITES];
+        if ((clock += seconds) >= 1.f) {
+            uint32_t c[GOW3_THIRD_PERSON_SITES], t[GOW3_THIRD_PERSON_SITES];
+            for (int i = 0; i < GOW3_THIRD_PERSON_SITES; ++i) {
+                c[i] = third_person_cell->calls[i] - calls[i]; calls[i] += c[i];
+                t[i] = third_person_cell->plays[i] - plays[i]; plays[i] += t[i];
+            }
+            float cam[8] = {0}, v[8] = {0};
+            if (camera >= 0x10000) memcpy(cam, (const void *)(camera + 0x1c8), sizeof(cam));
+            memcpy(v, (const void *)(view + 0x60), sizeof(v));
+            printf("Third person diag: %.1fs calls %u/%u/%u first-person %u/%u/%u reason %d weight %.2f force %d | camera+1c8"
+                   " %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f | view+60 %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\n",
+                   clock, c[0], c[1], c[2], t[0], t[1], t[2], third_person_state.reason, third_person_state.weight,
+                   third_person_cell->force, cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], cam[6], cam[7], v[0], v[1],
+                   v[2], v[3], v[4], v[5], v[6], v[7]);
+            clock = 0;
+        }
+    }
+}
 static LARGE_INTEGER free_camera_time;
-static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh) {
+/* camera: 0xd92a00's first argument, passed only through the third-person trampoline. */
+static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh, uintptr_t camera) {
     float move[3], look[4], speed;
     unsigned keys;
     const int input = runtime_pad_free_camera_input(move, look, &speed, &keys);
@@ -1101,6 +1135,7 @@ static ABI void free_camera_visit(uintptr_t view, uintptr_t refresh) {
             if (flag) *flag = 0;
         }
     }
+    third_person_visit(view, pose, camera, free_camera.active || photo.on, seconds);
     runtime_pad_free_camera(free_camera.active);
     ((ABI void (*)(uintptr_t))refresh)(view);
 }
@@ -1171,6 +1206,47 @@ static void music_volume_start(void) {
 #endif
 }
 
+#ifdef _WIN32
+/* The three model-view sites (src/thirdperson_hook.h) and the visit trampoline; returns the
+ * visit the free camera's stub calls (the plain visit when third person is unavailable). */
+static uintptr_t install_third_person(Segment *segments, uint64_t count, uint64_t size, uintptr_t visit) {
+    uint64_t at[GOW3_THIRD_PERSON_SITES];
+    for (unsigned i = 0; i < GOW3_THIRD_PERSON_SITES; ++i) {
+        at[i] = gow3_signature_find(image, size, &gow3_third_person_sites[i]);
+        if (at[i] == UINT64_MAX || !mapped(segments, count, at[i], GOW3_THIRD_PERSON_LENGTH) ||
+            !gow3_third_person_site_ok(image + at[i])) {
+            printf("Third person: unavailable (model view code %u not found in this eboot.bin)\n", i);
+            return visit;
+        }
+    }
+    Gow3ThirdPersonCell *cell = hook_page();
+    memset(cell, 0, sizeof(*cell));
+    unsigned char *stub = hook_page();
+    for (unsigned i = 0; i < GOW3_THIRD_PERSON_SITES; ++i) {
+        unsigned char *own = stub + i * GOW3_THIRD_PERSON_STUB;
+        const int64_t jump = (int64_t)(uintptr_t)own - (int64_t)(uintptr_t)(image + at[i] + 5);
+        if (jump < INT32_MIN || jump > INT32_MAX ||
+            !gow3_third_person_build_stub(own, (uintptr_t)own, image + at[i], cell,
+                                          (uintptr_t)(image + at[i] + GOW3_THIRD_PERSON_LENGTH), (int)i)) {
+            printf("Third person: unavailable (stub outside relative range)\n");
+            return visit;
+        }
+    }
+    unsigned char *trampoline = stub + GOW3_THIRD_PERSON_SITES * GOW3_THIRD_PERSON_STUB;
+    gow3_third_person_build_trampoline(trampoline, visit);
+    protect(stub, page_size, 5);
+    for (unsigned i = 0; i < GOW3_THIRD_PERSON_SITES; ++i)
+        install_jump(at[i], GOW3_THIRD_PERSON_LENGTH, stub + i * GOW3_THIRD_PERSON_STUB);
+    third_person_cell = cell;
+    printf("Third person: EXPERIMENTAL, %s%s%s; boom %.2f m back, %.2f m up, %.2f m %s, aim meets at %.0f m; "
+           "model views at image+0x%" PRIx64 ", 0x%" PRIx64 ", 0x%" PRIx64 "\n",
+           third_person.wanted ? "on" : "off", third_person.file ? ", switch file " : "",
+           third_person.file ? third_person.file : "", third_person.distance, third_person.height,
+           fabsf(third_person.side), third_person.side < 0 ? "left" : "right", third_person.converge, at[0], at[1], at[2]);
+    return (uintptr_t)trampoline;
+}
+#endif
+
 static void install_free_camera(Segment *segments, uint64_t count, uint64_t size) {
 #ifdef _WIN32
     {   /* Photo mode's time scale: GetGameTimeScale's body. */
@@ -1188,8 +1264,12 @@ static void install_free_camera(Segment *segments, uint64_t count, uint64_t size
         printf("Free camera: unavailable (camera code not found in this eboot.bin)\n");
         return;
     }
+    uintptr_t visit = (uintptr_t)free_camera_visit;
+    int wanted = gow3_third_person_settings(&third_person);
+    if (gow3gpu_third_person_enabled()) third_person.wanted = wanted = 1;  /* the launcher's toggle */
+    if (wanted) visit = install_third_person(segments, count, size, visit);
     unsigned char *stub = hook_page();
-    if (!gow3_free_camera_build_stub(stub, (uintptr_t)stub, (uintptr_t)free_camera_visit,
+    if (!gow3_free_camera_build_stub(stub, (uintptr_t)stub, visit,
                                      (uintptr_t)(image + at + GOW3_FREE_CAMERA_LENGTH))) {
         printf("Free camera: unavailable (stub outside relative range)\n");
         return;
