@@ -294,12 +294,16 @@ int runtime_owl_menu_redirect(const char *guest, char *host, size_t size) {
     for (size_t i = 0; i < sizeof(owl_files) / sizeof(*owl_files); ++i) {
         OwlPatched *f = &owl_files[i];
         if (strcmp(view, f->suffix)) continue;
+        /* The game also looks the name up where there is no such file (its patch folder first):
+         * leave those lookups alone, and patch from the first copy that exists. */
+        struct stat st;
+        if (stat(host, &st) != 0 || !S_ISREG(st.st_mode)) return 0;
         pthread_mutex_lock(&owl_lock);
-        if (!f->done) {
+        char *original = f->done ? NULL : read_file(host);
+        if (!f->done && original) {
             f->done = 1;
             const char *problem = "cannot read the game's file";
-            char *original = read_file(host);
-            char *patched = original ? owl_menu_patch(original, &problem) : NULL;
+            char *patched = owl_menu_patch(original, &problem);
             if (patched) {
                 char dir[900];
                 owl_dir(dir, sizeof(dir));

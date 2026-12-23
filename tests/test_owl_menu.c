@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  * The OWL-tab recipe (src/runtime_owl_menu.c) on sample menus and, when GOW3_GAME_DIR (or the
  * default folder) holds the game, on the player's own options.gum and mainsettings.gum (read only).
- * Build: clang -std=c11 -Wall -Wextra -Werror -Isrc tests/test_owl_menu.c -o out/owl-menu-test */
+ * Build: clang -std=c11 -Wall -Wextra -Werror -Isrc tests/test_owl_menu.c -o out/owl-menu-test -lpthread */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -124,6 +124,20 @@ int main(void) {
         if (!text) { printf("skip %s (no game files)\n", files[i]); continue; }
         check_patched(files[i], text);
         free(text);
+        /* The file layer: a lookup of a copy that does not exist (the game probing its patch
+         * folder first) leaves that path alone and does not stop the real file from getting the
+         * tab afterwards (it used to: the tab never showed in the main menu Settings). */
+        char guest[1024], host[1024];
+        snprintf(guest, sizeof(guest), "/app0/localcachepink/%s", files[i]);
+        snprintf(host, sizeof(host), "%s/no-such-folder/%s", game, files[i]);
+        CHECK(runtime_owl_menu_redirect(guest, host, sizeof(host)) == 0);
+        CHECK(strstr(host, "no-such-folder") != NULL);
+        snprintf(guest, sizeof(guest), "/app0/%s", files[i]);
+        CHECK(runtime_owl_menu_redirect(guest, path, sizeof(path)) == 1);
+        CHECK(strstr(path, "owl-ui") != NULL);
+        char *served = slurp(path);
+        CHECK(served && count(served, "OWL") > 0);
+        free(served);
     }
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     puts("owl menu test: all passed");
