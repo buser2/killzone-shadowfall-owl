@@ -85,16 +85,16 @@ int main() {
         Fn run = reinterpret_cast<Fn>(wrapper);
         const uint32_t before = cell->first_person;
         cell->force = 0;
-        answer = 1;
-        assert(run(object) == 1 && cell->first_person == before + 1);  // first person, counted
         answer = 0;
-        assert(run(object) == 0 && cell->first_person == before + 1);  // world view, not counted
+        assert(run(object) == 0 && cell->first_person == before + 1);  // first-person play, counted
+        answer = 1;
+        assert(run(object) == 1 && cell->first_person == before + 1);  // the game's own detached view
         cell->force = 1;
-        answer = 1;
-        assert(run(object) == 0 && cell->first_person == before + 2);  // forced: "not first person"
         answer = 0;
-        assert(run(object) == 0);
-        assert(cell->calls[i] == 4 && cell->trues[i] == 2);  // per site: every call, the true answers
+        assert(run(object) == 1 && cell->first_person == before + 2);  // forced "detached", still counted
+        answer = 1;
+        assert(run(object) == 1 && cell->first_person == before + 2);
+        assert(cell->calls[i] == 4 && cell->plays[i] == 2);  // per site: every call, the false answers
     }
     assert(queried == 12);  // the game's query always runs
 
@@ -107,11 +107,14 @@ int main() {
     assert(trampoline[0] == 0x4c && trampoline[1] == 0x89 && trampoline[2] == 0xf2 && target == visit &&
            trampoline[13] == 0xff && trampoline[14] == 0xe0);
 
-    // The zoom: [camera+0x1d4] / [camera+0x1d8].
+    // The zoom: [camera+0x1d0] (1 from the hip, 0.2 at full zoom).
     alignas(16) unsigned char camera[0x200] = {};
-    const float zoom[2] = {0.7f, 1.0f};
-    std::memcpy(camera + 0x1d4, zoom, 8);
+    float zoom = 0.7f;
+    std::memcpy(camera + 0x1d0, &zoom, 4);
     assert(std::fabs(gow3_third_person_zoom((uintptr_t)camera) - 0.7f) < 1e-6f);
+    zoom = NAN;
+    std::memcpy(camera + 0x1d0, &zoom, 4);
+    assert(gow3_third_person_zoom((uintptr_t)camera) == 1.f);
     assert(gow3_third_person_zoom(0) == 1.f);
 
     // The boom: facing +X (right -Y, up +Z), eye at (10,20,1.7).
@@ -142,7 +145,7 @@ int main() {
     std::memcpy(m, native, sizeof(m));
     assert(!gow3_third_person_pose(m, &s, 0.0f) && !std::memcmp(m, native, sizeof(m)));
 
-    // The gate: on only while the game answers "first person" (the count moves) and not aiming.
+    // The gate: on only while the game is in first-person play (the count moves) and not aiming.
     Gow3ThirdPersonState st = {};
     st.reason = -1;
     uint32_t count = 0;

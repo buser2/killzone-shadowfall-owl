@@ -18,11 +18,13 @@
 /* Killzone Shadow Fall CUSA00190 v01.81: every model component asks two virtual functions per
  * view whether it is drawn (0xa69c70 / 0xa69dc0 in the base vtable, 0xaa1b80 overrides the second
  * one and calls 0xa69d30 for first-person-only parts). Each asks the owning player's
- * [player+0x1d0] object "first-person view?" through "mov rdi,[reg+0x1d0]; mov rax,[rdi];
- * call [rax+0xc8]" (16 bytes): true hides the world body and shows the first-person arms and
- * weapon. The same query is used by ~40 other sites (gameplay, audio, animation), so only these
- * three call sites are redirected: the stub makes the call as the game did, counts the true
- * answers (the game is in first-person play) and, while third person is on, answers false. */
+ * [player+0x1d0] object "detached view?" through "mov rdi,[reg+0x1d0]; mov rax,[rdi];
+ * call [rax+0xc8]" (16 bytes). Measured in game (2026-12-23, GOW3_THIRD_PERSON_DIAG): in
+ * first-person play 0xa69cd6 and 0xa69dfc run once per frame each and the answer is always
+ * false; 0xa69d88 does not run. The same query is used by ~40 other sites (gameplay, audio,
+ * animation), so only these three call sites are redirected: the stub makes the call as the game
+ * did, counts the false answers (the game is in first-person play) and, while third person is on,
+ * answers true (0xa69c70 then hides the first-person arms, 0xa69dc0 draws the world body). */
 enum { GOW3_THIRD_PERSON_SITES = 3, GOW3_THIRD_PERSON_LENGTH = 16, GOW3_THIRD_PERSON_STUB = 64 };
 static const Gow3Signature gow3_third_person_sites[GOW3_THIRD_PERSON_SITES] = {
     /* 0xa69cd6 in 0xa69c70 */
@@ -33,13 +35,14 @@ static const Gow3Signature gow3_third_person_sites[GOW3_THIRD_PERSON_SITES] = {
     {"48 85 c0 74 18 48 8b b8 d0 01 00 00 48 8b 07 ff 90 c8 00 00 00 88 c1 30 c0 84 c9 74 02", 5},
 };
 
-/* Shared with the stubs: force (1 = answer "not first person"), the count of true answers, and
- * per site the calls and the true answers (GOW3_THIRD_PERSON_DIAG logs them once a second). */
+/* Shared with the stubs: force (1 = answer "detached"), the count of the game's own false answers
+ * (first-person play), and per site the calls and those false answers (GOW3_THIRD_PERSON_DIAG
+ * logs them once a second). */
 typedef struct {
     volatile uint8_t force;
     uint8_t pad[3];
     volatile uint32_t first_person;
-    volatile uint32_t calls[GOW3_THIRD_PERSON_SITES], trues[GOW3_THIRD_PERSON_SITES];
+    volatile uint32_t calls[GOW3_THIRD_PERSON_SITES], plays[GOW3_THIRD_PERSON_SITES];
 } Gow3ThirdPersonCell;
 
 /* The site's 16 bytes must be "mov rdi,[rbx|rax+0x1d0]; mov rax,[rdi]; call [rax+0xc8]". */
@@ -61,12 +64,12 @@ static inline unsigned gow3_third_person_build_stub(unsigned char *out, uintptr_
         0x49, 0xbb, 0, 0, 0, 0, 0, 0, 0, 0,       /* movabs r11,cell */
         0xf0, 0x41, 0xff, 0x43, 0,                /* lock inc dword [r11+calls[index]] */
         0x84, 0xc0,                               /* test al,al */
-        0x74, 0x0a,                               /* je +10 */
+        0x75, 0x0a,                               /* jne +10 (the game's own "detached": not counted) */
         0xf0, 0x41, 0xff, 0x43, 0x04,             /* lock inc dword [r11+4] */
-        0xf0, 0x41, 0xff, 0x43, 0,                /* lock inc dword [r11+trues[index]] */
+        0xf0, 0x41, 0xff, 0x43, 0,                /* lock inc dword [r11+plays[index]] */
         0x41, 0x80, 0x3b, 0x00,                   /* cmp byte [r11],0 */
         0x74, 0x02,                               /* je +2 */
-        0x31, 0xc0,                               /* xor eax,eax */
+        0xb0, 0x01,                               /* mov al,1 */
         0xe9, 0, 0, 0, 0};                        /* jmp resume */
     if (!gow3_third_person_site_ok(site) || index < 0 || index >= GOW3_THIRD_PERSON_SITES) return 0;
     const int64_t back = (int64_t)resume - (int64_t)(out_address + sizeof(code));
@@ -77,7 +80,7 @@ static inline unsigned gow3_third_person_build_stub(unsigned char *out, uintptr_
     memcpy(out, site, 7);
     memcpy(out + 18, &at, 8);
     out[30] = (unsigned char)(offsetof(Gow3ThirdPersonCell, calls) + 4 * index);
-    out[44] = (unsigned char)(offsetof(Gow3ThirdPersonCell, trues) + 4 * index);
+    out[44] = (unsigned char)(offsetof(Gow3ThirdPersonCell, plays) + 4 * index);
     memcpy(out + 54, &rel, 4);
     return sizeof(code);
 }
@@ -213,15 +216,15 @@ static inline int gow3_third_person_step(Gow3ThirdPersonState *st, const Gow3Thi
     return st->weight > 0.25f;
 }
 
-/* The player view's FOV update (0xd92f1b, src/mouse_hook.h) multiplies the FOV by
- * [camera+0x1d4] / [camera+0x1d8] and puts both back to 1 afterwards; a zoom curve (0xd95905)
- * writes them before, so at the visit they hold this frame's zoom. `camera` is 0xd92a00's first
- * argument, still in r14 at the visit (see the trampoline). */
+/* Aiming down sights: [camera+0x1d0] is 1 from the hip and goes down to 0.2 at full zoom
+ * (measured in game 2026-12-23, ch. 2.2 rifle: the view's FOV went 50.5 -> 40.6 degrees with it;
+ * [camera+0x1d4]/[camera+0x1d8] stayed 1 at the visit). `camera` is 0xd92a00's first argument,
+ * still in r14 at the visit (see the trampoline). */
 static inline float gow3_third_person_zoom(uintptr_t camera) {
     if (camera < 0x10000) return 1.f;
-    float z[2];
-    memcpy(z, (const void *)(camera + 0x1d4), sizeof(z));
-    return isfinite(z[0]) && isfinite(z[1]) && z[1] > 1e-4f ? z[0] / z[1] : 1.f;
+    float z;
+    memcpy(&z, (const void *)(camera + 0x1d0), sizeof(z));
+    return isfinite(z) && z > 0.f && z <= 2.f ? z : 1.f;
 }
 /* The free camera's stub calls visit(view, refresh): with third person on it calls this
  * trampoline instead, which adds r14 (the camera, untouched by the stub) as the third argument:
