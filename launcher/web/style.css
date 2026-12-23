@@ -166,6 +166,8 @@ select option.vram-warn { color: #ff9a8f; }
 .status-col .status { flex: none; }
 .warmup-note { margin-top: 4px; font-size: 12px; line-height: 1.35; color: #d9a35a; }
 .vram-note { margin-top: 5px; font-size: 12px; line-height: 1.35; color: #d9a35a; }
+.vram-why { margin-top: 5px; font-size: 12px; line-height: 1.35; color: #ffb4ab; }
+.vram-why::before { content: "\24D8\00A0"; }
 
 /* toggle */
 .switch { position: relative; width: 44px; height: 26px; flex: none; cursor: pointer; }

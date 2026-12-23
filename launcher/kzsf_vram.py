@@ -34,6 +34,18 @@ INTEGRATED_NAME = re.compile(r'\b(UHD|HD Graphics|Iris|Radeon\(TM\) Graphics|Rad
 _table = None
 
 
+def registry_mb(value):
+    """A graphics card's HardwareInformation.qwMemorySize / MemorySize in MB, as Windows drivers store it:
+    a number (REG_QWORD / REG_DWORD), little-endian bytes (REG_BINARY) or digits (REG_SZ); 0 otherwise."""
+    if isinstance(value, (bytes, bytearray)):
+        value = int.from_bytes(bytes(value[:8]), 'little')
+    elif isinstance(value, str):
+        value = int(value.strip()) if value.strip().isdigit() else 0
+    elif not isinstance(value, int):
+        return 0
+    return max(0, value) // (1 << 20)
+
+
 def load_table(path=None, fresh=False):
     """The tiers table (a dict); FALLBACK when the file is missing or not what it should be."""
     global _table

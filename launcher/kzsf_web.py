@@ -3,8 +3,8 @@
 
 kzsf_launcher.py keeps everything else (texts, options, game folder checks, starting the game,
 updates); this module only describes the pages and answers the page's calls (window.pywebview.api).
-WebView2 ships with Windows 10 (2021 updates) and 11; without it run() returns False and the Tk
-window opens instead.
+WebView2 ships with Windows 10 (2021 updates) and 11; without it run() returns False and the same
+page opens in the web browser instead (kzsf_browser.py; Lesca's Tk window is no longer shipped).
 
   python launcher/kzsf_web.py --preview out.html   the page with the current options and a dummy
                                                     api, to look at in a browser
@@ -83,6 +83,8 @@ WEB_TEXTS = {
         'online_net_lan': 'Sin Radmin VPN: solo red local · {ip}', 'online_net_none': 'Sin red virtual',
         'online_net_help': 'Instalá Radmin VPN (gratis). El host crea una red (Red → Crear red) y los demás se unen con su nombre y contraseña. Todos tienen que verse en la lista de Radmin. Tailscale y una red de casa también sirven.',
         'online_get_radmin': 'Descargar Radmin VPN',
+        'save_failed': 'No se pudo guardar el cambio: OWL no puede escribir su archivo de opciones (carpeta de solo '
+                       'lectura, o el antivirus u OneDrive lo tiene abierto). Probá de nuevo; si sigue, abrí «Revisar mi equipo».',
         'online_nickname': 'Tu apodo', 'online_nickname_help': 'De 3 a 16 letras, números, _ o -. Distinto para cada jugador de la sala.',
         'online_host': 'Crear sala', 'online_host_help': 'Esta PC es el servidor de la sala: tiene que quedar abierta mientras juegan. Si Windows pregunta por el firewall, permitilo en redes privadas.',
         'online_host_button': 'Crear sala',
@@ -248,6 +250,8 @@ WEB_TEXTS = {
         'online_net_lan': 'No Radmin VPN: home network only · {ip}', 'online_net_none': 'No virtual LAN',
         'online_net_help': "Install Radmin VPN (free). The host creates a network (Network → Create network) and the others join it with its name and password. Everyone must see each other in Radmin's list. Tailscale and a home network work too.",
         'online_get_radmin': 'Download Radmin VPN',
+        'save_failed': 'The change could not be saved: OWL cannot write its options file (a read-only folder, or '
+                       'the antivirus or OneDrive has it open). Try again; if it keeps failing, open Check my setup.',
         'online_nickname': 'Your nickname', 'online_nickname_help': '3 to 16 letters, digits, _ or -. A different one for each player in the room.',
         'online_host': 'Create a room', 'online_host_help': "This PC is the room's server: keep it open while you play. If Windows asks about the firewall, allow private networks.",
         'online_host_button': 'Create room',

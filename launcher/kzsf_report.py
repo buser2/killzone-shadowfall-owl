@@ -8,6 +8,7 @@ The benchmark reads the game's "FPS log:" lines (gpu/shim/gow3_overlay.cpp): one
 (FPS, average and 99th-percentile frame time, frames), only while the overlay is drawn (Show FPS
 on). No per-frame times are logged, so the 1% low is per 5 s window and there is no 0.1% low.
 """
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -36,8 +37,17 @@ SECRET = re.compile(
     r'''(?i)(?<![\w.-])([\w.-]*(?:token|passw(?:or)?d|pwd|secret|api[_-]?key|authorization|credential|cookie|'''
     r'''private[_-]?key|access[_-]?key|nickname|room[_-]?code)[\w.-]*["']?[ \t]*[:=][ \t]*)'''
     r'''("(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^\r\n,;}]+)''')
-# The folder under Users\, whoever's it is (also C:\\Users\\name in JSON, and forward slashes).
-USER_PATH = re.compile(r'''(?i)(\bUsers[\\/]+)(?!<user>|Public\b|Default\b|All Users\b)[^\\/\r\n"'<>|:*?]+''')
+# The folder under Users\, whoever's it is (also C:\\Users\\name in JSON, and forward slashes). A name with
+# accents written by json.dumps keeps its \u00e9 escapes inside the name.
+USER_PATH = re.compile(r'''(?i)(\bUsers[\\/]+)(?!<user>|Public\b|Default\b|All Users\b)(?:\\u[0-9a-f]{4}|[^\\/\r\n"'<>|:*?])+''')
+# OneDrive for work or school: the folder is named after the employer ("OneDrive - Contoso").
+ONEDRIVE_ORG = re.compile(r'''(?i)(OneDrive - )[^\\/\r\n"'<>|:*?]+''')
+# Network addresses: a home router, Radmin VPN (26.x) or Tailscale (100.x) address says who the player is.
+# Dotted numbers below 10.x stay (version numbers such as 1.3.0.0), and so do loopback addresses.
+IPV4 = re.compile(r'(?<![\w.])((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?!\w|\.\d)')
+IPV6_CANDIDATE = re.compile(r'(?<![\w:.])([0-9A-Fa-f:]{2,39}:[0-9A-Fa-f]{1,4})(%[\w.]+)?(?![\w:])')
+MAC = re.compile(r'(?<![\w:-])[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}(?![\w:-])')
+GPU_UUID = re.compile(r'(?i)\bGPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b')
 # Account and PC names that are also ordinary words: replaced in Users\ paths only.
 PLAIN_WORDS = {'admin', 'administrator', 'owner', 'user', 'users', 'game', 'games', 'gamer', 'gaming',
                'home', 'pc', 'windows', 'player', 'guest', 'public', 'default'}
@@ -54,20 +64,109 @@ def machine_names():
     return {n for n in (os.environ.get('COMPUTERNAME', ''), platform.node(), platform.node().split('.')[0]) if n}
 
 
+def _ipv4(match):
+    first = int(match[1].split('.', 1)[0])
+    return match[0] if first < 10 or first == 127 else '<ip>'
+
+
+def _ipv6(match):
+    try:
+        address = ipaddress.IPv6Address(match[1])
+    except ValueError:
+        return match[0]
+    return match[0] if address.is_loopback or address.is_unspecified else '<ip>'
+
+
+def home_outside_users(text):
+    """A profile folder that is not C:\\Users\\name (moved by the IT department, or another drive) reads
+    %USERPROFILE%; under Users\\ USER_PATH writes <user>."""
+    home = str(Path.home())
+    if len(home) > 3 and not re.search(r'(?i)[\\/]Users[\\/]', home):
+        for form in (home, home.replace('\\', '/'), home.replace('\\', '\\\\')):
+            text = re.sub(re.escape(form), lambda m: '%USERPROFILE%', text, flags=re.IGNORECASE)
+    return text
+
+
 def scrub(text, users=None, machines=None):
-    """text without the Windows user name, the machine name, e-mail addresses, tokens and passwords."""
+    """text without the Windows user name, the machine name, e-mail addresses, tokens and passwords, the
+    names of OneDrive business folders, network (IP and MAC) addresses and graphics card serials."""
     users = user_names() if users is None else users
     machines = machine_names() if machines is None else machines
+    text = home_outside_users(text)
     text = EMAIL.sub('<email>', text)
+    text = GPU_UUID.sub('GPU-<uuid>', text)
+    text = MAC.sub('<mac>', text)
+    text = IPV4.sub(_ipv4, text)
+    text = IPV6_CANDIDATE.sub(_ipv6, text)
     text = BEARER.sub('<redacted>', text)
     text = SECRET.sub(lambda m: m[1] + ('"<redacted>"' if m[2][:1] in '"\'' else '<redacted>'), text)
     text = USER_PATH.sub(lambda m: m[1] + '<user>', text)
+    text = ONEDRIVE_ORG.sub(lambda m: m[1] + '<org>', text)
     for names, mark in ((users, '<user>'), (machines, '<pc>')):
-        for name in sorted(names, key=len, reverse=True):
+        # also as json.dumps writes a name with accents (Jos\u00e9)
+        forms = {form for name in names for form in (name, json.dumps(name)[1:-1])}
+        for name in sorted(forms, key=len, reverse=True):
             if len(name) < 3 or name.lower() in PLAIN_WORDS:
                 continue
             text = re.sub(rf'(?i)(?<![^\W_]){re.escape(name)}(?![^\W_])', mark, text)
     return text
+
+
+# -- folder paths ---------------------------------------------------------------------------------
+# A game kept in D:\\Jan Lochra\\Games says who the player is as much as C:\\Users\\jan does
+# (owl-tools/research/AUDIT-1.3.md, C). The folders OWL knows read as placeholders, so a helper still sees
+# which folder a log line is about; every other absolute path keeps only its last part.
+
+PATH_CHAR = r'''[^\\/\r\n"'<>|:*?]'''
+ABSOLUTE_DIRS = re.compile(rf'(?<![\w<%])([A-Za-z]:)((?:[\\/]+{PATH_CHAR}+)+)(?=[\\/])')
+UNC_SHARE = re.compile(rf'(?<![\w\\])\\\\(?![?.]\\){PATH_CHAR}+\\{PATH_CHAR}+')
+# Folders that name no one: kept, so a helper sees a system DLL or an overlay's layer file.
+SYSTEM_DIRS = {'windows', 'program files', 'program files (x86)', 'programdata'}
+
+
+def folder_roots(core, settings=None):
+    """[(path, placeholder)] of the folders OWL knows, longest first (a DLC inside the game folder)."""
+    settings = settings or {}
+    dlc = settings.get('dlc_dirs') if isinstance(settings.get('dlc_dirs'), list) else []
+    pairs = [(getattr(core, 'PORT_DIR', None), '<OWL_DIR>'), (getattr(core, 'USER_DIR', None), '<USER_DIR>'),
+             (settings.get('game_dir'), '<GAME_DIR>'), (settings.get('update_dir'), '<UPDATE_DIR>')]
+    pairs += [(folder, f'<DLC_DIR_{i}>') for i, folder in enumerate(dlc, 1)]
+    roots = []
+    for path, label in pairs:
+        if isinstance(path, (str, Path)) and str(path).strip():
+            text = os.path.abspath(str(path)).rstrip('\\/')
+            if len(text) > 3 and text not in [r for r, _ in roots]:
+                roots.append((text, label))
+    return sorted(roots, key=lambda r: -len(r[0]))
+
+
+def replace_roots(text, roots):
+    for root, label in roots:
+        for form in {root, root.replace('\\', '/'), root.replace('\\', '\\\\')}:
+            text = re.sub(re.escape(form) + rf'(?!{PATH_CHAR})', lambda m: label, text, flags=re.IGNORECASE)
+    return text
+
+
+def _dirs(match):
+    parts = [p for p in re.split(r'[\\/]+', match[2]) if p]
+    first = parts[0].lower()
+    if first in SYSTEM_DIRS or (first == 'users' and len(parts) == 1):  # Users\<user>: scrub() did it
+        return match[0]
+    return '<path>'
+
+
+def scrub_paths(text, roots=()):
+    """Placeholders for the known folders, <path> for the folders of any other absolute path
+    (D:\\Jan\\Games\\x.log reads <path>\\x.log), \\\\<server>\\<share> for a network folder."""
+    text = replace_roots(text, roots)
+    text = ABSOLUTE_DIRS.sub(_dirs, text)
+    return UNC_SHARE.sub(lambda m: '\\\\<server>\\<share>', text)
+
+
+def scrub_all(text, roots=()):
+    """What goes into a file a player shares: the known folders first (a game folder under C:\\Users),
+    then scrub(), then every other absolute path."""
+    return scrub_paths(scrub(replace_roots(text, roots)), ())
 
 
 # -- this PC --------------------------------------------------------------------------------------
@@ -164,14 +263,14 @@ def _read(path):
     return data.decode('utf-8', errors='replace')
 
 
-def _scrubbed_file(path):
+def _scrubbed_file(path, roots=()):
     text = _read(path)
     if path.suffix == '.json':  # written unescaped again, so a name with accents is found
         try:
             text = json.dumps(json.loads(text), indent=2, ensure_ascii=False) + '\n'
         except ValueError:
             pass
-    return scrub(text)
+    return scrub_all(text, roots)
 
 
 def make_bug_report(core):
@@ -180,16 +279,20 @@ def make_bug_report(core):
     latest = next(iter(sessions(core)), None)
     files = [(f'logs/{latest.name}/{name}', latest / name) for name in ('game.log', 'errors.log')] if latest else []
     files += [(name, core.USER_DIR / name) for name in ('launcher.log', 'settings.ini', 'launcher.json')]
-    entries = [('system.txt', scrub(system_text(core)))]
+    try:
+        roots = folder_roots(core, core.load_launcher())
+    except Exception:  # noqa: BLE001  (a broken launcher.json: still the OWL folders, and every path is cut)
+        roots = folder_roots(core)
+    entries = [('system.txt', scrub_all(system_text(core), roots))]
     for name, path in files:
         if path.is_file() and not never_in_report(name) and not never_in_report(path):
-            entries.append((name, _scrubbed_file(path)))
+            entries.append((name, _scrubbed_file(path, roots)))
     if kzsf_health is not None:
         try:
             health = str(kzsf_health.report_text(core))
         except Exception as error:  # noqa: BLE001  (a broken check must not stop the report)
             health = f'The health check failed: {type(error).__name__}: {error}'
-        entries.append(('health.txt', scrub(health)))
+        entries.append(('health.txt', scrub_all(health, roots)))
     core.USER_DIR.mkdir(parents=True, exist_ok=True)
     target = core.USER_DIR / f"bug-report-{time.strftime('%Y-%m-%d_%H-%M-%S')}.zip"
     with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as z:

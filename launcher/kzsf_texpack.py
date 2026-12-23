@@ -11,12 +11,15 @@ Every step resumes where it stopped.
 """
 import functools
 import hashlib
+import http.client
 import re
 import shutil
 import subprocess
 import urllib.request
 import zipfile
 from pathlib import Path
+
+import kzsf_vram
 
 TEXCONV = ('https://github.com/microsoft/DirectXTex/releases/download/may2026/texconv.exe',
            'dcfdec10244e02cf5037fba089c55fb7e1326b1c8181742d77d15fa5cb5eef06')
@@ -49,19 +52,22 @@ def _download(url, sha256, dest, progress, stop):
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_suffix(dest.suffix + '.part')
     digest = hashlib.sha256()
-    with urllib.request.urlopen(url, timeout=60) as response, open(part, 'wb') as out:
-        total = int(response.headers.get('Content-Length') or 0)
-        done = 0
-        while True:
-            if stop.is_set():
-                raise Stopped()
-            chunk = response.read(1 << 20)
-            if not chunk:
-                break
-            out.write(chunk)
-            digest.update(chunk)
-            done += len(chunk)
-            progress(done, total)
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response, open(part, 'wb') as out:
+            total = int(response.headers.get('Content-Length') or 0)
+            done = 0
+            while True:
+                if stop.is_set():
+                    raise Stopped()
+                chunk = response.read(1 << 20)
+                if not chunk:
+                    break
+                out.write(chunk)
+                digest.update(chunk)
+                done += len(chunk)
+                progress(done, total)
+    except http.client.HTTPException as error:  # a connection cut mid-file (IncompleteRead) is not an OSError
+        raise OSError(f'{dest.name}: download interrupted ({type(error).__name__})') from error
     if digest.hexdigest() != sha256:
         part.unlink(missing_ok=True)
         raise OSError(f'{dest.name}: the download does not match the expected file')
@@ -187,7 +193,7 @@ def _vram_from_registry():
                 try:
                     with winreg.OpenKey(root, f'{i:04d}') as sub:
                         value, _ = winreg.QueryValueEx(sub, 'HardwareInformation.qwMemorySize')
-                        best = max(best, int(value) // (1 << 20))
+                        best = max(best, kzsf_vram.registry_mb(value))
                 except OSError:
                     continue
         return best
