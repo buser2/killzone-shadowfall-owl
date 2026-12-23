@@ -15,25 +15,44 @@ namespace Gow3FrameGen {
 /// (about 1 s at 60 FPS: one failed frame, a camera cut or a menu blip does not move the limit).
 inline constexpr unsigned EmptyFramesIdle = 60;
 
-/// Fed once per presented frame while frame generation is on (the presenter thread).
+/// Frames in a row with a generated frame before idle frame generation counts as live again.
+inline constexpr unsigned GeneratedFramesLive = 30;
+
+/// Fed once per presented frame while frame generation is on (the presenter thread). Live at the
+/// start; steady frame generation never leaves it.
 class Liveness {
 public:
     /// generated: frames made for this one; paused: a planned pause (the game above ~165 FPS),
     /// which is not a failure. Returns whether frame generation counts as making frames.
     bool Update(unsigned generated, bool paused) {
-        if (generated || paused) {
-            empty = 0;
-        } else if (empty < EmptyFramesIdle) {
-            ++empty;
+        if (live) {
+            if (generated || paused) {
+                empty = 0;
+            } else if (++empty >= EmptyFramesIdle) {
+                live = false;
+                made = 0;
+            }
+        } else if (generated) {
+            if (++made >= GeneratedFramesLive) {
+                live = true;
+                empty = 0;
+            }
+        } else if (!paused) {
+            made = 0;
         }
-        return Live();
+        // Idle, a pause is no sign of frames: going idle lifts the FPS limit, Unlimited lets the
+        // game run above 165 FPS, that pauses frame generation; counted as live, the limit came
+        // back, the game slowed and made nothing again (idle / live every 60 frames in menus).
+        return live;
     }
     bool Live() const {
-        return empty < EmptyFramesIdle;
+        return live;
     }
 
 private:
-    unsigned empty = 0;
+    bool live = true;
+    unsigned empty = 0; // frames in a row without a generated frame (while live)
+    unsigned made = 0;  // frames in a row with one (while idle)
 };
 
 /// Frames shown per game frame. on: frame generation chosen; live: Liveness::Live(); dlss: DLSS
