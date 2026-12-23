@@ -3154,9 +3154,18 @@ void OpenOwlPage(int page) {
 // GOW3_PAD_FILE presses while the OWL page is open (runtime_pad.c): the same keys a pad gives.
 void OwlPadFile(int bits) {
     static int last = 0;
+    static s64 seen_open = -1;
     std::scoped_lock lock{imgui_mutex};
     if (!initialized || owl_page < 0) {
         last = 0;
+        return;
+    }
+    // Buttons still held as the page opens belong to the press that opened it (the game's Cross
+    // on the OWL tab): only their release reaches the page, as with a pad (it used to change the
+    // focused row once per open).
+    if (seen_open != owl_opened_ms) {
+        seen_open = owl_opened_ms;
+        last = bits;
         return;
     }
     static constexpr struct { int bit; ImGuiKey key; } keys[] = {
