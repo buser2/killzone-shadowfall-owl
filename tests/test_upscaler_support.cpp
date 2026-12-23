@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
+#include <string>
 #include <unistd.h>
 #include "gow3_settings.h"
 #ifdef _WIN32
@@ -81,6 +82,21 @@ int main() {
     setenv("GOW3_RENDER_RES", "", 1);
     assert(!FixedRenderSession() && !ResolutionNeedsRestart());
     unsetenv("GOW3_RENDER_RES");
+    // OWL: XeSS is saved and read back by name, and falls back to FSR 3.1 without libxess.dll.
+    assert(std::string{UpscalerName(UpscalerXess)} == "xess");
+    s.upscaler = UpscalerXess;
+    Save();
+    s.upscaler = UpscalerOff;
+    Load();
+    assert(s.upscaler == UpscalerXess);
+    ConfigureXessSupport(true, nullptr);
+    assert(s.upscaler == UpscalerXess && s.xess_supported && !s.xess_problem.load());
+    ConfigureXessSupport(false, "libxess.dll is not in the XeSS folder");
+    assert(s.upscaler == UpscalerFsr3 && !s.xess_supported);
+    assert(std::string{s.xess_problem.load()} == "libxess.dll is not in the XeSS folder");
+    s.upscaler = UpscalerDlss; // another choice is left alone
+    ConfigureXessSupport(false, "");
+    assert(s.upscaler == UpscalerDlss && !s.xess_problem.load());
     std::remove(path);
     std::puts("Upscaler support: saved choices and FSR 3.1 fallback PASS");
 }

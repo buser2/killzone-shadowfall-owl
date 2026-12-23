@@ -34,6 +34,7 @@ import kzsf_paths
 import kzsf_report
 import kzsf_shaders
 import kzsf_trophy
+import kzsf_xess
 import kzsf_texpack
 import kzsf_undo
 import kzsf_update
@@ -72,6 +73,8 @@ LOGS_DIR = USER_DIR / 'logs'
 UPDATE_DIR = USER_DIR / 'update'
 # FSR 4 shaders, downloaded by the launcher (kzsf_fsr4.py); the game reads GOW3_FSR4_DIR.
 FSR4_DIR = PORT_DIR / 'fsr4_shaders'
+# Intel XeSS: the player's own libxess.dll in 'xess' next to the port, or the 'xess_dir' setting
+# (kzsf_xess.py); the game reads GOW3_XESS_DIR. Never in the release zip (Intel's licence).
 KEEP_LOGS = 10
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -218,6 +221,10 @@ TEXTS = {
                                'defecto con el mando.',
         'sprint_turn_help': '100 %: los giros más lentos del juego al esprintar.',
         'quick_menu': 'Mantener Select/Share: menú rápido', 'quick_menu_hint': 'Consejos al iniciar',
+        'owl_menu': 'Pestaña OWL en las Opciones del juego (experimental)',
+        'owl_menu_help': 'Agrega una pestaña OWL a las Opciones del propio juego (menú principal y pausa): los '
+                         'ajustes principales de OWL y Revisar mi equipo, con el mando o el teclado. Se aplica '
+                         'al volver a iniciar el juego.',
         'trophy_popups': 'Aviso al ganar un trofeo',
         'menu_combo': 'Botones que abren el menú del port',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'Ninguno (solo Insert)'],
@@ -515,6 +522,10 @@ TEXTS = {
                                'the controller.',
         'sprint_turn_help': '100%: the game\'s own, slower turns while sprinting.',
         'quick_menu': 'Hold Select/Share: quick menu', 'quick_menu_hint': 'Tips at startup',
+        'owl_menu': 'OWL tab in the game\'s Options (experimental)',
+        'owl_menu_help': 'Adds an OWL tab to the game\'s own Options (main menu and pause menu): the main OWL '
+                         'settings and Check my setup, with the controller or the keyboard. Applies the next '
+                         'time the game starts.',
         'trophy_popups': 'Trophy pop-ups',
         'menu_combo': 'Buttons that open the port menu',
         'menu_combos': ['R3 + L2', 'L3 + R3', 'Share + Options', 'None (Insert only)'],
@@ -1099,7 +1110,7 @@ LAUNCHER_DEFAULTS = {'game_dir': '', 'update_dir': '', 'dlc_dirs': [], 'language
                      'pad_look_ramp': True, 'pad_aim_assist': True, 'pad_ads': 100, 'pad_sprint_turn': 100,
                      'light_strip': 'game', 'light_strip_color': '200,30,20',
                      'pad_speaker': 100, 'music_volume': 100, 'sound_output': 'auto', 'fov': 100, 'quick_menu': True, 'quick_menu_hint': True,
-                     'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
+                     'owl_menu': False, 'trophy_popups': True, 'menu_combo': 0, 'prompt_style': 0, 'upscale_quality': 'native', 'game_language': 'auto',
                      'graphics_preset': 'custom', 'overlays_off': False, 'launcher_browser': False,
                      'frame_gen_multiplier': '2',
                      'cache_dir': '', 'save_dir': '',  # kzsf_paths: where the shader cache / the saves live ('' = default)
@@ -1112,7 +1123,7 @@ DISCORD_DETAILS = 'OWL by Buser'
 # The classic game resolution patch ('patch') was retired on 2026-12-10: it broke the HUD counters
 # and zoomed videos above 1080p; quality mode 'full' gives the same true-resolution scene through
 # the port. A saved 'patch' becomes 'dlss' (DLSS falls back to FSR 3.1 by itself without an RTX card).
-RES_METHODS = ('upscale', 'fsr4', 'dlss')
+RES_METHODS = ('upscale', 'fsr4', 'dlss', 'xess')
 # Sound output (src/runtime_audio.c): '7.1' is for Windows spatial sound on headphones.
 SOUND_OUTPUTS = ('auto', 'stereo', '7.1')
 
@@ -1180,9 +1191,13 @@ def is_radeon_rdna12(name):
 
 def fsr3_in_use(settings, graphics):
     """(upscaling, frame generation): whether the chosen options run FSR 3.1 in the game. DLSS and FSR 4
-    fall back to FSR 3.1 on a card that cannot run them, so only FSR 4 is not counted."""
+    fall back to FSR 3.1 on a card that cannot run them, so only FSR 4 is not counted. XeSS counts only
+    when its libxess.dll is missing (the game then takes FSR 3.1)."""
     frame_gen = settings.get('frame_gen') in ('fsr3', 'dlss')
-    upscaling = settings.get('res_method', 'upscale') in ('upscale', 'dlss') and (
+    fsr3_methods = ('upscale', 'dlss')
+    if settings.get('res_method') == 'xess' and not kzsf_xess.status(kzsf_xess.folder(PORT_DIR, settings))['ok']:
+        fsr3_methods = ('upscale', 'dlss', 'xess')
+    upscaling = settings.get('res_method', 'upscale') in fsr3_methods and (
         graphics.get('render_resolution', 'native') not in ('native', '720p')
         or settings.get('upscale_quality', 'native') != 'native')
     return upscaling, frame_gen
@@ -1357,6 +1372,7 @@ SHARED_SETTINGS = {
     'light_strip_color': (str, light_color),
     'quick_menu': (bool, lambda v: '1' if v else '0'),
     'quick_menu_hint': (bool, lambda v: '1' if v else '0'),
+    'owl_menu': (bool, lambda v: '1' if v else '0'),  # the OWL tab in the game's Options (runtime_owl_menu.c)
     'trophy_popups': (bool, lambda v: '1' if v else '0'),
     'menu_combo': (int, lambda v: str(max(0, min(3, int(v))))),
     'prompt_style': (int, lambda v: str(int(v))),
@@ -1758,10 +1774,17 @@ def game_env(settings, graphics, needs_update):
         output, native_aa = ultrawide, False
         method = method if method != 'patch' else 'upscale'
         render = ultrawide_scene(ultrawide, quality)
+    # The game looks for XeSS only when this names its folder: set below for XeSS alone.
+    env.pop('GOW3_XESS_DIR', None)
     if output and (method != 'patch' or native_aa):
         # DLSS falls back to FSR 3.1 by itself when the card or the DLLs cannot run it.
         # FSR 4 falls back to FSR 3.1 the same way (no INT8 support, files missing: fsr4_problem).
         upscaler = {'dlss': 'dlss', 'fsr4': 'fsr4'}.get(method, 'fsr3')
+        # XeSS only with the player's libxess.dll (kzsf_xess.py); without it, FSR 3.1 as before.
+        xess = kzsf_xess.status(kzsf_xess.folder(PORT_DIR, settings)) if method == 'xess' else None
+        if xess and xess['ok']:
+            upscaler = 'xess'
+            env.update(kzsf_xess.game_env(xess))
         env.update({'GOW3_OUTPUT_RES': output, 'GOW3_UPSCALER': upscaler,
                     'GOW3_FSR4_DIR': os.environ.get('GOW3_FSR4_DIR', str(FSR4_DIR)),
                     'GOW3_SCENE_NATIVE': '1',
