@@ -51,7 +51,7 @@ typedef struct {
     int mouse_invert;       /* invert the mouse's Y axis */
     float pad_dead_zone;    /* extra stick dead zone, 0..0.3 */
     int quick_menu;         /* hold Select/Back/Share: quick menu */
-    int prompt_style;       /* button prompts: 0 last device used, 1 keyboard/mouse, 2 PS4 */
+    int prompt_style;       /* button prompts: 0 last device used, 1 keyboard/mouse, 2 PS4, 3 Xbox, 4 DualSense, 5 Nintendo */
     int gyro_aim;           /* OWL: gyro aiming, 0 off, 1 while aiming (L2), 2 always */
     float gyro_sens;        /* OWL: gyro aiming sensitivity, 0.2..4 */
     int gyro_invert;        /* OWL: invert the gyro's up/down */

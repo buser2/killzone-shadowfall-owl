@@ -65,6 +65,7 @@ function previewApi() {
   const s = window.KZ_PREVIEW;
   const answers = {
     get_state: () => s,
+    pads: () => ({ pads: s.pads || [] }),
     set: (key, value) => { s.values[key] = value; return value; },
     assign_key: (name, key) => s.reserved.includes(key) ? { ok: false } : (s.key_map[name] = key, { ok: true, key_map: s.key_map }),
     play: () => ({ playing: true }),
@@ -320,11 +321,61 @@ function keysSection(section) {
       }))))];
 }
 
+// The controller picture (web/pads.js): the connected pad, or the one chosen here (not saved).
+// Pointing at a binding lights its button; pointing at a button lights the bindings on it.
+function padPicture() {
+  if (typeof OwlPads === 'undefined' || !OwlPads.kinds.length) return null;
+  if (ui.pads === undefined) {
+    ui.pads = null;
+    Promise.resolve(api().pads()).then(r => { ui.pads = (r && r.pads) || []; renderPage(); })
+      .catch(() => { ui.pads = []; });
+  }
+  const detected = (ui.pads || [])[0];
+  const browser = OwlPads.browserPads()[0];
+  const fromPrompts = { 2: 'ds4', 3: 'xbox', 4: 'dualsense', 5: 'switch2pro' }[S.values.prompt_style];
+  const auto = detected ? detected.kind : browser || fromPrompts || 'generic';
+  const chosen = ui.padPic && ui.padPic !== 'auto' ? ui.padPic : auto;
+  const box = OwlPads.element(chosen);
+  ui.padBox = box;
+  ui.padKind = box.dataset.pad;
+  ui.padRows = new Map();
+  box.addEventListener('mouseover', (e) => {
+    const button = e.target.closest && e.target.closest('.btn');
+    document.querySelectorAll('.bind.lit').forEach(r => r.classList.remove('lit'));
+    if (!button) return;
+    const name = button.id.replace(/^btn-/, '');
+    OwlPads.highlight(box, [name]);
+    document.querySelectorAll('.bind[data-name]').forEach(r => {
+      const lit = ui.padRows.get(r.dataset.name);
+      if (lit && lit().includes(name)) r.classList.add('lit');
+    });
+  });
+  box.addEventListener('mouseleave', () => {
+    OwlPads.highlight(box, []);
+    document.querySelectorAll('.bind.lit').forEach(r => r.classList.remove('lit'));
+  });
+  const name = detected ? detected.name : browser ? OwlPads.names[browser] : null;
+  const note = name ? T('pad_detected').replace('{name}', name) : T('pad_none');
+  const sel = h('select', { onchange: () => { ui.padPic = sel.value; renderPage(); } },
+    [['auto', T('pad_pic_auto')], ...OwlPads.kinds.map(k => [k, OwlPads.names[k]])]
+      .map(([v, label]) => h('option', { value: v, selected: v === (ui.padPic || 'auto') }, label)));
+  return h('section.card.padcard', h('div.card-head', h('div.card-title', T('pad_picture')), h('div.select.padpick', sel)),
+    box, h('div.padnote', note, ' ', T('pad_hover_help')));
+}
+
 function padsSection(section) {
-  return [section.help ? h('div.banner.info', icon('info'), h('div', section.help)) : null,
+  const picture = padPicture();
+  return [section.help ? h('div.banner.info', icon('info'), h('div', section.help)) : null, picture,
     h('div.keys-grid', section.groups.map(group => h('section.card', h('div.card-head', h('div.card-title', group.title)),
       group.buttons.map(b => {
         let control;
+        // Read when pointed at: the select below may have changed the binding since.
+        const lit = () => OwlPads.buttonsFor(b.name, b.fixed_pad ? '' : b.name in S.pad_map ? S.pad_map[b.name] : b.pad,
+                                             ui.padKind);
+        if (picture) ui.padRows.set(b.name, lit);
+        const point = picture ? { 'data-name': b.name, onmouseenter: () => OwlPads.highlight(ui.padBox, lit()),
+                                  onfocusin: () => OwlPads.highlight(ui.padBox, lit()),
+                                  onmouseleave: () => OwlPads.highlight(ui.padBox, []) } : {};
         if (b.fixed_pad) control = h('span.fixed', b.fixed_pad);
         else {
           const current = b.name in S.pad_map ? S.pad_map[b.name] : b.pad;
@@ -335,7 +386,7 @@ function padsSection(section) {
           } }, section.options.map(([v, label]) => h('option', { selected: v === current }, label)));
           control = h('div.select', sel);
         }
-        return h('div.bind', psBadge(b), h('span.bind-name', (S.texts.buttons || {})[b.name] || b.label), control);
+        return h('div.bind', point, psBadge(b), h('span.bind-name', (S.texts.buttons || {})[b.name] || b.label), control);
       }))))];
 }
 

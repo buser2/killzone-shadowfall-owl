@@ -13,6 +13,7 @@
 #include "gpu/gow3gpu.h"
 #include "pad_dualsense.h"
 #include "pad_gyro.h"
+#include "pad_family.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -514,24 +515,35 @@ static uint32_t quick_menu_buttons(SDL_Gamepad *g, uint64_t now) {
     return now<back_hold.tap_until ? ps : 0;
 }
 /* Button prompts (src/prompt_hook.h): the device last used, 1 keyboard/mouse, 2 gamepad (0 none
- * yet: keyboard unless a gamepad is connected), and whether that gamepad is a PlayStation one. */
+ * yet: keyboard unless a gamepad is connected), and the set that gamepad gets on Automatic
+ * (src/pad_family.h: PS4 for a DualShock 4, DualSense, Nintendo, Xbox for the others). */
 static int prompt_device;
-static int prompt_pad_playstation=1;
+static int prompt_pad_set=OWL_PROMPTS_PS4;
 static int far_from_center(uint8_t x, uint8_t y) { return x<64 || x>192 || y<64 || y>192; }
 
 /* The icons gameplay prompts show (the menu's Button prompts setting: 0 auto, 1 keyboard, 2 PS4,
- * 3 Xbox): GOW3_PROMPT_SET_KEYBOARD, GOW3_PROMPT_SET_XBOX or -1 for the game's PS4 ones. Auto
+ * 3 Xbox, 4 DualSense, 5 Nintendo): a GOW3_PROMPT_SET_* or -1 for the game's PS4 ones. Auto
  * follows the device last used, and a gamepad's own family. */
 int runtime_pad_prompt_set(void) {
-    switch (input.prompt_style) {
-    case 1: return 0;
-    case 2: return -1;
-    case 3: return 1;
-    default: break;
-    }
+    const int chosen=owl_prompt_style_set(input.prompt_style);
+    if (chosen!=-2) return chosen;
     const int device=__atomic_load_n(&prompt_device,__ATOMIC_RELAXED);
     if (device ? device==1 : !gamepad) return 0;
-    return __atomic_load_n(&prompt_pad_playstation,__ATOMIC_RELAXED) ? -1 : 1;
+    return __atomic_load_n(&prompt_pad_set,__ATOMIC_RELAXED);
+}
+
+/* The family of a gamepad (GOW3_PROMPT_PAD names one for every pad, to test a set's Automatic
+ * pick with the pad at hand). */
+static int prompt_family(SDL_Gamepad *g) {
+    static int forced=-2;
+    if (forced==-2) forced=owl_pad_family_named(getenv("GOW3_PROMPT_PAD"));
+    const int family=forced>=0 ? forced :
+        owl_pad_family(SDL_GetGamepadType(g),SDL_GetGamepadVendor(g),SDL_GetGamepadProduct(g),
+                       SDL_GetGamepadButtonLabel(g,SDL_GAMEPAD_BUTTON_SOUTH));
+    printf("Runtime: gamepad %s (type %d, %04x:%04x): %s family%s\n",SDL_GetGamepadName(g) ? SDL_GetGamepadName(g) : "?",
+           (int)SDL_GetGamepadType(g),SDL_GetGamepadVendor(g),SDL_GetGamepadProduct(g),owl_pad_family_names[family],
+           forced>=0 ? " (GOW3_PROMPT_PAD)" : "");
+    return family;
 }
 
 /* The key or mouse button bound to a prompt icon (the game's EIconType, not the pad bits): 1 and
@@ -589,35 +601,52 @@ static int prompt_key_binding(unsigned icon, char *label, size_t size) {
 
 /* The Xbox button pressing a prompt icon's PS4 button (the pad map, GOW3_PAD_MAP): 4 and its
  * label (A B X Y LB RB LT RT LS RS MENU VIEW UP DOWN LEFT RIGHT), 0 when it keeps the PS4 icon. */
-static int prompt_xbox_binding(unsigned icon, char *label, size_t size) {
+typedef struct { int source; const char *label; } PromptName;
+static const PromptName xbox_names[]={
+    {SDL_GAMEPAD_BUTTON_SOUTH,"A"}, {SDL_GAMEPAD_BUTTON_EAST,"B"}, {SDL_GAMEPAD_BUTTON_WEST,"X"},
+    {SDL_GAMEPAD_BUTTON_NORTH,"Y"}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,"LB"}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,"RB"},
+    {SDL_GAMEPAD_BUTTON_LEFT_STICK,"LS"}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK,"RS"}, {SDL_GAMEPAD_BUTTON_START,"MENU"},
+    {SDL_GAMEPAD_BUTTON_BACK,"VIEW"}, {SDL_GAMEPAD_BUTTON_TOUCHPAD,"VIEW"},
+    {SDL_GAMEPAD_BUTTON_DPAD_UP,"UP"}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN,"DOWN"},
+    {SDL_GAMEPAD_BUTTON_DPAD_LEFT,"LEFT"}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT,"RIGHT"}, {0,NULL}};
+/* A Nintendo pad prints its letters the other way round: B at the bottom (SDL's south), A on the
+ * right, Y on the left, X on top; L/R and ZL/ZR, + and -. */
+static const PromptName nintendo_names[]={
+    {SDL_GAMEPAD_BUTTON_SOUTH,"B"}, {SDL_GAMEPAD_BUTTON_EAST,"A"}, {SDL_GAMEPAD_BUTTON_WEST,"Y"},
+    {SDL_GAMEPAD_BUTTON_NORTH,"X"}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,"L"}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,"R"},
+    {SDL_GAMEPAD_BUTTON_LEFT_STICK,"LS"}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK,"RS"}, {SDL_GAMEPAD_BUTTON_START,"PLUS"},
+    {SDL_GAMEPAD_BUTTON_BACK,"MINUS"}, {SDL_GAMEPAD_BUTTON_TOUCHPAD,"MINUS"},
+    {SDL_GAMEPAD_BUTTON_DPAD_UP,"UP"}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN,"DOWN"},
+    {SDL_GAMEPAD_BUTTON_DPAD_LEFT,"LEFT"}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT,"RIGHT"}, {0,NULL}};
+static int prompt_names_binding(unsigned icon, char *label, size_t size, const PromptName *names,
+                                const char *left_trigger, const char *right_trigger) {
     static const uint32_t buttons[16]={BTN_TRIANGLE,BTN_CIRCLE,BTN_CROSS,BTN_SQUARE,
         BTN_L2,BTN_R2,BTN_L1,BTN_R1,BTN_OPTIONS,BTN_TOUCHPAD,BTN_L3,BTN_R3,BTN_UP,BTN_RIGHT,BTN_DOWN,BTN_LEFT};
-    static const struct { int source; const char *label; } names[]={
-        {SDL_GAMEPAD_BUTTON_SOUTH,"A"}, {SDL_GAMEPAD_BUTTON_EAST,"B"}, {SDL_GAMEPAD_BUTTON_WEST,"X"},
-        {SDL_GAMEPAD_BUTTON_NORTH,"Y"}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,"LB"}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,"RB"},
-        {SDL_GAMEPAD_BUTTON_LEFT_STICK,"LS"}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK,"RS"}, {SDL_GAMEPAD_BUTTON_START,"MENU"},
-        {SDL_GAMEPAD_BUTTON_BACK,"VIEW"}, {SDL_GAMEPAD_BUTTON_TOUCHPAD,"VIEW"},
-        {SDL_GAMEPAD_BUTTON_DPAD_UP,"UP"}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN,"DOWN"},
-        {SDL_GAMEPAD_BUTTON_DPAD_LEFT,"LEFT"}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT,"RIGHT"}};
     if (!label || size<6 || icon>=16) return 0;
     label[0]=0;
     load_button_maps();
     const char *name=NULL;
     /* The triggers always press L2/R2 through their axes. */
-    if (buttons[icon]==BTN_L2) name="LT";
-    if (buttons[icon]==BTN_R2) name="RT";
+    if (buttons[icon]==BTN_L2) name=left_trigger;
+    if (buttons[icon]==BTN_R2) name=right_trigger;
     /* The touchpad is clicked with View (its right side) on pads without one. */
     for (int pass=0;pass<3 && !name;++pass) {
         const uint32_t ps=pass==0 ? buttons[icon] : buttons[icon]!=BTN_TOUCHPAD ? 0 : pass==1 ? CLICK_LEFT : CLICK_RIGHT;
         for (size_t i=0;ps && i<pad_map.count && !name;++i) {
             if (pad_map.entries[i].ps!=ps) continue;
-            for (size_t j=0;j<sizeof(names)/sizeof(*names);++j)
+            for (size_t j=0;names[j].label;++j)
                 if (names[j].source==pad_map.entries[i].source) { name=names[j].label; break; }
         }
     }
     if (!name) return 0;
     memcpy(label,name,strlen(name)+1);
     return 4;
+}
+static int prompt_xbox_binding(unsigned icon, char *label, size_t size) {
+    return prompt_names_binding(icon,label,size,xbox_names,"LT","RT");
+}
+static int prompt_nintendo_binding(unsigned icon, char *label, size_t size) {
+    return prompt_names_binding(icon,label,size,nintendo_names,"ZL","ZR");
 }
 
 /* The maps can be rebuilt by a pad sample (rebinding in the menu): read them under the lock. */
@@ -632,6 +661,20 @@ int runtime_pad_prompt_xbox_binding(unsigned icon, char *label, size_t size) {
     const int kind=prompt_xbox_binding(icon,label,size);
     pthread_mutex_unlock(&lock);
     return kind;
+}
+int runtime_pad_prompt_nintendo_binding(unsigned icon, char *label, size_t size) {
+    pthread_mutex_lock(&lock);
+    const int kind=prompt_nintendo_binding(icon,label,size);
+    pthread_mutex_unlock(&lock);
+    return kind;
+}
+/* The DualSense set: the game's PS4 icons, but its Options button and touchpad drawn as the
+ * DualSense's (EIconType 8 Start, 9 Select); the face buttons and the rest are the same. */
+int runtime_pad_prompt_dualsense_binding(unsigned icon, char *label, size_t size) {
+    const char *name=icon==8 ? "OPT5" : icon==9 ? "TOUCH5" : NULL;
+    if (!label || size<7 || !name) return 0;
+    memcpy(label,name,strlen(name)+1);
+    return 4;
 }
 /* Read on every icon lookup: no lock (a pad sample rewrites `input` whole, an aligned word). */
 unsigned runtime_pad_bindings_generation(void) {
@@ -766,9 +809,7 @@ static void sample_host(PadData *d) {
             __atomic_store_n(&prompt_device,2,__ATOMIC_RELAXED);
         static SDL_Gamepad *typed;
         if (typed!=g) {
-            const SDL_GamepadType type=SDL_GetGamepadType(g);
-            __atomic_store_n(&prompt_pad_playstation,type==SDL_GAMEPAD_TYPE_PS3 || type==SDL_GAMEPAD_TYPE_PS4 ||
-                             type==SDL_GAMEPAD_TYPE_PS5,__ATOMIC_RELAXED);
+            __atomic_store_n(&prompt_pad_set,owl_pad_family_prompts(prompt_family(g)),__ATOMIC_RELAXED);
             typed=g;
         }
         if (SDL_GetNumGamepadTouchpads(g)>0) {
