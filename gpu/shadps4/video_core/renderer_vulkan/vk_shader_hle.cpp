@@ -261,15 +261,25 @@ static constexpr u64 KZ_STREAM_COPY_HASH = 0xd1c4ffa0877dbef0;
 // as wide as the overlap distance, in memmove's direction: no wave reads bytes it writes. Short
 // copies and short distances stay one memmove. GOW3_KZ_COPY_PARALLEL=0: always one memmove.
 // In a 36-minute session the copies averaged about 3 MiB (104,255 copies, 309 GB, none
-// overlapping), so most stay one memmove; the split serves the large ones.
+// overlapping): in 1.3.0 most stayed one memmove, the split served only the large ones.
 static void ParallelMove(u8* dst, const u8* src, u64 size) {
     static const bool enabled = [] {
         const char* env = std::getenv("GOW3_KZ_COPY_PARALLEL");
         return !(env && env[0] == '0');
     }();
-    constexpr u64 Chunk = 8_MB;
+    // gow3 (1.3.1): parts of a fifth of the copy (the copy threads and this one), at least
+    // 512 KiB and at most 8 MiB; before, only copies of 16 MiB or more were split, so the
+    // typical 3 MiB copy ran as one memmove on this thread. GOW3_KZ_COPY_MIN_SPLIT=<KiB> sets
+    // the smallest copy that is split (default 1024; 16384 splits the same copies as 1.3.0).
+    static const u64 min_split = [] {
+        const char* env = std::getenv("GOW3_KZ_COPY_MIN_SPLIT");
+        const long long kib = env ? std::atoll(env) : 1024;
+        return u64(std::max(512ll, kib)) * 1_KB;
+    }();
+    const u64 Chunk = std::clamp((size / 5 + 64_KB - 1) & ~(64_KB - 1), 512_KB, 8_MB);
     const u64 distance = dst > src ? u64(dst - src) : u64(src - dst);
-    if (!enabled || !Gow3Copy::Enabled() || size < 2 * Chunk || distance < Chunk) {
+    if (!enabled || !Gow3Copy::Enabled() || size < min_split || size < 2 * Chunk ||
+        distance < Chunk) {
         std::memmove(dst, src, size);
         return;
     }
