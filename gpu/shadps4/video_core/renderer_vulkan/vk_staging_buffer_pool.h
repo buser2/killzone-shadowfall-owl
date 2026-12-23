@@ -74,6 +74,7 @@ private:
     StagingBufferRef RequestLarge(u64 size, VideoCore::MemoryType type, bool deferred);
 
     void TrimRing(Ring& ring, u64 keep, u64 idle_frames);
+    void Prewarm();
     void RefreshHostMemory();
     void TrimLarge(std::vector<LargeBuffer>& cache, u64 idle_frames);
 
@@ -91,6 +92,10 @@ private:
     u64 low_threshold_mb = 0; ///< gow3: free commit (MiB) under which the host rings stop growing
     bool host_low = false;
     bool host_low_logged = false;
+    u64 prewarm_blocks = 0;   ///< gow3: ring size filled in scene-free frames (0: off)
+    bool host_roomy = false;  ///< gow3: free commit leaves room for the host prewarm
+    bool prewarm_logged = false;
+    bool was_quiet = false;   ///< gow3: the last TickFrame was in a prewarm stretch
 };
 
 } // namespace Vulkan

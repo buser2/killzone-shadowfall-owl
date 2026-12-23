@@ -3,8 +3,8 @@
 
 kzsf_launcher.py keeps everything else (texts, options, game folder checks, starting the game,
 updates); this module only describes the pages and answers the page's calls (window.pywebview.api).
-WebView2 ships with Windows 10 (2021 updates) and 11; without it run() returns False and the Tk
-window opens instead.
+WebView2 ships with Windows 10 (2021 updates) and 11; without it run() returns False and the same
+page opens in the web browser instead (kzsf_browser.py; Lesca's Tk window is no longer shipped).
 
   python launcher/kzsf_web.py --preview out.html   the page with the current options and a dummy
                                                     api, to look at in a browser
@@ -25,6 +25,7 @@ import kzsf_health
 import kzsf_paths
 
 import kzsf_shaders
+import kzsf_support
 import kzsf_trophy_page
 import kzsf_undo
 import kzsf_vram
@@ -56,7 +57,8 @@ WEB_TEXTS = {
         'vram_budget_gb_plus': '{gb} GB o más',
         'vram_budget_help': 'Cuánta memoria de video puede contar el lanzador. Auto usa la de tu placa. Elige un valor menor si otros '
                             'programas usan parte, o mayor si sabes que tu placa tiene más. Decide qué opciones se ofrecen y el juego lo usa para gastar menos '
-                            'memoria (límite del búfer de copia de la GPU y de la caché de texturas). Probado con 3-4 GB; por debajo de unos 3 GB no alcanza.',
+                            'memoria (límite del búfer de copia de la GPU y de la caché de texturas). Con 3 GB o menos activa además el modo de poca memoria de video: '
+                            'las texturas más grandes se guardan con menos detalle. Probado en una placa simulada de 2 a 4 GB; no promete 60 FPS en una placa real.',
         'vram_override': 'Sé lo que hago',
         'vram_override_help': 'Desbloquea las opciones en gris por falta de memoria de video. Pueden cerrar el juego o dar tirones; '
                               'Jugar nunca se bloquea.',
@@ -82,6 +84,8 @@ WEB_TEXTS = {
         'online_net_lan': 'Sin Radmin VPN: solo red local · {ip}', 'online_net_none': 'Sin red virtual',
         'online_net_help': 'Instalá Radmin VPN (gratis). El host crea una red (Red → Crear red) y los demás se unen con su nombre y contraseña. Todos tienen que verse en la lista de Radmin. Tailscale y una red de casa también sirven.',
         'online_get_radmin': 'Descargar Radmin VPN',
+        'save_failed': 'No se pudo guardar el cambio: OWL no puede escribir su archivo de opciones (carpeta de solo '
+                       'lectura, o el antivirus u OneDrive lo tiene abierto). Probá de nuevo; si sigue, abrí «Revisar mi equipo».',
         'online_nickname': 'Tu apodo', 'online_nickname_help': 'De 3 a 16 letras, números, _ o -. Distinto para cada jugador de la sala.',
         'online_host': 'Crear sala', 'online_host_help': 'Esta PC es el servidor de la sala: tiene que quedar abierta mientras juegan. Si Windows pregunta por el firewall, permitilo en redes privadas.',
         'online_host_button': 'Crear sala',
@@ -218,7 +222,8 @@ WEB_TEXTS = {
         'vram_budget_gb_plus': '{gb} GB or more',
         'vram_budget_help': 'How much video memory the launcher plans with. Auto uses your card\'s. Pick less if other programs use part '
                             'of it, or more if you know your card has more. It decides which options are offered and the game uses it to spend less '
-                            'memory (it caps the GPU copy buffers and the texture cache). Tested at 3-4 GB; below about 3 GB it is not enough.',
+                            'memory (it caps the GPU copy buffers and the texture cache). At 3 GB or less it also turns on Low VRAM mode: the biggest '
+                            'textures are kept at lower detail. Tested on a simulated 2-4 GB card; it does not promise 60 FPS on a real card.',
         'vram_override': 'I know what I\'m doing',
         'vram_override_help': 'Unlocks the options greyed out for lack of video memory. They can crash the game or stutter; '
                               'Play is never blocked.',
@@ -246,6 +251,8 @@ WEB_TEXTS = {
         'online_net_lan': 'No Radmin VPN: home network only · {ip}', 'online_net_none': 'No virtual LAN',
         'online_net_help': "Install Radmin VPN (free). The host creates a network (Network → Create network) and the others join it with its name and password. Everyone must see each other in Radmin's list. Tailscale and a home network work too.",
         'online_get_radmin': 'Download Radmin VPN',
+        'save_failed': 'The change could not be saved: OWL cannot write its options file (a read-only folder, or '
+                       'the antivirus or OneDrive has it open). Try again; if it keeps failing, open Check my setup.',
         'online_nickname': 'Your nickname', 'online_nickname_help': '3 to 16 letters, digits, _ or -. A different one for each player in the room.',
         'online_host': 'Create a room', 'online_host_help': "This PC is the room's server: keep it open while you play. If Windows asks about the firewall, allow private networks.",
         'online_host_button': 'Create room',
@@ -481,6 +488,8 @@ class Api:
         self._shader_busy = False
         self._shader_sent = None  # the P lines of the last send, for "I sent it"
         self._shader_sent_rl = False
+        self._support = kzsf_support.Session(core)  # Create support file (kzsf_support.py)
+        self._support_busy = False
         self._ready_at = None  # when the page drew itself (time.monotonic)
         self._touched = False  # the player used the page (a call beyond opening it)
         self._vram_late = False  # the page drew before the graphics probe answered: redraw when it does
@@ -738,6 +747,7 @@ class Api:
         texts.update({k: t(k) for k in self._core.kzsf_trophy.TEXTS['en']})
         texts.update(kzsf_trophy_page.texts(self._core))
         texts.update(kzsf_shaders.texts(self._core))
+        texts.update(kzsf_support.texts(self._core))
         texts.update(WEB_TEXTS.get(self._core.LANG, WEB_TEXTS['en']))
         return texts
 
@@ -845,6 +855,54 @@ class Api:
     def health_action(self, action):
         kzsf_health.perform(self._core, action, self._settings, self._graphics)
         return {'values': self._values()}
+
+    # -- create support file (kzsf_support.py) --------------------------------------------------
+
+    def support_prepare(self):
+        """Builds the support file's contents (a few seconds: the graphics card is asked) and writes the exact
+        files to user/support/what-is-sent/. Nothing is zipped or sent yet. The page shows the list."""
+        c = self._core
+        if self._support_busy:
+            return {'busy': True}
+        self._support_busy = True
+        try:
+            return {'support': self._support.prepare(self._settings, self._graphics)}
+        except Exception as error:  # noqa: BLE001  (the page shows it)
+            return {'error': kzsf_support.tr(c, 'failed', error=f'{type(error).__name__}: {error}')}
+        finally:
+            self._support_busy = False
+
+    def support_show(self):
+        """\"See what's sent\": opens the folder with the exact files."""
+        folder = self._support.preview_folder()
+        if folder.is_dir() and not os.environ.get(kzsf_support.NO_OPEN_ENV):
+            self._core.open_folder(folder)
+        return {}
+
+    def support_create(self):
+        """Writes the zip (Desktop, else the OWL folder) and opens its folder. Nothing leaves the PC."""
+        c = self._core
+        if self._support_busy:
+            return {'busy': True}
+        self._support_busy = True
+        try:
+            path, label = self._support.create(self._settings, self._graphics)
+            self._support.cancel()
+            try:
+                if not os.environ.get(kzsf_support.NO_OPEN_ENV):
+                    c.kzsf_report.show_in_folder(path)
+            except OSError:
+                pass
+            where = kzsf_support.tr(c, 'desktop' if label == 'desktop' else 'owl_folder')
+            return {'text': kzsf_support.tr(c, 'done', name=path.name, where=where)}
+        except (OSError, ValueError) as error:
+            return {'error': kzsf_support.tr(c, 'failed', error=f'{type(error).__name__}: {error}')}
+        finally:
+            self._support_busy = False
+
+    def support_cancel(self):
+        self._support.cancel()
+        return {}
 
     # -- options ------------------------------------------------------------------------------
 

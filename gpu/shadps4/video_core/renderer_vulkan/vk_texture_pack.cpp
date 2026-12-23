@@ -482,7 +482,7 @@ void TexturePack::Dump(VideoCore::Image& image, u32 base) {
     const u32 width = std::max(info.size.width >> base, 1u),
               height = std::max(info.size.height >> base, 1u);
     const u32 dxgi = Dxgi(info.pixel_format);
-    if (!dxgi || (width < DumpMinSize && height < DumpMinSize) ||
+    if (!dxgi || (width < DumpMinSize && height < DumpMinSize) || image.host_mip_base != 0 ||
         True(image.flags & VideoCore::ImageFlagBits::GpuModified) ||
         !dumped.insert(image.pack_key).second) {
         return;

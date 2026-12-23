@@ -6,6 +6,10 @@
 //
 //   warmup-build-test <ship folder> <game folder> [--out <folder for differing SPIR-V>]
 //                     [--meta <pipeline cache folder>] [--only <program hash>] [--trace]
+//                     [--gpu amd|intel] [--dump <folder for every built module>]
+//
+// --gpu builds with another vendor's capabilities instead of the list's GPU (no hash check);
+// --dump writes each module for spirv-val (tools/spirv_validate.sh).
 //
 // --meta also compares what the seeder would store beside the SPIR-V (the resource lists the game
 // binds from, and the descriptor walker) with the .meta files the game wrote into that cache.
@@ -104,12 +108,17 @@ int main(int argc, char** argv) {
         return 1;
     }
     const std::filesystem::path ship = argv[1], game = argv[2];
-    std::filesystem::path out_dir, meta_dir;
+    std::filesystem::path out_dir, meta_dir, dump_dir;
     u64 only = 0;
     bool trace = false;
+    const char* gpu = nullptr;
     for (int i = 3; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--out") && i + 1 < argc) {
             out_dir = argv[++i];
+        } else if (!std::strcmp(argv[i], "--dump") && i + 1 < argc) {
+            dump_dir = argv[++i];
+        } else if (!std::strcmp(argv[i], "--gpu") && i + 1 < argc) {
+            gpu = argv[++i];
         } else if (!std::strcmp(argv[i], "--meta") && i + 1 < argc) {
             meta_dir = argv[++i];
         } else if (!std::strcmp(argv[i], "--only") && i + 1 < argc) {
@@ -136,6 +145,41 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::memcpy(&profile, list.profile.data(), sizeof(profile));
+    // --gpu: the list's profile (the GPU it was recorded on) turned into another vendor's, from the
+    // capabilities those drivers report; the recorded SPIR-V hashes do not apply then, so a
+    // variant counts as good when it builds. With --dump every module can go through spirv-val.
+    if (gpu) {
+        Shader::Profile p = profile;
+        p.needs_manual_interpolation = p.needs_integer_interpolation_fix = false;
+        p.needs_lds_barriers = p.needs_clip_distance_emulation = p.needs_unorm_fixup = false;
+        p.has_broken_spirv_clamp = false;
+        if (!std::strcmp(gpu, "amd")) { // RDNA 2/3, AMD's Windows driver
+            p.subgroup_size = 64;
+            p.max_shared_memory_size = 65536;
+            p.supports_native_cube_calc = p.supports_trinary_minmax = true;
+            p.supports_amd_shader_explicit_vertex_parameter = true;
+            p.supports_fragment_shader_barycentric = true;
+            p.supports_image_load_store_lod = true;
+            p.supports_buffer_fp32_atomic_min_max = p.supports_image_fp32_atomic_min_max = true;
+            p.supports_shader_stencil_export = true;
+            p.needs_buffer_offsets = false; // minStorageBufferOffsetAlignment 4
+        } else if (!std::strcmp(gpu, "intel")) { // Arc (Xe-HPG), Intel's Windows driver
+            p.subgroup_size = 32;
+            p.max_shared_memory_size = 65536;
+            p.supports_native_cube_calc = p.supports_trinary_minmax = false;
+            p.supports_amd_shader_explicit_vertex_parameter = false;
+            p.supports_fragment_shader_barycentric = true;
+            p.supports_image_load_store_lod = false;
+            p.supports_buffer_fp32_atomic_min_max = p.supports_image_fp32_atomic_min_max = false;
+            p.supports_shader_stencil_export = false;
+            p.needs_buffer_offsets = true; // minStorageBufferOffsetAlignment 64
+        } else {
+            std::printf("FAIL --gpu takes amd or intel\n");
+            return 1;
+        }
+        profile = p;
+        std::printf("GPU profile: %s (recorded hashes not compared)\n", gpu);
+    }
 
     // (hash, copy shader) -> code, read file by file.
     std::map<std::pair<u64, bool>, std::vector<u32>> code;
@@ -212,13 +256,23 @@ int main(int argc, char** argv) {
             }
             // Variants from players' lists carry no recorded hash (0): built without a fault is all
             // there is to check.
-            same = v.spv_hash == 0 ||
+            same = v.spv_hash == 0 || gpu ||
                    XXH3_64bits(output.spv.data(), output.spv.size() * sizeof(u32)) == v.spv_hash;
             if (guess == 0) {
                 first = output.spv;
             }
             if (same) {
                 break;
+            }
+        }
+        if (status == BuildStatus::Built && !dump_dir.empty()) {
+            std::filesystem::create_directories(dump_dir);
+            char file_name[64];
+            std::snprintf(file_name, sizeof(file_name), "%016llx_%u_s%u.spv",
+                          static_cast<unsigned long long>(v.pgm_hash), v.perm, v.hw_stage);
+            if (std::FILE* f = std::fopen((dump_dir / file_name).string().c_str(), "wb")) {
+                std::fwrite(output.spv.data(), sizeof(u32), output.spv.size(), f);
+                std::fclose(f);
             }
         }
         if (same && !meta_dir.empty()) {

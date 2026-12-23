@@ -29,6 +29,12 @@ using std::chrono::microseconds;
 /// they come, Reflex does not sleep, frame generation presents only the game's frame.
 inline std::atomic<bool> loading_uncapped{false};
 
+/// Flips since a loading screen started, while no 3D scene has been shown since (every flip with
+/// fewer draws than LoadingDetector::max_draws: the loading screen, the video after it); 0 once a
+/// scene is up and outside loads (menus). The staging pool fills its rings meanwhile, for the
+/// first frame of the level (vk_staging_buffer_pool.cpp).
+inline std::atomic<std::uint32_t> scene_free_flips{0};
+
 /// Present thread only.
 class FlipPacer {
 public:

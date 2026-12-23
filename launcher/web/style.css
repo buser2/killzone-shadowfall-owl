@@ -166,6 +166,8 @@ select option.vram-warn { color: #ff9a8f; }
 .status-col .status { flex: none; }
 .warmup-note { margin-top: 4px; font-size: 12px; line-height: 1.35; color: #d9a35a; }
 .vram-note { margin-top: 5px; font-size: 12px; line-height: 1.35; color: #d9a35a; }
+.vram-why { margin-top: 5px; font-size: 12px; line-height: 1.35; color: #ffb4ab; }
+.vram-why::before { content: "\24D8\00A0"; }
 
 /* toggle */
 .switch { position: relative; width: 44px; height: 26px; flex: none; cursor: pointer; }
@@ -401,3 +403,13 @@ input.text:focus-visible { border-color: var(--accent); }
 .progress-bar { height: 100%; background: var(--accent, #c8281e); transition: width .2s; }
 .paths-line { font-size: 12px; opacity: .8; }
 .paths-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+/* Create support file (kzsf_support.py) */
+.modal:has(.support-dialog) { width: min(680px, calc(100vw - 40px)); max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
+.modal:has(.support-dialog) > p { overflow-y: auto; min-height: 0; margin-bottom: 16px; white-space: normal; }
+.support-dialog p { margin: 0 0 12px; white-space: normal; }
+.support-list-title { margin: 6px 0; }
+.support-list { margin: 0 0 12px; padding-left: 20px; font-size: 12.5px; color: var(--muted); }
+.support-list li { margin-bottom: 3px; }
+.support-list b { color: var(--text); font-weight: 600; }
+.support-list.missing { color: var(--warn, #e8b13a); }
+.support-steps { white-space: pre-line; font-size: 13px; margin-bottom: 4px; }
