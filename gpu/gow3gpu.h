@@ -83,7 +83,7 @@ int gow3gpu_sound_output(void);
 int gow3gpu_adaptive_triggers(void);
 /* Opens the quick menu (Resume / Settings / Exit game) over the game. */
 void gow3gpu_quick_menu_open(void);
-/* OWL in the game's own Options (src/runtime_owl_menu.c, prototype): whether the OWL tab is on
+/* OWL in the game's own Options (src/runtime_owl_menu.c): whether the OWL tab is on
  * (owl_menu / GOW3_OWL_MENU); the game opened the OWL page (page 0 settings, 1 Check my setup);
  * and, for runtime_pad.c, 1 while the game should see Circle (the OWL page closed: the game's
  * page under it goes back to Options). */

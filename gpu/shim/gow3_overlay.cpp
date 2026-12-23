@@ -1139,9 +1139,9 @@ void OverlayTab() {
     auto& s = Gow3Settings::Get();
     if (BeginRows("##overlay_on")) {
         CheckRow("Show overlay", s.show_fps, "The performance overlay in a corner of the screen.");
-        static const char* const owl_labels[] = {"Off", "On (prototype)"};
+        static const char* const owl_labels[] = {"Off", "On (experimental)"};
         ChoiceRow("OWL tab in the game's Options", s.owl_menu, owl_labels, nullptr, 2,
-                  "Prototype: an OWL tab in the game's own Options (pause menu and main menu Settings) "
+                  "Experimental: an OWL tab in the game's own Options (pause menu and main menu Settings) "
                   "with the main OWL settings and Check my setup. Applies on the next launch.");
         ImGui::EndTable();
     }
