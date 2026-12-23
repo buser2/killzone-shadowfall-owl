@@ -32,6 +32,7 @@ import kzsf_fsr4
 import kzsf_health
 import kzsf_paths
 import kzsf_report
+import kzsf_rollback
 import kzsf_shaders
 import kzsf_trophy
 import kzsf_xess
@@ -1545,6 +1546,7 @@ def create_play_shortcut():
 
 
 def load_launcher():
+    kzsf_rollback.keep_old_settings(USER_DIR)  # once, before 1.3 first saves over an older OWL's files
     data = launcher_types(read_launcher_file())
     settings = {**LAUNCHER_DEFAULTS, **data, **passed_folders}
     for key in ('key_map', 'pad_map'):

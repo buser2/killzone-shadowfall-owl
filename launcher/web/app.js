@@ -1086,6 +1086,8 @@ async function action(id) {
       if (r && r.error) message(r.error); else if (r) toast(r.text);
       return;
     }
+    case 'rollback':
+      return owlRollback();  // web/rollback.js
     case 'install_update': {
       if (!await confirmBox(S.update.confirm)) return;
       const r = await api().install_update();
@@ -1156,6 +1158,7 @@ window.kz = {
   event(kind, data) {
     if (!S) return;
     switch (kind) {
+      case 'rollback': owlRollbackEvent(data); break;  // web/rollback.js
       case 'health': S.health = data; ui.healthBusy = false; if (ui.page === 'health') renderPage(); break;
       case 'paths':
         if (data.view) S.paths = data.view; else if (S.paths) S.paths.move = data.move;
