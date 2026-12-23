@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <map>
 #include <string>
 
 namespace Gow3Settings {
@@ -289,6 +290,16 @@ bool GraphicsNeedRestart();
 bool EffectsNeedRestart();
 /// Writes the file (menu changes).
 void Save();
+
+/// OWL page in the game's Options (gow3_overlay.cpp): every settings.ini key as text, the way the
+/// file holds it (the launcher's own keys included). The game's keys go through the file's parser
+/// (applied at once where the game reads them live); a key the game does not know is kept and
+/// written by the next Save, for the launcher to read on the next start ("Apply and restart").
+std::map<std::string, std::string> Texts();
+/// The value of every key when this launch started (Load).
+const std::map<std::string, std::string>& StartupTexts();
+/// Returns whether the game itself knows the key.
+bool SetText(const std::string& key, const std::string& value);
 
 const char* UpscalerName(int upscaler);
 const char* FrameGenName(int frame_gen);

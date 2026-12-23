@@ -56,6 +56,16 @@ static void check_patched(const char *name, const char *original) {
     CHECK(strstr(patched, "tbp_owl") < strstr(patched, "</tabbox>"));
     CHECK(strstr(patched, "tbp_owl") > strstr(patched, "</tabheader>"));
     CHECK(strstr(patched, "<script id=\"owlmenuscript\">") > strstr(patched, "</tabbox>"));
+    /* One list item per OWL page and Check my setup, each with its script function. */
+    for (int i = 0; i < OWL_PAGES; ++i) {
+        char item[64], fn[64];
+        snprintf(item, sizeof(item), "id=\"lsi_owl_p%d\"", i);
+        snprintf(fn, sizeof(fn), "function OpenOwlP%d(inEvent)", i);
+        CHECK(count(patched, item) == 1 && count(patched, fn) == 1);
+        snprintf(fn, sizeof(fn), "script(owlmenuscript,OpenOwlP%d)", i);
+        CHECK(count(patched, fn) == 1);
+    }
+    CHECK(count(patched, "function OpenOwlSetup(inEvent)") == 1 && count(patched, "id=\"lsi_owl_setup\"") == 1);
     static const char *const tags[] = {"tabbox", "tabheader", "tabpane", "list", "listitem", "panel", "script", "gum"};
     for (size_t i = 0; i < sizeof(tags) / sizeof(*tags); ++i) {
         if (!balanced(patched, tags[i])) printf("  %s: <%s> unbalanced\n", name, tags[i]);
@@ -106,8 +116,14 @@ int main(void) {
     CHECK(strstr(owl_menu_page(), "oncancel=\"back()\"") != NULL);
     /* Opening an OWL page tells the overlay which one. */
     runtime_owl_menu_opened("/app0/interface/menu/view/owl/setup_3.gum");
-    CHECK(opened_page == 1);
+    CHECK(opened_page == 100);
     runtime_owl_menu_opened("/app0/interface/menu/view/owl/settings_4.gum");
+    CHECK(opened_page == 0);
+    runtime_owl_menu_opened("/app0/interface/menu/view/owl/p5_12.gum");
+    CHECK(opened_page == 5);
+    runtime_owl_menu_opened("/app0/interface/menu/view/owl/p7_2.gum");
+    CHECK(opened_page == 7);
+    runtime_owl_menu_opened("/app0/interface/menu/view/owl/p9_2.gum");
     CHECK(opened_page == 0);
     opened_page = -1;
     runtime_owl_menu_opened("/app0/interface/menu/view/campaign/options.gum");

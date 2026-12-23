@@ -1427,6 +1427,21 @@ SHARED_SETTINGS = {
     'prompt_style': (int, lambda v: str(int(v))),
     # Quality mode: the in-game menu switches it live between reduced modes, or for the next start.
     'upscale_quality': (str, lambda v: v if v in UPSCALE_QUALITIES else 'native'),
+    # The launcher's own start options, also on the OWL pages in the game's Options (gow3_overlay.cpp
+    # OwlSettingsRows): the game writes them here and the next start ("Apply and restart") uses them.
+    'window_size': (str, lambda v: v if v in WINDOW_SIZES else '1920x1080'),
+    'ultrawide': (str, lambda v: v if v in ULTRAWIDE else 'off'),
+    'graphics_preset': (str, lambda v: v if v in GRAPHICS_PRESETS else 'custom'),
+    'res_method': (str, lambda v: v if v in RES_METHODS else 'upscale'),
+    'overlays_off': (bool, lambda v: '1' if v else '0'),
+    'mouse_look': (bool, lambda v: '1' if v else '0'),
+    'precompile': (bool, lambda v: '1' if v else '0'),
+    'smart_pending': (bool, lambda v: '1' if v else '0'),
+    'draw_pipe': (bool, lambda v: '1' if v else '0'),
+    'nowait_writes': (bool, lambda v: '1' if v else '0'),
+    'fast_locks': (bool, lambda v: '1' if v else '0'),
+    'game_language': (str, lambda v: v if v == 'auto' or v in [lang[0] for lang in GAME_LANGUAGES] else 'auto'),
+    'discord_rpc': (bool, lambda v: '1' if v else '0'),
 }
 
 

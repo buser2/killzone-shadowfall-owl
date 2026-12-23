@@ -77,6 +77,38 @@ int main() {
     CHECK(Count(text, "fps_limit=60\r\n") == 1);
     CHECK(Count(text, "vram_budget=") == 0);
 
+    // The OWL pages in the game's Options (gow3_overlay.cpp OwlSettingsRows): every key as text.
+    // The game's keys go through the file's parser; a launcher key the game does not know is
+    // written by the next save (its line replaced, or added) for the launcher's next start.
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "fps_limit=60\r\nvram_budget=8192\r\nfuture_launcher_key = some value\r\n";
+    }
+    CHECK(Gow3Settings::Texts().at("vram_budget") == "8192");
+    CHECK(Gow3Settings::Texts().at("fps_limit") == "60");
+    CHECK(Gow3Settings::SetText("fps_limit", "144"));
+    CHECK(Gow3Settings::Get().fps_limit.load() == 144);
+    CHECK(Gow3Settings::Texts().at("fps_limit") == "144");
+    CHECK(!Gow3Settings::SetText("vram_budget", "4096"));
+    CHECK(!Gow3Settings::SetText("precompile", "0"));
+    CHECK(Gow3Settings::Texts().at("vram_budget") == "4096");
+    CHECK(Gow3Settings::SetText("frame_pacer", "off"));
+    CHECK(!Gow3Settings::Get().frame_pacer.load());
+    Gow3Settings::Save();
+    text = ReadBinary(path);
+    CHECK(Count(text, "vram_budget=4096\r\n") == 1 && Count(text, "vram_budget=") == 1);
+    CHECK(Count(text, "precompile=0\r\n") == 1);
+    CHECK(Count(text, "fps_limit=144\r\n") == 1 && Count(text, "fps_limit=") == 1);
+    CHECK(Count(text, "frame_pacer=off\r\n") == 1);
+    CHECK(Count(text, "future_launcher_key = some value\r\n") == 1);
+    Gow3Settings::Save();  // again: still once each
+    text = ReadBinary(path);
+    CHECK(Count(text, "precompile=") == 1 && Count(text, "vram_budget=") == 1);
+    // What this launch started with stays the first Load's.
+    CHECK(Gow3Settings::StartupTexts().at("fps_limit") == "120");
+    CHECK(Gow3Settings::StartupTexts().at("vram_budget") == "8192");
+    CHECK(Gow3Settings::StartupTexts().count("precompile") == 0);
+
     std::remove(path);
     std::printf("settings save keys test: all passed\n");
     return 0;

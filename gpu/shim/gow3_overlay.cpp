@@ -1685,7 +1685,7 @@ void Menu() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// OWL page (prototype): opened from the OWL tab that src/runtime_owl_menu.c adds to the game's own
+// OWL pages: opened from the OWL tab that src/runtime_owl_menu.c adds to the game's own
 // Options menus (owl_menu=1 / GOW3_OWL_MENU=1). The game shows its own blurred page under it; this
 // draws the OWL settings over it in the game's menu style (Killzone's 1920x1080 layout, its colours
 // sampled from the main menu: cyan focus bar with dark text, slate rows, thin grey anchor lines),
@@ -1693,7 +1693,7 @@ void Menu() {
 // taps Circle for the game (TakeOwlBackTap) so its page goes back to Options.
 
 ImFont* owl_font = nullptr;                // Noto Sans (Windows), else the menu font
-std::atomic<int> owl_page{-1};              // -1 closed, 0 settings, 1 Check my setup
+std::atomic<int> owl_page{-1};              // -1 closed, else OwlPageId (100 Check my setup)
 std::atomic<s64> owl_back_tap_until{0};    // steady ms: the game sees Circle until then
 int owl_focus = 0;                          // index into the page's rows (a selectable one)
 float owl_scroll = 0.0f;                    // first row shown, in rows (smoothed)
@@ -1808,9 +1808,104 @@ std::string IniValue(const char* key) {
     return found;
 }
 
-std::vector<OwlRow> OwlSettingsRows() {
+// The OWL pages of the OWL tab (src/runtime_owl_menu.c lists them in the game's own list, in this
+// order: owl/p<n>_<count>.gum). Every launcher setting that can change in game is on one of them,
+// with the launcher's settings.ini key and values (INGAME-OWL-MENU.md has the table).
+enum OwlPageId {
+    OwlPageDisplay,
+    OwlPageGraphics,
+    OwlPageUpscaling,
+    OwlPagePerformance,
+    OwlPageKeyboard,
+    OwlPageController,
+    OwlPageInterface,
+    OwlPageCheats,
+    OwlSettingsPages,
+    OwlPageSetup = 100,
+};
+
+const char* OwlPageTitle(int page) {
+    switch (page) {
+    case OwlPageDisplay: return T("Display", "Pantalla");
+    case OwlPageGraphics: return T("Graphics", "Gr\xc3\xa1""ficos");
+    case OwlPageUpscaling: return T("Upscaling and frame generation", "Escalado y generaci\xc3\xb3n de fotogramas");
+    case OwlPagePerformance: return T("Performance", "Rendimiento");
+    case OwlPageKeyboard: return T("Keyboard and mouse", "Teclado y mouse");
+    case OwlPageController: return T("Controller and DualSense", "Mando y DualSense");
+    case OwlPageInterface: return T("Interface and sound", "Interfaz y sonido");
+    case OwlPageCheats: return T("Cheats", "Trucos");
+    case OwlPageSetup: return T("Check my setup", "Revisar mi equipo");
+    default: return "";
+    }
+}
+
+using OwlIni = std::map<std::string, std::string>;
+struct OwlOption {
+    std::string value, label;
+};
+
+// "on" / "true" read as "1", "off" / "false" as "0" (settings.ini holds both spellings).
+std::string OwlNormal(std::string v) {
+    v.erase(0, v.find_first_not_of(" \t"));
+    v.erase(v.find_last_not_of(" \t") + 1);
+    if (v == "on" || v == "true" || v == "True") return "1";
+    if (v == "off" || v == "false" || v == "False") return "0";
+    return v;
+}
+
+bool OwlNumber(const std::string& text, double& out) {
+    if (text.empty()) return false;
+    char* end = nullptr;
+    out = std::strtod(text.c_str(), &end);
+    return end && *end == 0;
+}
+
+bool OwlSame(const std::string& a, const std::string& b) {
+    const std::string x = OwlNormal(a), y = OwlNormal(b);
+    double dx = 0, dy = 0;
+    return x == y || (OwlNumber(x, dx) && OwlNumber(y, dy) && std::abs(dx - dy) < 1e-4);
+}
+
+// The option the value is (or, for numbers between the steps, the nearest one).
+int OwlMatch(const std::vector<OwlOption>& options, const std::string& value) {
+    for (size_t i = 0; i < options.size(); ++i) {
+        if (OwlSame(options[i].value, value)) return int(i);
+    }
+    double v = 0;
+    int best = 0;
+    if (OwlNumber(OwlNormal(value), v)) {
+        double gap = 1e30;
+        for (size_t i = 0; i < options.size(); ++i) {
+            double o = 0;
+            if (OwlNumber(options[i].value, o) && std::abs(o - v) < gap) {
+                gap = std::abs(o - v);
+                best = int(i);
+            }
+        }
+    }
+    return best;
+}
+
+// A launcher slider as steps: values lo, lo + step, ... hi; `label` has one %s for the value.
+std::vector<OwlOption> OwlSteps(double lo, double hi, double step, int decimals, const char* label) {
+    std::vector<OwlOption> out;
+    for (int i = 0;; ++i) {
+        const double v = lo + i * step;
+        if (v > hi + step * 1e-3) break;
+        const std::string text = decimals ? Fmt("%.*f", decimals, v) : Fmt("%d", int(std::lround(v)));
+        out.push_back({text, Fmt(label, text.c_str())});
+    }
+    return out;
+}
+
+std::vector<OwlOption> OwlOnOff() {
+    return {{"0", T("Off", "No")}, {"1", T("On", "S\xc3\xad")}};
+}
+
+std::vector<OwlRow> OwlSettingsRows(int page, const OwlIni& ini) {
     namespace G = Gow3Graphics;
     auto& s = Gow3Settings::Get();
+    const OwlIni& startup = Gow3Settings::StartupTexts();
     std::vector<OwlRow> rows;
     const auto header = [&](const char* text) {
         OwlRow r;
@@ -1845,195 +1940,545 @@ std::vector<OwlRow> OwlSettingsRows() {
         }
         return 0;
     };
-
-    header(T("PERFORMANCE", "RENDIMIENTO"));
-    {
-        static const bool vblank_paced = [] {
-            const char* v = std::getenv("GOW3_VBLANK_HZ");
-            return !v || std::atoi(v) > 0;
-        }();
-        const std::vector<std::string> labels = {"30 FPS", "60 FPS", "120 FPS", "144 FPS", "240 FPS",
-                                                 T("Unlimited", "Sin l\xc3\xadmite")};
-        const int limit = s.fps_limit;
-        const bool above = limit == 0 || limit > 60;
-        choice(T("Frame rate limit", "L\xc3\xadmite de FPS"), labels, index_of(G::FpsLimits, limit),
-               [&s](int i) { Store(s.fps_limit, G::FpsLimits[size_t(i)], true); },
-               vblank_paced && above ? OwlStatus::Pending : OwlStatus::Live,
-               vblank_paced && above
-                   ? T("This launch is paced at 60: above 60 FPS takes effect next launch.",
-                       "Esta sesi\xc3\xb3n va a 60: m\xc3\xa1s de 60 FPS se aplica al reiniciar.")
-                   : T("Caps the frames shown. With frame generation it counts generated frames too.",
-                       "Limita los fotogramas mostrados (con generaci\xc3\xb3n de fotogramas cuenta tambi\xc3\xa9n los generados)."));
-    }
-    choice(T("Performance overlay", "Overlay de rendimiento"), {T("Off", "No"), T("On", "S\xc3\xad")},
-           s.show_fps ? 1 : 0, [&s](int i) { Store(s.show_fps, i == 1, true); }, OwlStatus::Live,
-           T("FPS, frame time and upscaler in a corner of the screen.",
-             "FPS, tiempo por fotograma y escalado en una esquina de la pantalla."));
-    choice(T("Overlay position", "Posici\xc3\xb3n del overlay"),
-           {T("Top left", "Arriba izquierda"), T("Top right", "Arriba derecha"),
-            T("Bottom left", "Abajo izquierda"), T("Bottom right", "Abajo derecha")},
-           s.overlay_corner, [&s](int i) { Store(s.overlay_corner, i, true); }, OwlStatus::Live,
-           T("Where the performance overlay sits.", "D\xc3\xb3nde aparece el overlay de rendimiento."));
-
-    header(T("IMAGE", "IMAGEN"));
-    static const bool session = [] {
-        const char* output = std::getenv("GOW3_OUTPUT_RES");
-        const char* upscaler = std::getenv("GOW3_UPSCALER");
-        return output && *output && upscaler && std::strcmp(upscaler, "none") != 0 &&
-               std::strcmp(upscaler, "off") != 0;
-    }();
-    if (session) {
-        std::vector<std::string> labels = {"FSR 3.1"};
-        std::vector<int> values = {Gow3Settings::UpscalerFsr3};
-        if (s.fsr4_supported) {
-            labels.push_back("FSR 4");
-            values.push_back(Gow3Settings::UpscalerFsr4);
-        }
-        if (s.dlss_supported) {
-            labels.push_back("DLSS");
-            values.push_back(Gow3Settings::UpscalerDlss);
-        }
-        choice(T("Upscaler", "Escalado"), labels, index_of(values, s.upscaler),
-               [&s, values](int i) {
-                   Store(s.upscaler, values[size_t(i)], true);
-                   s.upscaling_from_menu = true;
-               },
-               OwlStatus::Live,
-               s.dlss_supported ? T("Switches at once.", "Cambia al momento.")
-                                : T("DLSS needs an NVIDIA RTX card and its files.",
-                                    "DLSS necesita una NVIDIA RTX y sus archivos."));
-        std::vector<std::string> quality;
-        static const char* const names_en[] = {"Native", "Quality", "Balanced", "Performance", "Ultra performance",
-                                               "Full (DLAA)"};
-        static const char* const names_es[] = {"Nativo", "Calidad", "Equilibrado", "Rendimiento",
-                                               "Ultra rendimiento", "Completo (DLAA)"};
-        for (int q = 0; q < Gow3Settings::UpscaleQualityCount; ++q) {
-            const auto size = QualitySceneSize(q);
-            quality.push_back(Fmt("%s  %dx%d", OwlSpanish() ? names_es[q] : names_en[q], size.width, size.height));
-        }
-        choice(T("Upscaling quality", "Calidad de escalado"), quality, s.upscale_quality,
-               [&s](int i) { Store(s.upscale_quality, i, true); },
-               QualityNeedsRestart() ? OwlStatus::Pending : OwlStatus::Live,
-               T("The 3D scene drawn smaller and rebuilt by FSR / DLSS: more FPS, softer image. Between the "
-                 "reduced modes it switches at once; Native and Full need a restart.",
-                 "La escena 3D m\xc3\xa1s peque\xc3\xb1""a, reconstruida por FSR / DLSS: m\xc3\xa1s FPS, imagen m\xc3\xa1s suave. "
-                 "Entre los modos reducidos cambia al momento; Nativo y Completo necesitan reiniciar."));
-    } else {
-        info(T("Upscaler", "Escalado"), T("Off (1080p)", "Desactivado (1080p)"), OwlStatus::Launcher,
-             T("FSR and DLSS are chosen in the launcher (Graphics): the game starts with them.",
-               "FSR y DLSS se eligen en el launcher (Gr\xc3\xa1""ficos): el juego arranca con ellos."));
-    }
-    {
-        const bool dlssg = s.dlssg_max_multiplier.load() >= 2;
-        std::vector<std::string> labels = {T("Off", "No"), "FSR 3.1"};
-        std::vector<int> values = {Gow3Settings::FrameGenOff, Gow3Settings::FrameGenFsr3};
-        if (dlssg) {
-            labels.push_back("DLSS");
-            values.push_back(Gow3Settings::FrameGenDlss);
-        }
-        const bool pending = s.startup_frame_gen == Gow3Settings::FrameGenOff && s.frame_gen != Gow3Settings::FrameGenOff;
-        const char* problem = s.frame_gen_problem.load();
-        choice(T("Frame generation", "Generaci\xc3\xb3n de fotogramas"), labels, index_of(values, s.frame_gen),
-               [&s, values](int i) {
-                   Store(s.frame_gen, values[size_t(i)], true);
-                   s.upscaling_from_menu = true;
-               },
-               pending ? OwlStatus::Pending
-               : s.startup_frame_gen == Gow3Settings::FrameGenOff ? OwlStatus::NextLaunch
-                                                                  : OwlStatus::Live,
-               problem ? std::string(problem)
-               : s.startup_frame_gen == Gow3Settings::FrameGenOff
-                   ? T("This launch started without it: turning it on applies next launch. Best above 60 FPS.",
-                       "Esta sesi\xc3\xb3n arranc\xc3\xb3 sin ella: activarla se aplica al reiniciar. Mejor por encima de 60 FPS.")
-                   : T("Switches at once. Doubles the frames shown; HDR output is off with it.",
-                       "Cambia al momento. Duplica los fotogramas mostrados; sin salida HDR."));
-    }
-    {
-        static const int strengths[] = {0, 25, 50, 75, 100};
-        int index = 0;
-        if (s.rcas) {
-            index = 1;
-            for (int i = 1; i < 5; ++i) {
-                if (std::abs(strengths[i] - s.rcas_strength) < std::abs(strengths[index] - s.rcas_strength)) index = i;
-            }
-        }
-        const bool blocked = s.rcas && !s.rcas_applied;
-        choice(T("Sharpening", "Nitidez"), {T("Off", "No"), "25%", "50%", "75%", "100%"}, index,
-               [&s](int i) {
-                   Store(s.rcas, i > 0, true);
-                   if (i > 0) Store(s.rcas_strength, strengths[i], true);
-               },
-               blocked ? OwlStatus::Unavailable : OwlStatus::Live,
-               blocked ? T("No effect at this output size (the game's image and the window differ).",
-                           "Sin efecto con este tama\xc3\xb1o de salida (la imagen del juego y la ventana no coinciden).")
-                       : T("RCAS sharpening of the final image, the launcher's Sharpening setting.",
-                           "Nitidez RCAS de la imagen final (el ajuste Nitidez del launcher)."));
-    }
-    {
+    // A settings.ini key: `fallback` when the file does not hold it yet (the launcher's default).
+    const auto text_of = [&](const OwlIni& from, const char* key, const char* fallback) {
+        const auto it = from.find(key);
+        return it != from.end() ? it->second : std::string(fallback);
+    };
+    // One launcher setting. Live: applied at once. Restart: the game (or the launcher, for its own
+    // keys) reads it when it starts: marked, and counted by "Apply and restart".
+    enum class When { Live, Restart };
+    const auto setting = [&](const char* key, const char* fallback, std::string label, std::vector<OwlOption> options,
+                             When when, std::string help) {
+        const std::string now = text_of(ini, key, fallback);
+        const std::string at_start = text_of(startup, key, fallback);
         std::vector<std::string> labels;
-        for (int f = 80; f <= 150; f += 5) labels.push_back(Fmt("%d%%", f));
-        const bool hook = fov_cell.load() != nullptr;
-        choice(T("Field of view", "Campo de visi\xc3\xb3n"), labels, (std::clamp(s.fov.load(), 80, 150) - 80) / 5,
-               [&s](int i) { Store(s.fov, 80 + i * 5, true); }, hook ? OwlStatus::Live : OwlStatus::Unavailable,
-               hook ? T("Wider or narrower view (100% = as on PS4).", "Vista m\xc3\xa1s amplia o estrecha (100% = como en PS4).")
-                    : T("Unavailable: the game's FOV code was not found.",
-                        "No disponible: no se encontr\xc3\xb3 el c\xc3\xb3""digo de FOV del juego."));
-    }
+        for (const auto& o : options) labels.push_back(o.label);
+        const std::string k = key;
+        choice(std::move(label), std::move(labels), OwlMatch(options, now),
+               [k, options](int i) {
+                   Gow3Settings::SetText(k, options[size_t(i)].value);
+                   dirty = true;
+               },
+               when == When::Live ? OwlStatus::Live
+               : OwlSame(now, at_start) ? OwlStatus::NextLaunch
+                                        : OwlStatus::Pending,
+               std::move(help));
+    };
+    const auto on_off = [&](const char* key, const char* fallback, std::string label, When when, std::string help) {
+        setting(key, fallback, std::move(label), OwlOnOff(), when, std::move(help));
+    };
+    const std::string by_launcher = T(" The launcher reads it when it starts the game.",
+                                      " El launcher lo lee al iniciar el juego.");
 
-    header(T("NEXT LAUNCH", "AL REINICIAR"));
-    choice(T("Motion blur", "Desenfoque de movimiento"), {T("Off", "No"), T("On", "S\xc3\xad")},
-           s.motion_blur ? 1 : 0, [&s](int i) { Store(s.motion_blur, i == 1, true); },
-           s.motion_blur != s.startup_motion_blur ? OwlStatus::Pending : OwlStatus::NextLaunch,
-           T("Blur of fast camera and object motion.", "Desenfoque de la c\xc3\xa1mara y objetos r\xc3\xa1pidos."));
-    {
-        const std::string budget = IniValue("vram_budget");
-        info(T("Video memory budget", "Presupuesto de VRAM"),
-             budget.empty() || budget == "auto" ? T("Auto", "Autom\xc3\xa1tico") : budget + " MB", OwlStatus::Launcher,
-             T("Set in the launcher (Graphics), which checks it against your graphics card.",
-               "Se cambia en el launcher (Gr\xc3\xa1""ficos), que lo comprueba con tu tarjeta gr\xc3\xa1""fica."));
+    switch (page) {
+    case OwlPageDisplay: {
+        header(T("SCREEN", "PANTALLA"));
+        setting("display_mode", "windowed", T("Display mode", "Modo de pantalla"),
+                {{"windowed", T("Windowed", "Ventana")},
+                 {"borderless", T("Borderless window", "Ventana sin bordes")},
+                 {"fullscreen", T("Fullscreen", "Pantalla completa")}},
+                When::Live, T("Windowed, borderless window or exclusive fullscreen.",
+                              "Ventana, ventana sin bordes o pantalla completa exclusiva."));
+        setting("window_size", "1920x1080", T("Window size", "Tama\xc3\xb1o de ventana"),
+                {{"1280x720", "1280 x 720"}, {"1600x900", "1600 x 900"}, {"1920x1080", "1920 x 1080"},
+                 {"2560x1440", "2560 x 1440"}, {"3840x2160", "3840 x 2160"}},
+                When::Restart, T("The window's size in Windowed mode.", "El tama\xc3\xb1o de la ventana en modo Ventana.") + by_launcher);
+        setting("render_resolution", "native", T("Output resolution", "Resoluci\xc3\xb3n de salida"),
+                {{"720p", T("720p (low-end GPUs)", "720p (GPU modestas)")}, {"native", T("1080p (as on PS4)", "1080p (como en PS4)")},
+                 {"1440p", "1440p"}, {"1800p", "1800p"}, {"4K", "4K"}},
+                When::Restart, T("The size of the picture the port sends to the screen.",
+                                 "El tama\xc3\xb1o de la imagen que el port env\xc3\xad""a a la pantalla."));
+        setting("ultrawide", "off", "Ultrawide (beta)",
+                {{"off", T("Off (16:9)", "No (16:9)")}, {"2560x1080", "2560 x 1080  21:9"}, {"3440x1440", "3440 x 1440  21:9"},
+                 {"3840x1600", "3840 x 1600  21:9"}, {"5120x1440", "5120 x 1440  32:9"}},
+                When::Restart, T("A wider picture for 21:9 and 32:9 monitors.", "Imagen m\xc3\xa1s ancha para monitores 21:9 y 32:9.") + by_launcher);
+        {
+            std::vector<std::string> labels;
+            for (int f = 80; f <= 200; f += 5) labels.push_back(Fmt("%d%%", f));
+            const bool hook = fov_cell.load() != nullptr;
+            choice(T("Field of view", "Campo de visi\xc3\xb3n"), labels, (std::clamp(s.fov.load(), 80, 200) - 80) / 5,
+                   [&s](int i) { Store(s.fov, 80 + i * 5, true); }, hook ? OwlStatus::Live : OwlStatus::Unavailable,
+                   hook ? T("Wider or narrower view (100% = as on PS4).", "Vista m\xc3\xa1s amplia o estrecha (100% = como en PS4).")
+                        : T("Unavailable: the game's FOV code was not found.",
+                            "No disponible: no se encontr\xc3\xb3 el c\xc3\xb3""digo de FOV del juego."));
+        }
+        header(T("FRAME RATE", "FOTOGRAMAS POR SEGUNDO"));
+        {
+            static const bool vblank_paced = [] {
+                const char* v = std::getenv("GOW3_VBLANK_HZ");
+                return !v || std::atoi(v) > 0;
+            }();
+            const std::vector<std::string> labels = {"30 FPS", "60 FPS", "120 FPS", "144 FPS", "240 FPS",
+                                                     T("Unlimited", "Sin l\xc3\xadmite")};
+            const int limit = s.fps_limit;
+            const bool above = limit == 0 || limit > 60;
+            choice(T("Frame rate limit", "L\xc3\xadmite de FPS"), labels, index_of(G::FpsLimits, limit),
+                   [&s](int i) { Store(s.fps_limit, G::FpsLimits[size_t(i)], true); },
+                   vblank_paced && above ? OwlStatus::Pending : OwlStatus::Live,
+                   vblank_paced && above
+                       ? T("This launch is paced at 60: above 60 FPS takes effect next launch.",
+                           "Esta sesi\xc3\xb3n va a 60: m\xc3\xa1s de 60 FPS se aplica al reiniciar.")
+                       : T("Caps the frames shown. With frame generation it counts generated frames too.",
+                           "Limita los fotogramas mostrados (con generaci\xc3\xb3n de fotogramas cuenta tambi\xc3\xa9n los generados)."));
+        }
+        setting("present_mode", "auto", T("Present mode", "Modo de presentaci\xc3\xb3n"),
+                {{"auto", "Auto"}, {"fifo", "VSync (FIFO)"}, {"mailbox", "Mailbox"}, {"immediate", "Immediate"}}, When::Live,
+                T("How frames reach the screen. Auto follows VSync. Immediate: least delay, can tear.",
+                  "C\xc3\xb3mo llegan los fotogramas a la pantalla. Auto sigue a VSync. Immediate: menos retraso, puede cortar la imagen."));
+        on_off("vsync", "1", T("VSync", "VSync"), When::Live,
+               T("Waits for the monitor: no tearing, a little more input delay (Present mode Auto).",
+                 "Espera al monitor: sin cortes, algo m\xc3\xa1s de retraso (Modo de presentaci\xc3\xb3n Auto)."));
+        setting("frame_pacer", "on", T("Even frame pacing", "Ritmo de fotogramas parejo"),
+                {{"off", T("Off", "No")}, {"on", T("On", "S\xc3\xad")}}, When::Live,
+                T("Shows frames at an even rhythm: less judder, up to one refresh of extra delay.",
+                  "Muestra los fotogramas a ritmo parejo: menos tirones, hasta un refresco m\xc3\xa1s de retraso."));
+        setting("fast_loading", "on", T("Fast loading", "Carga r\xc3\xa1pida"),
+                {{"off", T("Off", "No")}, {"on", T("On", "S\xc3\xad")}}, When::Live,
+                T("No frame limit on loading screens, so they finish sooner.",
+                  "Sin l\xc3\xadmite de FPS en las pantallas de carga: terminan antes."));
+        header("HDR");
+        if (s.hdr_available) {
+            on_off("hdr_output", "0", T("HDR output", "Salida HDR"), When::Live,
+                   T("HDR10 to an HDR display (turn HDR on in Windows first). Off while frame generation is on.",
+                     "HDR10 a una pantalla HDR (activa HDR en Windows antes). Desactivada con generaci\xc3\xb3n de fotogramas."));
+        } else {
+            info(T("HDR output", "Salida HDR"), T("display without HDR10", "pantalla sin HDR10"), OwlStatus::Unavailable,
+                 T("This display does not offer HDR10 (or HDR is off in Windows).",
+                   "Esta pantalla no ofrece HDR10 (o HDR est\xc3\xa1 desactivado en Windows)."));
+        }
+        setting("hdr_paper_white", "200", T("HDR brightness (paper white)", "Brillo HDR (blanco de papel)"),
+                OwlSteps(80, 500, 10, 0, "%s nits"), When::Live,
+                T("Brightness of white text and ordinary brightness with HDR output.",
+                  "Brillo del texto blanco y del brillo normal con salida HDR."));
+        break;
     }
-    {
-        const char* output = std::getenv("GOW3_OUTPUT_RES");
-        const char* p720 = std::getenv("GOW3_GAME_720P");
-        info(T("Output resolution", "Resoluci\xc3\xb3n de salida"),
-             p720 && *p720 == '1' ? "1280 x 720" : output && *output ? output : "1920x1080", OwlStatus::Launcher,
-             T("Chosen in the launcher; the game starts with it.", "Se elige en el launcher; el juego arranca con ella."));
+    case OwlPageGraphics: {
+        header(T("GRAPHICS PRESET", "AJUSTE DE GR\xc3\x81""FICOS"));
+        {
+            // The launcher's presets (kzsf_launcher.py PRESET_VALUES): Auto is decided by the launcher.
+            struct Preset { const char *key, *quality, *aniso, *lod; };
+            static const Preset presets[] = {{"low", "performance", "4", "75"},
+                                             {"medium", "balanced", "8", "100"},
+                                             {"high", "quality", "16", "150"},
+                                             {"ultra", "full", "16", "300"}};
+            const std::string now = text_of(ini, "graphics_preset", "custom");
+            std::vector<OwlOption> options;
+            if (now == "auto") options.push_back({"auto", T("Auto (the launcher's pick)", "Auto (elige el launcher)")});
+            options.push_back({"custom", T("Custom", "Personalizado")});
+            options.push_back({"low", T("Low", "Bajo")});
+            options.push_back({"medium", T("Medium", "Medio")});
+            options.push_back({"high", T("High", "Alto")});
+            options.push_back({"ultra", "Ultra"});
+            std::vector<std::string> labels;
+            for (const auto& o : options) labels.push_back(o.label);
+            choice(T("Graphics preset", "Ajuste de gr\xc3\xa1""ficos"), labels, OwlMatch(options, now),
+                   [options](int i) {
+                       const std::string& key = options[size_t(i)].value;
+                       Gow3Settings::SetText("graphics_preset", key);
+                       for (const auto& p : presets) {
+                           if (key == p.key) {
+                               Gow3Settings::SetText("upscale_quality", p.quality);
+                               Gow3Settings::SetText("anisotropy", p.aniso);
+                               Gow3Settings::SetText("mip_lod_bias", "0");
+                               Gow3Settings::SetText("lod_distance", p.lod);
+                           }
+                       }
+                       dirty = true;
+                   },
+                   OwlStatus::Live,
+                   T("Sets upscaling quality, anisotropic filtering, texture sharpness and detail distance at once "
+                     "(each row shows when it applies). Auto is chosen in the launcher.",
+                     "Cambia de una vez calidad de escalado, filtrado anisotr\xc3\xb3pico, nitidez de texturas y distancia "
+                     "de detalle (cada fila indica cu\xc3\xa1ndo se aplica). Auto se elige en el launcher."));
+        }
+        {
+            // The launcher greys out budgets above the card's memory: so does this list (the saved
+            // one always shows).
+            namespace P = Gow3PerfStats;
+            const double total_mb = P::Latest().vram_total_gb * 1024.0;
+            const std::string now = text_of(ini, "vram_budget", "auto");
+            std::vector<OwlOption> options = {{"auto", T("Auto", "Autom\xc3\xa1tico")}};
+            static const std::pair<const char*, const char*> budgets[] = {
+                {"2048", "2 GB"}, {"3072", "3 GB"}, {"4096", "4 GB"}, {"6144", "6 GB"}, {"8192", "8 GB+"}};
+            for (const auto& [mb, label] : budgets) {
+                if (total_mb <= 0 || std::atof(mb) <= total_mb + 256 || OwlSame(now, mb)) options.push_back({mb, label});
+            }
+            setting("vram_budget", "auto", T("Video memory budget", "Presupuesto de VRAM"), options, When::Restart,
+                    T("Keeps the game's video memory use under this size (cards with little memory).",
+                      "Mantiene el uso de memoria de video del juego bajo este tama\xc3\xb1o (tarjetas con poca memoria)."));
+        }
+        header(T("TEXTURES AND DETAIL", "TEXTURAS Y DETALLE"));
+        setting("anisotropy", "16", T("Anisotropic filtering", "Filtrado anisotr\xc3\xb3pico"),
+                {{"0", T("Game default", "Del juego")}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}}, When::Restart,
+                T("Sharper floors and walls seen at an angle.", "Suelos y paredes m\xc3\xa1s n\xc3\xadtidos vistos en \xc3\xa1ngulo."));
+        setting("mip_lod_bias", "0", T("Distant texture sharpness", "Nitidez de texturas lejanas"),
+                {{"-2.0", T("-2 (sharper)", "-2 (m\xc3\xa1s n\xc3\xadtido)")}, {"-1.0", T("-1 (sharper)", "-1 (m\xc3\xa1s n\xc3\xadtido)")},
+                 {"-0.5", T("-0.5 (sharper)", "-0.5 (m\xc3\xa1s n\xc3\xadtido)")}, {"0", T("Game default", "Del juego")},
+                 {"0.5", T("+0.5 (softer)", "+0.5 (m\xc3\xa1s suave)")}, {"1.0", T("+1 (softer)", "+1 (m\xc3\xa1s suave)")},
+                 {"2.0", T("+2 (softer)", "+2 (m\xc3\xa1s suave)")}},
+                When::Live, T("Sharper or softer textures in the distance.", "Texturas lejanas m\xc3\xa1s n\xc3\xadtidas o m\xc3\xa1s suaves."));
+        setting("lod_distance", "100", T("Detail distance (LOD)", "Distancia de detalle (LOD)"),
+                {{"50", T("50% (faster)", "50% (m\xc3\xa1s r\xc3\xa1pido)")}, {"75", "75%"}, {"100", T("100% (as on PS4)", "100% (como en PS4)")},
+                 {"150", "150%"}, {"200", "200%"}, {"300", T("300% (less pop-in)", "300% (menos pop-in)")}},
+                When::Live, T("How far detailed models are kept.", "Hasta d\xc3\xb3nde se mantienen los modelos detallados."));
+        header(T("IMAGE", "IMAGEN"));
+        on_off("smaa", "0", T("SMAA edge smoothing", "Suavizado SMAA"), When::Live,
+               s.smaa && !s.smaa_applied ? T("No effect: DLSS or FSR already smooths edges.", "Sin efecto: DLSS o FSR ya suavizan los bordes.")
+                                         : T("Smooths jagged edges, for play without DLSS or FSR.", "Suaviza los bordes, para jugar sin DLSS ni FSR."));
+        on_off("fsr1", "0", T("FSR 1 scaling to the screen", "Escalado FSR 1 a la pantalla"), When::Live,
+               T("AMD FSR 1 when the window is larger than the game's image: sharper than plain stretching.",
+                 "AMD FSR 1 cuando la ventana es m\xc3\xa1s grande que la imagen del juego: m\xc3\xa1s n\xc3\xadtido que estirarla."));
+        {
+            static const int strengths[] = {0, 25, 50, 75, 100};
+            int index = 0;
+            if (s.rcas) {
+                index = 1;
+                for (int i = 1; i < 5; ++i) {
+                    if (std::abs(strengths[i] - s.rcas_strength) < std::abs(strengths[index] - s.rcas_strength)) index = i;
+                }
+            }
+            const bool blocked = s.rcas && !s.rcas_applied;
+            choice(T("Sharpening (RCAS)", "Nitidez (RCAS)"), {T("Off", "No"), "25%", "50%", "75%", "100%"}, index,
+                   [&s](int i) {
+                       Store(s.rcas, i > 0, true);
+                       if (i > 0) Store(s.rcas_strength, strengths[i], true);
+                   },
+                   blocked ? OwlStatus::Unavailable : OwlStatus::Live,
+                   blocked ? T("No effect at this output size (the game's image and the window differ).",
+                               "Sin efecto con este tama\xc3\xb1o de salida (la imagen del juego y la ventana no coinciden).")
+                           : T("RCAS sharpening of the final image and its strength.",
+                               "Nitidez RCAS de la imagen final y su intensidad."));
+        }
+        header(T("EFFECTS", "EFECTOS"));
+        on_off("motion_blur", "1", T("Motion blur", "Desenfoque de movimiento"), When::Restart,
+               T("Blur of fast camera and object motion.", "Desenfoque de la c\xc3\xa1mara y objetos r\xc3\xa1pidos."));
+        on_off("depth_of_field", "1", T("Depth of field", "Profundidad de campo"), When::Restart,
+               T("Out-of-focus background when aiming and in cutscenes.", "Fondo desenfocado al apuntar y en cinem\xc3\xa1ticas."));
+        on_off("bloom", "1", T("Bloom (glow around lights)", "Bloom (brillo de las luces)"), When::Restart,
+               T("Glow around bright lights.", "Brillo alrededor de las luces."));
+        on_off("film_grain", "1", T("Film grain", "Grano de pel\xc3\xad""cula"), When::Restart,
+               T("The game's grain over the image.", "El grano del juego sobre la imagen."));
+        on_off("camera_shake", "1", T("Camera shake", "Temblor de c\xc3\xa1mara"), When::Live,
+               T("The camera's shake from explosions and hits.", "El temblor de la c\xc3\xa1mara por explosiones y golpes."));
+        header(T("COMPATIBILITY", "COMPATIBILIDAD"));
+        on_off("overlays_off", "0", T("Turn off overlays", "Desactivar overlays"), When::Restart,
+               T("Starts the game without other programs' Vulkan overlays (ReShade, RivaTuner, recorders).",
+                 "Inicia el juego sin los overlays Vulkan de otros programas (ReShade, RivaTuner, grabadores).") + by_launcher);
+        break;
     }
-    {
-        const char* pre = std::getenv("GOW3_PRECOMPILE");
-        info(T("Shader precompile", "Precompilar shaders"),
-             pre && *pre == '0' ? T("Off", "No") : T("On", "S\xc3\xad"), OwlStatus::Launcher,
-             T("Compiles the shipped shader list while loading: fewer stutters, a longer first load.",
-               "Compila la lista de shaders al cargar: menos tirones, primera carga m\xc3\xa1s larga."));
+    case OwlPageUpscaling: {
+        header(T("UPSCALER", "ESCALADO"));
+        static const bool session = [] {
+            const char* output = std::getenv("GOW3_OUTPUT_RES");
+            const char* upscaler = std::getenv("GOW3_UPSCALER");
+            return output && *output && upscaler && std::strcmp(upscaler, "none") != 0 &&
+                   std::strcmp(upscaler, "off") != 0;
+        }();
+        if (session) {
+            std::vector<std::string> labels = {"FSR 3.1"};
+            std::vector<int> values = {Gow3Settings::UpscalerFsr3};
+            if (s.fsr4_supported) {
+                labels.push_back("FSR 4");
+                values.push_back(Gow3Settings::UpscalerFsr4);
+            }
+            if (s.dlss_supported) {
+                labels.push_back("DLSS");
+                values.push_back(Gow3Settings::UpscalerDlss);
+            }
+            choice(T("Upscaler", "Escalado"), labels, index_of(values, s.upscaler),
+                   [&s, values](int i) {
+                       Store(s.upscaler, values[size_t(i)], true);
+                       s.upscaling_from_menu = true;
+                   },
+                   OwlStatus::Live,
+                   s.dlss_supported ? T("Switches at once.", "Cambia al momento.")
+                                    : T("Switches at once. DLSS needs an NVIDIA RTX card and its files.",
+                                        "Cambia al momento. DLSS necesita una NVIDIA RTX y sus archivos."));
+            std::vector<std::string> quality;
+            static const char* const names_en[] = {"Native", "Quality", "Balanced", "Performance", "Ultra performance",
+                                                   "Full (DLAA)"};
+            static const char* const names_es[] = {"Nativo", "Calidad", "Equilibrado", "Rendimiento",
+                                                   "Ultra rendimiento", "Completo (DLAA)"};
+            for (int q = 0; q < Gow3Settings::UpscaleQualityCount; ++q) {
+                const auto size = QualitySceneSize(q);
+                quality.push_back(Fmt("%s  %dx%d", OwlSpanish() ? names_es[q] : names_en[q], size.width, size.height));
+            }
+            choice(T("Upscaling quality", "Calidad de escalado"), quality, s.upscale_quality,
+                   [&s](int i) { Store(s.upscale_quality, i, true); },
+                   QualityNeedsRestart() ? OwlStatus::Pending : OwlStatus::Live,
+                   T("The 3D scene drawn smaller and rebuilt by FSR / DLSS: more FPS, softer image. Between the "
+                     "reduced modes it switches at once; Native and Full need a restart.",
+                     "La escena 3D m\xc3\xa1s peque\xc3\xb1""a, reconstruida por FSR / DLSS: m\xc3\xa1s FPS, imagen m\xc3\xa1s suave. "
+                     "Entre los modos reducidos cambia al momento; Nativo y Completo necesitan reiniciar."));
+        } else {
+            setting("res_method", "upscale", T("Upscaler", "Escalado"),
+                    {{"upscale", "AMD FSR 3.1"}, {"fsr4", T("AMD FSR 4 (Radeon RX 9000)", "AMD FSR 4 (Radeon RX 9000)")},
+                     {"dlss", T("NVIDIA DLSS (GeForce RTX)", "NVIDIA DLSS (GeForce RTX)")}, {"xess", "Intel XeSS"}},
+                    When::Restart,
+                    T("This launch runs without an upscaler: the one chosen here starts with the game, with a quality "
+                      "below other than Native.",
+                      "Esta sesi\xc3\xb3n va sin escalado: el elegido aqu\xc3\xad arranca con el juego, con una calidad "
+                      "distinta de Nativo.") + by_launcher);
+            setting("upscale_quality", "native", T("Upscaling quality", "Calidad de escalado"),
+                    {{"full", T("Full resolution (DLAA)", "Resoluci\xc3\xb3n completa (DLAA)")},
+                     {"native", T("Native (1080p scene)", "Nativo (escena 1080p)")}, {"quality", T("Quality", "Calidad")},
+                     {"balanced", T("Balanced", "Equilibrado")}, {"performance", T("Performance", "Rendimiento")},
+                     {"ultra", T("Ultra performance", "Ultra rendimiento")}},
+                    When::Restart,
+                    T("The 3D scene drawn smaller and rebuilt by the upscaler: more FPS, softer image.",
+                      "La escena 3D m\xc3\xa1s peque\xc3\xb1""a, reconstruida por el escalado: m\xc3\xa1s FPS, imagen m\xc3\xa1s suave."));
+        }
+        header(T("FRAME GENERATION", "GENERACI\xc3\x93N DE FOTOGRAMAS"));
+        {
+            const bool dlssg = s.dlssg_max_multiplier.load() >= 2;
+            std::vector<std::string> labels = {T("Off", "No"), "FSR 3.1"};
+            std::vector<int> values = {Gow3Settings::FrameGenOff, Gow3Settings::FrameGenFsr3};
+            if (dlssg) {
+                labels.push_back("DLSS");
+                values.push_back(Gow3Settings::FrameGenDlss);
+            }
+            const bool pending = s.startup_frame_gen == Gow3Settings::FrameGenOff && s.frame_gen != Gow3Settings::FrameGenOff;
+            const char* problem = s.frame_gen_problem.load();
+            choice(T("Frame generation", "Generaci\xc3\xb3n de fotogramas"), labels, index_of(values, s.frame_gen),
+                   [&s, values](int i) {
+                       Store(s.frame_gen, values[size_t(i)], true);
+                       s.upscaling_from_menu = true;
+                   },
+                   pending ? OwlStatus::Pending
+                   : s.startup_frame_gen == Gow3Settings::FrameGenOff ? OwlStatus::NextLaunch
+                                                                      : OwlStatus::Live,
+                   problem ? std::string(problem)
+                   : s.startup_frame_gen == Gow3Settings::FrameGenOff
+                       ? T("This launch started without it: turning it on applies next launch. Best above 60 FPS.",
+                           "Esta sesi\xc3\xb3n arranc\xc3\xb3 sin ella: activarla se aplica al reiniciar. Mejor por encima de 60 FPS.")
+                       : T("Switches at once. Doubles the frames shown; HDR output is off with it.",
+                           "Cambia al momento. Duplica los fotogramas mostrados; sin salida HDR."));
+        }
+        {
+            std::vector<OwlOption> options = {{"2", "2x"}};
+            for (int m = 3; m <= std::min(4, s.dlssg_max_multiplier.load()); ++m) options.push_back({Fmt("%d", m), Fmt("%dx", m)});
+            setting("frame_gen_multiplier", "2", T("Frames generated", "Fotogramas generados"), options, When::Live,
+                    options.size() > 1 ? T("3x and 4x: DLSS frame generation on GeForce RTX 50.",
+                                           "3x y 4x: generaci\xc3\xb3n de fotogramas DLSS en GeForce RTX 50.")
+                                       : T("FSR 3.1 doubles the frames (2x).", "FSR 3.1 duplica los fotogramas (2x)."));
+        }
+        header(T("LATENCY", "LATENCIA"));
+        if (s.reflex_supported) {
+            setting("reflex", "0", "NVIDIA Reflex", {{"0", T("Off", "No")}, {"1", T("On", "S\xc3\xad")}, {"2", T("On + Boost", "S\xc3\xad + Boost")}},
+                    When::Live, T("Lower input delay when the frame limit is reached. Boost also keeps the GPU clocks up.",
+                                  "Menos retraso cuando se alcanza el l\xc3\xadmite de FPS. Boost tambi\xc3\xa9n mantiene altas las frecuencias de la GPU."));
+        } else {
+            info("NVIDIA Reflex", T("not supported", "no compatible"), OwlStatus::Unavailable,
+                 T("Reflex needs an NVIDIA GeForce card.", "Reflex necesita una tarjeta NVIDIA GeForce."));
+        }
+        break;
     }
-    if (const int changes = RestartChanges(); changes > 0) {
-        OwlRow r;
-        r.kind = OwlRow::Action;
-        r.label = T("Apply and restart", "Aplicar y reiniciar");
-        r.value = OwlSpanish() ? Fmt("%d cambio(s): se pierde el progreso sin guardar", changes)
-                               : Fmt("%d change%s: unsaved progress is lost", changes, changes == 1 ? "" : "s");
-        r.enabled = std::getenv("GOW3_RESTART_COMMAND") != nullptr;
-        r.help = r.enabled ? T("Restarts the game now with the changes marked \"applies next launch\".",
-                               "Reinicia el juego ahora con los cambios marcados \"al reiniciar\".")
-                           : T("Start the game from the launcher to restart from here.",
-                               "Inicia el juego desde el launcher para reiniciar desde aqu\xc3\xad.");
-        r.act = [&s] {
-            s.restart_unconfirmed = true;
-            Gow3Settings::Save();
-            runtime_restart();
-        };
-        rows.push_back(std::move(r));
+    case OwlPagePerformance: {
+        header("SHADERS");
+        on_off("precompile", "1", T("Precompile shaders at startup", "Precompilar shaders al iniciar"), When::Restart,
+               T("Compiles the shipped shader list while loading: fewer stutters, a longer first load.",
+                 "Compila la lista de shaders al cargar: menos tirones, primera carga m\xc3\xa1s larga.") + by_launcher);
+        on_off("async_shaders", "1", T("Compile new shaders in the background", "Compilar shaders nuevos en segundo plano"), When::Live,
+               T("Fewer stutters in new areas; an object or effect may appear a moment later.",
+                 "Menos tirones en zonas nuevas; un objeto o efecto puede aparecer un momento despu\xc3\xa9s."));
+        on_off("smart_pending", "1", T("Skip draws while their shader compiles", "Omitir dibujos mientras compila su shader"), When::Restart,
+               T("Keeps the frame rate while shaders compile.", "Mantiene los FPS mientras compilan los shaders.") + by_launcher);
+        header(T("GPU AND THREADS", "GPU E HILOS"));
+        on_off("draw_pipe", "1", T("Parallel drawing", "Dibujo en paralelo"), When::Restart,
+               T("The two-stage draw pipeline: more FPS on most PCs.", "El dibujo en dos etapas: m\xc3\xa1s FPS en la mayor\xc3\xad""a de los PC.") + by_launcher);
+        on_off("nowait_writes", "1", T("Don't wait for GPU copies", "No esperar copias de la GPU"), When::Restart,
+               T("Fewer GPU waits in the game's copy routine.", "Menos esperas de la GPU en la rutina de copia del juego.") + by_launcher);
+        on_off("fast_locks", "1", T("Fast thread sync", "Sincronizaci\xc3\xb3n r\xc3\xa1pida de hilos"), When::Restart,
+               T("Thread locks split over many locks instead of one.", "Los bloqueos de hilos repartidos en muchos en vez de uno.") + by_launcher);
+        on_off("stale_readback", "1", T("Don't wait for GPU results", "No esperar resultados de la GPU"), When::Restart,
+               T("Big FPS gain. Switch it off if lighting or objects look wrong.",
+                 "Gran mejora de FPS. Desact\xc3\xadvalo si la luz o los objetos se ven mal."));
+        on_off("deferred_readback", "1", T("Collect GPU results later", "Recoger resultados de la GPU despu\xc3\xa9s"), When::Restart,
+               T("Fewer waits for the GPU. Switch it off if textures or shadows look wrong.",
+                 "Menos esperas a la GPU. Desact\xc3\xadvalo si las texturas o sombras se ven mal."));
+        setting("frames_queued", "1", T("Frames queued", "Fotogramas en cola"),
+                {{"1", T("1 (lowest latency)", "1 (menor latencia)")}, {"2", "2"}, {"0", T("Unlimited", "Sin l\xc3\xadmite")}},
+                When::Live, T("More frames queued: steadier FPS, slower response to input.",
+                              "M\xc3\xa1s fotogramas en cola: FPS m\xc3\xa1s estables, respuesta m\xc3\xa1s lenta."));
+        header(T("PERFORMANCE OVERLAY", "OVERLAY DE RENDIMIENTO"));
+        choice(T("Show FPS on screen", "Mostrar FPS en pantalla"), {T("Off", "No"), T("On", "S\xc3\xad")},
+               s.show_fps ? 1 : 0, [&s](int i) { Store(s.show_fps, i == 1, true); }, OwlStatus::Live,
+               T("FPS, frame time and upscaler in a corner of the screen.",
+                 "FPS, tiempo por fotograma y escalado en una esquina de la pantalla."));
+        choice(T("Overlay position", "Posici\xc3\xb3n del overlay"),
+               {T("Top left", "Arriba izquierda"), T("Top right", "Arriba derecha"),
+                T("Bottom left", "Abajo izquierda"), T("Bottom right", "Abajo derecha")},
+               s.overlay_corner, [&s](int i) { Store(s.overlay_corner, i, true); }, OwlStatus::Live,
+               T("Where the performance overlay sits.", "D\xc3\xb3nde aparece el overlay de rendimiento."));
+        break;
     }
-    {
-        OwlRow r;
-        r.kind = OwlRow::Action;
-        r.label = T("All OWL settings", "Todos los ajustes de OWL");
-        r.value = T("The full settings menu (Insert)", "El men\xc3\xba completo de ajustes (Insert)");
-        r.help = T("Every OWL setting, in the port's own menu.", "Todos los ajustes de OWL, en el men\xc3\xba propio del port.");
-        r.act = [] { SetOpen(true); };
-        rows.push_back(std::move(r));
+    case OwlPageKeyboard: {
+        header(T("MOUSE", "MOUSE"));
+        on_off("mouse_look", "1", T("Aim with the mouse", "Apuntar con el mouse"), When::Restart,
+               T("OWL's direct mouse aiming (off: the game's own camera input).",
+                 "El apuntado directo con mouse de OWL (no: la entrada de c\xc3\xa1mara del juego).") + by_launcher);
+        setting("mouse_sens", "1.0", T("Sensitivity", "Sensibilidad"), OwlSteps(0.2, 10.0, 0.1, 1, "%s"), When::Live,
+                T("How far the view turns per mouse movement.", "Cu\xc3\xa1nto gira la vista por movimiento del mouse."));
+        setting("mouse_turn_boost", "6", T("Fast turns", "Giros r\xc3\xa1pidos"), OwlSteps(1, 12, 1, 0, "%s"), When::Live,
+                T("Extra turn speed for fast mouse movements.", "Velocidad extra para movimientos r\xc3\xa1pidos del mouse."));
+        on_off("mouse_invert", "0", T("Invert Y axis", "Invertir eje Y"), When::Live,
+               T("Mouse up looks down.", "Mouse hacia arriba mira hacia abajo."));
+        header(T("AIMING", "APUNTADO"));
+        on_off("mouse_look_ramp", "0", T("Turn smoothing", "Suavizado de giro"), When::Live,
+               T("The game's turn acceleration on the mouse too.", "La aceleraci\xc3\xb3n de giro del juego tambi\xc3\xa9n con el mouse."));
+        on_off("mouse_aim_assist", "0", T("Aim assist", "Ayuda de apuntado"), When::Live,
+               T("The game's aim assist with the mouse.", "La ayuda de apuntado del juego con el mouse."));
+        setting("mouse_ads", "100", T("Aim-down-sights sensitivity", "Sensibilidad al apuntar"), OwlSteps(20, 300, 10, 0, "%s%%"),
+                When::Live, T("Sensitivity while aiming down the sights.", "Sensibilidad mientras apuntas con la mira."));
+        setting("mouse_sprint_turn", "100", T("Sprint turn speed", "Giro al correr"), OwlSteps(100, 500, 25, 0, "%s%%"),
+                When::Live, T("How fast the view turns while sprinting.", "Qu\xc3\xa9 tan r\xc3\xa1pido gira la vista al correr."));
+        header(T("BUTTON ICONS", "ICONOS DE BOTONES"));
+        setting("prompt_style", "0", T("In-game button icons", "Iconos de botones del juego"),
+                {{"0", T("Automatic", "Autom\xc3\xa1tico")}, {"1", T("Keyboard and mouse", "Teclado y mouse")}, {"2", "PS4"},
+                 {"3", "Xbox"}, {"4", "DualSense (PS5)"}, {"5", T("Nintendo (A/B, X/Y swapped)", "Nintendo (A/B, X/Y cambiados)")}},
+                When::Live, T("Which icons the game shows for buttons. Automatic: the last device used.",
+                              "Qu\xc3\xa9 iconos muestra el juego. Autom\xc3\xa1tico: el \xc3\xbaltimo dispositivo usado."));
+        info(T("Key bindings", "Asignaci\xc3\xb3n de teclas"), T("Insert menu or launcher", "Men\xc3\xba Insert o launcher"),
+             OwlStatus::Launcher, T("Rebinding keys and buttons needs a key capture: use the Insert menu (Controls) or the launcher.",
+                                    "Reasignar teclas y botones necesita capturar una tecla: usa el men\xc3\xba Insert (Controles) o el launcher."));
+        break;
+    }
+    case OwlPageController: {
+        header(T("STICKS AND AIMING", "STICKS Y APUNTADO"));
+        setting("pad_dead_zone", "0", T("Stick dead zone", "Zona muerta del stick"), OwlSteps(0, 30, 1, 0, "%s%%"), When::Live,
+                T("Stick movement ignored around the centre (worn sticks).", "Movimiento ignorado alrededor del centro (sticks gastados)."));
+        on_off("pad_look", "1", T("OWL stick aiming", "Apuntado con stick de OWL"), When::Live,
+               T("OWL's smooth stick aiming (off: the game's own).", "El apuntado suave con stick de OWL (no: el del juego)."));
+        setting("pad_look_sens", "100", T("Stick sensitivity", "Sensibilidad del stick"), OwlSteps(20, 400, 10, 0, "%s%%"), When::Live,
+                T("How fast the view turns with the stick.", "Qu\xc3\xa9 tan r\xc3\xa1pido gira la vista con el stick."));
+        setting("pad_look_curve", "16", T("Stick response curve", "Curva de respuesta del stick"), OwlSteps(10, 30, 1, 0, "%s"),
+                When::Live, T("Higher: finer control near the centre.", "M\xc3\xa1s alto: control m\xc3\xa1s fino cerca del centro."));
+        on_off("pad_look_ramp", "1", T("Turn smoothing", "Suavizado de giro"), When::Live,
+               T("The game's turn acceleration on the stick.", "La aceleraci\xc3\xb3n de giro del juego con el stick."));
+        on_off("pad_aim_assist", "1", T("Aim assist", "Ayuda de apuntado"), When::Live,
+               T("The game's aim assist with a controller.", "La ayuda de apuntado del juego con mando."));
+        setting("pad_ads", "100", T("Aim-down-sights sensitivity", "Sensibilidad al apuntar"), OwlSteps(20, 300, 10, 0, "%s%%"),
+                When::Live, T("Sensitivity while aiming down the sights.", "Sensibilidad mientras apuntas con la mira."));
+        setting("pad_sprint_turn", "100", T("Sprint turn speed", "Giro al correr"), OwlSteps(100, 500, 25, 0, "%s%%"), When::Live,
+                T("How fast the view turns while sprinting.", "Qu\xc3\xa9 tan r\xc3\xa1pido gira la vista al correr."));
+        header(T("VIBRATION AND SPEAKER", "VIBRACI\xc3\x93N Y ALTAVOZ"));
+        setting("vibration", "100", T("Vibration", "Vibraci\xc3\xb3n"), OwlSteps(0, 100, 5, 0, "%s%%"), When::Live,
+                T("Rumble strength (0% = off).", "Fuerza de la vibraci\xc3\xb3n (0% = apagada)."));
+        setting("pad_speaker", "100", T("Controller speaker", "Altavoz del mando"), OwlSteps(0, 100, 5, 0, "%s%%"), When::Live,
+                T("Sounds the PS4 sends to the controller's speaker; they play on your speakers.",
+                  "Sonidos que la PS4 env\xc3\xad""a al altavoz del mando; suenan en tus altavoces."));
+        header(T("LIGHT STRIP", "BARRA DE LUZ"));
+        setting("light_strip", "game", T("Light strip", "Barra de luz"),
+                {{"game", T("Game colours", "Colores del juego")}, {"custom", T("Custom colour", "Color propio")}, {"off", T("Off", "Apagada")}},
+                When::Live, T("DualSense and DualShock 4: the game's colours, your colour, or dark.",
+                              "DualSense y DualShock 4: los colores del juego, tu color o apagada."));
+        {
+            const std::string now = text_of(ini, "light_strip_color", "200,30,20");
+            std::vector<OwlOption> options = {{"200,30,20", T("Helghast red", "Rojo Helghast")},
+                                              {"0,90,255", T("VSA blue", "Azul VSA")},
+                                              {"255,255,255", T("White", "Blanco")}};
+            bool known = false;
+            for (const auto& o : options) known = known || o.value == now;
+            if (!known) options.insert(options.begin(), {now, Fmt("RGB %s", now.c_str())});
+            setting("light_strip_color", "200,30,20", T("Light strip colour", "Color de la barra de luz"), options, When::Live,
+                    T("The colour with Custom colour (any colour: the launcher or the Insert menu).",
+                      "El color con Color propio (cualquier color: el launcher o el men\xc3\xba Insert)."));
+        }
+        header("DUALSENSE");
+        setting("adaptive_triggers", "0", T("Adaptive triggers", "Gatillos adaptativos"),
+                {{"0", T("Off", "No")}, {"1", T("Light", "Suave")}, {"2", T("Medium", "Medio")}, {"3", T("Strong", "Fuerte")}},
+                When::Live, T("Resistance on L2 / R2 while aiming and shooting (DualSense).",
+                              "Resistencia en L2 / R2 al apuntar y disparar (DualSense)."));
+        setting("adaptive_trigger_style", "even", T("Trigger feel", "Sensaci\xc3\xb3n de los gatillos"),
+                {{"even", T("Even (every weapon)", "Pareja (todas las armas)")}, {"weapon", T("Per weapon", "Por arma")}},
+                When::Live, T("The same feel for every weapon, or one per weapon.", "La misma sensaci\xc3\xb3n para todas las armas, o una por arma."));
+        setting("player_lights", "player", T("Player lights", "Luces de jugador"),
+                {{"player", T("Player number", "N\xc3\xbamero de jugador")}, {"ammo", T("Ammo", "Munici\xc3\xb3n")}, {"health", T("Health", "Salud")}},
+                When::Live, T("What the DualSense's five lights show.", "Lo que muestran las cinco luces del DualSense."));
+        header(T("PORT MENU", "MEN\xc3\x9A DEL PORT"));
+        setting("menu_combo", "0", T("Buttons that open the port menu", "Botones que abren el men\xc3\xba del port"),
+                {{"0", "R3 + L2"}, {"1", "L3 + R3"}, {"2", "Share + Options"}, {"3", T("None (Insert only)", "Ninguno (solo Insert)")}},
+                When::Live, T("The controller buttons for the Insert menu.", "Los botones del mando para el men\xc3\xba Insert."));
+        break;
+    }
+    case OwlPageInterface: {
+        header(T("INTERFACE", "INTERFAZ"));
+        on_off("quick_menu", "1", T("Hold Select/Share: quick menu", "Mantener Select/Share: men\xc3\xba r\xc3\xa1pido"), When::Live,
+               T("A small menu a controller alone can use.", "Un men\xc3\xba peque\xc3\xb1o que se usa solo con el mando."));
+        on_off("quick_menu_hint", "1", T("Tips at startup", "Consejos al iniciar"), When::Live,
+               T("A short note when the game starts: the Insert menu and the quick menu.",
+                 "Una nota corta al iniciar el juego: el men\xc3\xba Insert y el men\xc3\xba r\xc3\xa1pido."));
+        on_off("trophy_popups", "1", T("Trophy pop-ups", "Avisos de trofeos"), When::Live,
+               T("A notice when a trophy unlocks.", "Un aviso cuando se desbloquea un trofeo."));
+        on_off("owl_menu", "1", T("OWL tab in the game's Options", "Pesta\xc3\xb1""a OWL en las Opciones del juego"), When::Restart,
+               T("This tab. Off: the game's Options as on PS4 (the Insert menu and the launcher keep every setting).",
+                 "Esta pesta\xc3\xb1""a. No: las Opciones del juego como en PS4 (el men\xc3\xba Insert y el launcher tienen todos los ajustes)."));
+        on_off("third_person", "0", T("Third-person camera (experimental)", "C\xc3\xa1mara en tercera persona (experimental)"),
+               When::Restart, T("An experimental camera behind the player.", "Una c\xc3\xa1mara experimental detr\xc3\xa1s del jugador."));
+        header(T("SOUND", "SONIDO"));
+        setting("music_volume", "100", T("Music", "M\xc3\xbasica"), OwlSteps(0, 100, 5, 0, "%s%%"),
+                music_slot.load() ? When::Live : When::Restart,
+                T("Below 100%, replaces the game's own music volume. 0% mutes the music.",
+                  "Por debajo de 100%, reemplaza el volumen de m\xc3\xbasica del juego. 0% la silencia."));
+        setting("sound_output", "auto", T("Sound output", "Salida de sonido"),
+                {{"auto", "Auto"}, {"stereo", T("Stereo", "Est\xc3\xa9reo")}, {"7.1", T("7.1 surround", "7.1 envolvente")}}, When::Live,
+                T("7.1 surround: for spatial sound on headphones (Windows Sonic, Dolby Atmos, DTS).",
+                  "7.1 envolvente: para sonido espacial en auriculares (Windows Sonic, Dolby Atmos, DTS)."));
+        header(T("LANGUAGE AND DISCORD", "IDIOMA Y DISCORD"));
+        setting("game_language", "auto", T("Game language", "Idioma del juego"),
+                {{"auto", T("Automatic (Windows' language)", "Autom\xc3\xa1tico (idioma de Windows)")},
+                 {"english", "English"}, {"french", "Fran\xc3\xa7""ais"}, {"spanish", "Espa\xc3\xb1ol"}, {"german", "Deutsch"},
+                 {"italian", "Italiano"}, {"dutch", "Nederlands"}, {"portuguese", "Portugu\xc3\xaas"}, {"russian", "Russkiy"},
+                 {"korean", "Korean"}, {"japanese", "Japanese"}, {"finnish", "Suomi"}, {"swedish", "Svenska"}, {"danish", "Dansk"},
+                 {"norwegian", "Norsk"}, {"polish", "Polski"}, {"turkish", "T\xc3\xbcrk\xc3\xa7""e"}, {"arabic", "Arabic"}},
+                When::Restart, T("The game's text and speech. A language your copy lacks falls back to English.",
+                                 "El texto y las voces del juego. Un idioma que tu copia no tiene pasa a ingl\xc3\xa9s.") + by_launcher);
+        on_off("discord_rpc", "1", T("Show on Discord that you are playing", "Mostrar en Discord que est\xc3\xa1s jugando"), When::Restart,
+               T("Discord's \"Playing Killzone Shadow Fall\".", "El \"Jugando a Killzone Shadow Fall\" de Discord.") + by_launcher);
+        {
+            OwlRow r;
+            r.kind = OwlRow::Action;
+            r.label = T("All OWL settings", "Todos los ajustes de OWL");
+            r.value = T("The port's own menu (Insert)", "El men\xc3\xba propio del port (Insert)");
+            r.help = T("Every OWL setting, the advanced ones too, in the port's own menu.",
+                       "Todos los ajustes de OWL, tambi\xc3\xa9n los avanzados, en el men\xc3\xba propio del port.");
+            r.act = [] { SetOpen(true); };
+            rows.push_back(std::move(r));
+        }
+        break;
+    }
+    case OwlPageCheats: {
+        header(T("PLAYER", "JUGADOR"));
+        on_off("cheat_god", "0", T("God mode", "Modo dios"), When::Live, T("No damage.", "Sin da\xc3\xb1o."));
+        on_off("cheat_ammo", "0", T("Infinite ammo", "Munici\xc3\xb3n infinita"), When::Live,
+               T("Magazines never run out.", "Los cargadores nunca se acaban."));
+        on_off("cheat_no_reload", "0", T("No reload", "Sin recarga"), When::Live,
+               T("Shoot without reloading.", "Dispara sin recargar."));
+        on_off("cheat_sprint", "0", T("Unlimited sprint", "Sprint ilimitado"), When::Live,
+               T("Sprint without tiring.", "Corre sin cansarte."));
+        on_off("cheat_echo", "0", T("Continuous Tactical Echo", "Eco t\xc3\xa1""ctico continuo"), When::Live,
+               T("The OWL's Tactical Echo stays on.", "El Eco t\xc3\xa1""ctico del OWL queda activo."));
+        header(T("CAMPAIGN", "CAMPA\xc3\x91""A"));
+        on_off("cheat_chapters", "0", T("Unlock all chapters", "Desbloquear todos los cap\xc3\xadtulos"), When::Live,
+               T("Every chapter in the game's chapter select.", "Todos los cap\xc3\xadtulos en la selecci\xc3\xb3n de cap\xc3\xadtulos del juego."));
+        break;
+    }
+    default:
+        break;
     }
     return rows;
+}
+
+// Changes on every OWL page that take effect on the next start.
+int OwlPendingCount(const OwlIni& ini) {
+    int pending = 0;
+    for (int page = 0; page < OwlSettingsPages; ++page) {
+        for (const auto& row : OwlSettingsRows(page, ini)) {
+            pending += row.status == OwlStatus::Pending;
+        }
+    }
+    return pending;
 }
 
 std::vector<OwlRow> OwlSetupRows() {
@@ -2141,7 +2586,34 @@ void OwlLegendGlyph(ImDrawList* draw, ImFont* font, ImVec2 at, float u, int whic
 void OwlPage() {
     auto& s = Gow3Settings::Get();
     const int page = owl_page.load();
-    std::vector<OwlRow> rows = page == 1 ? OwlSetupRows() : OwlSettingsRows();
+    const OwlIni ini = page == OwlPageSetup ? OwlIni{} : Gow3Settings::Texts();
+    std::vector<OwlRow> rows = page == OwlPageSetup ? OwlSetupRows() : OwlSettingsRows(page, ini);
+    if (page != OwlPageSetup) {
+        if (const int changes = OwlPendingCount(ini); changes > 0) {
+            OwlRow r;
+            r.kind = OwlRow::Header;
+            r.label = T("CHANGES FOR THE NEXT START", "CAMBIOS PARA EL PR\xc3\x93XIMO INICIO");
+            rows.push_back(r);
+            r = OwlRow{};
+            r.kind = OwlRow::Action;
+            r.label = T("Apply and restart", "Aplicar y reiniciar");
+            r.value = OwlSpanish() ? Fmt("%d cambio(s): se pierde el progreso sin guardar", changes)
+                                   : Fmt("%d change%s: unsaved progress is lost", changes, changes == 1 ? "" : "s");
+            r.enabled = std::getenv("GOW3_RESTART_COMMAND") != nullptr;
+            r.help = r.enabled ? T("Restarts the game now with every change marked \"applies next launch\" (all OWL pages).",
+                                   "Reinicia el juego ahora con todos los cambios marcados \"al reiniciar\" (todas las p\xc3\xa1ginas de OWL).")
+                               : T("Start the game from the launcher to restart from here.",
+                                   "Inicia el juego desde el launcher para reiniciar desde aqu\xc3\xad.");
+            r.act = [&s] {
+                s.restart_unconfirmed = true;
+                Gow3Settings::Save();
+                std::puts("OWL menu: Apply and restart");
+                std::fflush(stdout);
+                runtime_restart();
+            };
+            rows.push_back(std::move(r));
+        }
+    }
     // Focus: a row that is not a header (Info rows can hold it: their help is shown).
     const auto selectable = [&](int i) { return i >= 0 && i < int(rows.size()) && rows[size_t(i)].kind != OwlRow::Header; };
     if (!selectable(owl_focus)) {
@@ -2234,7 +2706,7 @@ void OwlPage() {
     anchors(left - 10, 104, left + width + 10);
     text(left + 30, 122, 46, OwlColor::CyanText, "OWL");
     text(left + 30 + text_width(46, "OWL") + 18, 140, 26, OwlColor::White,
-         page == 1 ? T("Check my setup", "Revisar mi equipo") : T("PC port settings", "Ajustes del port de PC"));
+         OwlPageTitle(page));
     text(left + width - 30 - text_width(20, "Killzone Shadow Fall OWL"), 150, 20, OwlColor::Grey, "Killzone Shadow Fall OWL");
 
     // Rows: 1080 wide, the caption panel (510) and the value panel (560) as in the game's lists.
@@ -2360,7 +2832,7 @@ void OwlPage() {
         lx -= 40;
     };
     legend(1, T("Back", "Atr\xc3\xa1s"));
-    if (page == 0) {
+    if (page != OwlPageSetup) {
         legend(2, T("Change", "Cambiar"));
     }
     if (selectable(owl_focus) && rows[size_t(owl_focus)].kind == OwlRow::Action) {
@@ -3172,8 +3644,8 @@ void OpenOwlPage(int page) {
     owl_scroll = 0.0f;
     owl_stick_x = owl_stick_y = 0;
     owl_opened_ms = OwlNowMs();
-    owl_page = page == 1 ? 1 : 0;
-    std::printf("OWL menu: OWL page opened (%s)\n", page == 1 ? "Check my setup" : "settings");
+    owl_page = page == OwlPageSetup || (page >= 0 && page < OwlSettingsPages) ? page : 0;
+    std::printf("OWL menu: OWL page opened (%d: %s)\n", owl_page.load(), OwlPageTitle(owl_page));
     std::fflush(stdout);
 }
 
