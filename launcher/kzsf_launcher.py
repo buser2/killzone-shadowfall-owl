@@ -1690,6 +1690,7 @@ def game_env(settings, graphics, needs_update):
         'GOW3_KEY_MAP': map_spec(settings['key_map'], 0),
         'GOW3_PAD_MAP': map_spec(settings['pad_map'], 1),
         'PYTHONIOENCODING': 'utf-8',
+        'KZSF_OWL_VERSION': OWL_VERSION,   # run.py writes it at the top of game.log
         # Sensitivity, fast turns, invert Y, FOV, dead zone, controller speaker and the quick
         # menu: the game reads them from gow3.ini (SHARED_SETTINGS), live.
         'GOW3_MOUSE_LOOK': '1' if settings.get('mouse_look', True) else '0',

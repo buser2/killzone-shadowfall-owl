@@ -51,6 +51,11 @@ class FrameGenMultiplierTests(unittest.TestCase):
         self.assertEqual(core.game_env({**base, 'frame_gen_multiplier': 'bad'}, graphics, False)
                          ['GOW3_FRAME_GEN_MULTIPLIER'], '2')
 
+    def test_environment_carries_the_owl_version_for_the_game_log(self):
+        env = core.game_env(dict(core.LAUNCHER_DEFAULTS), dict(core.GRAPHICS_DEFAULTS), False)
+        self.assertEqual(env['KZSF_OWL_VERSION'], core.OWL_VERSION)
+        self.assertEqual(core.OWL_VERSION, '1.3.0')
+
 
 if __name__ == '__main__':
     unittest.main()

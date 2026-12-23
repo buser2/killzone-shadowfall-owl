@@ -135,6 +135,8 @@ def main():
     # As run.sh: relative paths (GOW3_GAME_DIR, GOW3_DATA_DIR, fsr4_shaders/) are from the port.
     os.chdir(PORT)
     env = os.environ
+    if env.get('KZSF_OWL_VERSION'):
+        print(f"OWL {env['KZSF_OWL_VERSION']}", flush=True)   # first line of game.log: which release this is
     data = Path(env.get('GOW3_DATA_DIR', PORT))
     out = data / 'out'
     out.mkdir(parents=True, exist_ok=True)
