@@ -160,9 +160,11 @@ WEB_TEXTS = {
                            'Radeon anterior, pasa a FSR 3.1.',
         'upscale_quality': 'Calidad del escalado',
         'upscale_quality_help': 'Resolución completa dibuja la escena 3D a la resolución de salida (4K real en 4K): '
-                                'la más nítida y la más pesada. Calidad, Equilibrado y Rendimiento la dibujan más '
-                                'chica para más FPS. Nativo la dibuja en 1080p. El HUD y los menús quedan nítidos '
-                                'en todos los modos.',
+                                'la más nítida y la más pesada. Nativa la dibuja en 1080p. Calidad, Equilibrado y '
+                                'Rendimiento la dibujan más chica para más FPS, pero nunca por encima de 1080p: en 4K '
+                                'los tres usan la misma escena de 1080p que Nativa, así que no van más rápido (una '
+                                'escena más grande daba fallos de luz). Ultra rendimiento baja más (720p en 4K). El '
+                                'HUD y los menús quedan nítidos en todos los modos.',
         'frame_gen_help': 'Agrega un frame inventado entre cada par de frames reales: casi el doble de FPS en '
                           'pantalla, un poco más de retraso. Ideal desde 60 FPS reales. DLSS necesita una '
                           'GeForce RTX 40 o 50. El límite de FPS cuenta los frames que se ven, los inventados '
@@ -359,8 +361,11 @@ WEB_TEXTS = {
                            'an older Radeon, falls back to FSR 3.1.',
         'upscale_quality': 'Upscaling quality',
         'upscale_quality_help': 'Full resolution draws the 3D scene at the output resolution (true 4K at 4K): '
-                                'sharpest, heaviest. Quality, Balanced and Performance draw it smaller for more '
-                                'FPS. Native draws it at 1080p. HUD and menus stay sharp in every mode.',
+                                'sharpest, heaviest. Native draws it at 1080p. Quality, Balanced and Performance '
+                                'draw it smaller for more FPS, but never above 1080p: at 4K all three use the same '
+                                '1080p scene as Native, so they are not faster (a bigger scene caused lighting '
+                                'glitches). Ultra performance goes lower (720p at 4K). HUD and menus stay sharp in '
+                                'every mode.',
         'frame_gen_help': 'Adds a made-up frame between each pair of real ones: about twice the FPS on screen, '
                           'a little more input delay. Best from 60 real FPS up. DLSS needs a GeForce RTX 40 or 50. '
                           'The FPS limit counts the frames you see, made-up ones included: with 2x, a limit of 60 '

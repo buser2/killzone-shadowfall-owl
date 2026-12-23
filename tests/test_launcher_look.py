@@ -100,6 +100,18 @@ class LookSettingTests(PageBase):
         core.LAUNCHER_FILE.write_text(json.dumps({'launcher_ui': 'neon'}), encoding='utf-8')
         self.assertEqual(self.api().get_state()['values']['launcher_ui'], 'new')
 
+    def test_upscaling_help_is_honest_at_4k(self):
+        # owl-tools/research/RENDER-SIZE-4K-QUALITY.md: at a 4K output Quality, Balanced and Performance draw the
+        # same 1080p scene as Native (kzsf_launcher.UPSCALE_RENDER); Ultra performance 720p; Full 4K.
+        row = core.UPSCALE_RENDER['3840x2160']
+        self.assertEqual({row['quality'], row['balanced'], row['performance']}, {'1920x1080'})
+        self.assertEqual(row['ultra'], '1280x720')
+        en, es = kzsf_web.WEB_TEXTS['en']['upscale_quality_help'], kzsf_web.WEB_TEXTS['es']['upscale_quality_help']
+        for text in ('same 1080p scene as Native', 'not faster', '720p at 4K', 'true 4K at 4K'):
+            self.assertIn(text, en)
+        for text in ('misma escena de 1080p que Nativa', 'no van más rápido', '720p en 4K', '4K real en 4K'):
+            self.assertIn(text, es)
+
     def test_one_click_classic_view(self):
         js = (WEB / 'app2.js').read_text(encoding='utf-8')
         self.assertIn("setValue('launcher_ui', 'classic')", js)
