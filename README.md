@@ -41,6 +41,9 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 - **Graphics presets:** *Auto* reads your graphics card and picks the upscaler (DLSS on GeForce RTX,
   FSR 4 on Radeon RX 9000, FSR 3.1 elsewhere) and a preset for its video memory. *Low*, *Medium*,
   *High*, *Ultra* and *Custom* are there too, in the launcher and in the in-game menu.
+- **Intel XeSS** upscaling in the upscaler list, on most recent graphics cards (made for Intel Arc;
+  Auto does not pick it, as it is not tested on Arc yet). Upscaling only: Intel's XeSS frame
+  generation exists for DirectX 12 only, and OWL runs on Vulkan.
 
 **Fixes**
 - **No more one-frame lighting flashes** (a stale texture-cache bug that made lamps and the ambient
@@ -133,8 +136,8 @@ Your saves and settings live in `user\` next to the launcher, and updates never 
   graphics to Vulkan with the [shadPS4](https://github.com/shadps4-emu/shadPS4) video core. It grew out
   of the native-port technique of the Bloodborne, Uncharted, inFAMOUS and God of War III PC ports.
 - **Built with:** C and C++ (clang, MSYS2 CLANG64), Vulkan, Python with pywebview for the launcher,
-  AMD FSR 3.1 / FSR 4, NVIDIA DLSS and Reflex, and Real-ESRGAN plus Microsoft's texconv for the
-  texture packs.
+  AMD FSR 3.1 / FSR 4, NVIDIA DLSS and Reflex, Intel XeSS, and Real-ESRGAN plus Microsoft's texconv
+  for the texture packs.
 - **Made with Claude.** OWL was developed by Buser with [Claude Code](https://claude.com/claude-code),
   Anthropic's AI coding assistant. Buser set the goals and priorities, played and tested every
   build, and approved each change. Claude wrote the code and the fixes, reverse-engineered the
@@ -210,7 +213,10 @@ and the NVIDIA DLSS SDK), are in [packaging/windows/README.md](packaging/windows
   and **Marakesch** (the private multiplayer prototype): contributions to Lesca's port.
 - **AMD** FidelityFX FSR 3.1 ([FSR-Vulkan](https://github.com/FireBurn/FSR-Vulkan)) and FSR 4
   ([FireBurn/Q2RTX](https://github.com/FireBurn/Q2RTX), MIT), **NVIDIA** DLSS and Reflex
-  ([DLSS SDK](https://github.com/NVIDIA/DLSS); NVIDIA's licence is in `licenses\`),
+  ([DLSS SDK](https://github.com/NVIDIA/DLSS); NVIDIA's licence is in `licenses\`), **Intel** XeSS
+  super resolution ([XeSS SDK](https://github.com/intel/xess): Intel's `libxess.dll`, shipped
+  unmodified under the Intel Simplified Software License, in `licenses\LICENSE-XeSS.txt` with its
+  third-party notices; OWL is not endorsed by Intel),
   **Real-ESRGAN** (BSD-3-Clause) and **texconv** / DirectXTex (MIT), downloaded by the launcher
   when you build a texture pack.
 

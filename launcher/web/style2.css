@@ -532,3 +532,5 @@ input.text:focus-visible { border-color: var(--accent); }
 }
 @media (min-width: 1500px) { .content { max-width: 1080px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* Go back to OWL 1.2.0 (rollback.js) */
+.rollback-progress .progress { margin: 0 0 18px; }

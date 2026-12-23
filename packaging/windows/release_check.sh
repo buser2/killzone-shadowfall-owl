@@ -152,6 +152,25 @@ with zipfile.ZipFile(zip_path) as z:
         else:
             say('PASS', f'{wanted}: present')
 
+# Intel XeSS: Intel's libxess.dll (XeSS SDK 3.0.2, unmodified) with Intel's licence and notices next to it.
+XESS_SHA = '251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7'
+inside = {n.partition('/')[2]: n for n in names}
+missing = [w for w in ('bin/libxess.dll', 'licenses/LICENSE-XeSS.txt', 'licenses/XeSS-third-party-programs.txt')
+           if w not in inside]
+if missing:
+    say('FAIL', 'Intel XeSS is not complete in the zip (XESS_CACHE for package_kzsf.sh):', missing)
+else:
+    import hashlib
+    with zipfile.ZipFile(zip_path) as z:
+        sha = hashlib.sha256(z.read(inside['bin/libxess.dll'])).hexdigest()
+        licence = z.read(inside['licenses/LICENSE-XeSS.txt']).decode('utf-8', 'replace')
+    if sha != XESS_SHA:
+        say('FAIL', f'bin/libxess.dll is not Intel\'s XeSS SDK 3.0.2 file (SHA-256 {sha})')
+    elif 'Intel Simplified Software License' not in licence:
+        say('FAIL', 'licenses/LICENSE-XeSS.txt is not Intel\'s licence text')
+    else:
+        say('PASS', 'Intel XeSS: libxess.dll (SDK 3.0.2) with its licence and notices')
+
 readme = [n for n in names if n.partition('/')[2] == 'LEEME - README.txt']
 with zipfile.ZipFile(zip_path) as z:
     first = z.read(readme[0]).decode('utf-8-sig', 'replace').split('\n')[0].strip() if readme else ''

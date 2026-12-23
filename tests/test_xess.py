@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Intel XeSS in the launcher (launcher/kzsf_xess.py): finding the player's libxess.dll without loading it,
-the plain reasons when it cannot run, the greyed upscaler option, the game's environment (XeSS only when
-chosen and present; a launch without XeSS is unchanged) and the download that is deliberately not there.
+the plain reasons when it cannot run (missing, damaged, no C++ runtime), the greyed upscaler option, the
+Intel Arc note, the game's environment (XeSS only when chosen and present; a launch without XeSS is
+unchanged) and that Intel's files are never in git (the zip ships them from a local cache).
 Synthetic PE files stand in for Intel's DLL: no Intel code is needed or used."""
 from paths import ROOT  # noqa: F401  (puts scripts/ on the path)
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -60,7 +62,14 @@ class XessFolderTests(unittest.TestCase):
 
     def test_folder_order(self):
         port = self.root / 'port'
+        self.assertEqual(xess.folder(port, {}, {}), port / 'bin')
+        # The 1.3 beta place still works when only it has the DLL; the shipped bin\\ copy wins.
+        (port / 'xess').mkdir(parents=True)
+        (port / 'xess' / xess.DLL_NAME).write_bytes(b'x')
         self.assertEqual(xess.folder(port, {}, {}), port / 'xess')
+        (port / 'bin').mkdir()
+        (port / 'bin' / xess.DLL_NAME).write_bytes(b'x')
+        self.assertEqual(xess.folder(port, {}, {}), port / 'bin')
         self.assertEqual(xess.folder(port, {'xess_dir': 'D:/x'}, {}), Path('D:/x'))
         self.assertEqual(xess.folder(port, {'xess_dir': 'D:/x'}, {'GOW3_XESS_DIR': 'E:/y'}), Path('E:/y'))
 
@@ -75,6 +84,25 @@ class XessFolderTests(unittest.TestCase):
         good = xess.status(self.dll(fake_pe(list(xess.REQUIRED_EXPORTS) + ['xessD3D12Init'])))
         self.assertTrue(good['ok'])
         self.assertEqual(good['reason'], xess.READY)
+        cut = xess.status(self.dll(fake_pe(xess.REQUIRED_EXPORTS)[:-8], 'cut'))
+        self.assertEqual((cut['ok'], cut['reason']), (False, 'damaged'))
+        self.assertIn('damaged', xess.describe(cut))
+
+    @unittest.skipUnless(os.name == 'nt', 'the C++ runtime check is for Windows')
+    def test_missing_cpp_runtime(self):
+        folder = self.dll(fake_pe(xess.REQUIRED_EXPORTS))
+        empty = self.root / 'windows'
+        (empty / 'System32').mkdir(parents=True)
+        with mock.patch.dict('os.environ', {'SystemRoot': str(empty)}):
+            self.assertEqual(xess.vc_runtime_missing(folder), list(xess.VC_RUNTIME))
+            state = xess.status(folder)
+            self.assertEqual((state['ok'], state['reason']), (False, 'no_vcredist'))
+            self.assertIn(xess.VC_REDIST_URL, xess.describe(state, 'es'))
+            self.assertEqual(xess.grey_options([['xess', 'XeSS']], state)[0][2]['short'], 'needs Visual C++')
+            # Next to the DLL is enough (Windows looks there first).
+            for name in xess.VC_RUNTIME:
+                (folder / name).write_bytes(b'x')
+            self.assertTrue(xess.status(folder)['ok'])
 
     def test_old_version_is_refused(self):
         folder = self.dll(fake_pe(xess.REQUIRED_EXPORTS))
@@ -91,7 +119,7 @@ class XessFolderTests(unittest.TestCase):
             line = xess.describe(state, lang)
             self.assertIn(str(self.root / 'nowhere'), line)
             self.assertIn('libxess.dll', line)
-        self.assertIn('OWL cannot include it', xess.describe(state, 'en'))
+        self.assertIn('unpack the OWL zip again', xess.describe(state, 'en'))
         self.assertEqual(xess.describe(state, 'xx'), xess.describe(state, 'en'))
 
     @unittest.skipUnless(os.name == 'nt', 'Windows system DLL')
@@ -115,9 +143,21 @@ class XessFolderTests(unittest.TestCase):
         ready = xess.grey_options(options, xess.status(self.dll(fake_pe(xess.REQUIRED_EXPORTS))))
         self.assertEqual(ready[3], ['xess', 'XeSS'])
 
-    def test_no_download(self):
-        with self.assertRaises(NotImplementedError):
-            xess.download(self.root)
+    def test_intel_files_are_never_in_git(self):
+        try:
+            tracked = subprocess.run(['git', 'ls-files'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest('no git checkout')
+        names = [line.rsplit('/', 1)[-1].lower() for line in tracked.splitlines()]
+        for intel in ('libxess.dll', 'libxess_fg.dll', 'libxell.dll', 'xess.h', 'xess_vk.h', 'license-xess.txt'):
+            self.assertNotIn(intel, names)
+        self.assertFalse(hasattr(xess, 'download'))
+
+    def test_intel_arc_names(self):
+        for name in ('Intel(R) Arc(TM) A770 Graphics', 'Intel(R) Arc(TM) B580 Graphics', 'Intel(R) Arc(TM) 140V GPU'):
+            self.assertTrue(xess.is_intel_arc(name), name)
+        for name in ('NVIDIA GeForce RTX 4090', 'AMD Radeon RX 7900 XTX', 'Intel(R) UHD Graphics 770', '', None):
+            self.assertFalse(xess.is_intel_arc(name), name)
 
 
 class XessLaunchTests(unittest.TestCase):
@@ -132,6 +172,9 @@ class XessLaunchTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         os.environ.pop('GOW3_XESS_DIR', None)
+        runtime = mock.patch.object(xess, 'vc_runtime_missing', return_value=[])
+        runtime.start()
+        self.addCleanup(runtime.stop)
 
     def env(self, **settings):
         return core.game_env({**self.base, **settings}, dict(self.graphics), False)
@@ -193,6 +236,26 @@ class XessPageTests(unittest.TestCase):
             self.assertIn('Intel XeSS', kzsf_web.WEB_TEXTS[lang]['res_method_xess'])
         ready = xess.status(root)  # no DLL in the temporary folder itself
         self.assertEqual(xess.describe({**ready, 'ok': True, 'reason': xess.READY}), f'XeSS found in {root}')
+
+    def test_intel_arc_note_and_auto_unchanged(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        (root / xess.DLL_NAME).write_bytes(fake_pe(xess.REQUIRED_EXPORTS))
+        item = lambda: {'options': [['upscale', 'a'], ['xess', 'd']], 'help': ''}
+        with mock.patch.object(xess, 'vc_runtime_missing', return_value=[]):
+            for card, note in (('Intel(R) Arc(TM) A770 Graphics', True), ('NVIDIA GeForce RTX 4090', False)):
+                fake = mock.Mock(_core=core, _settings={'xess_dir': str(root)})
+                fake._card.return_value = (card, 16384)
+                self.assertEqual(xess.text('arc_note', core.LANG) in kzsf_web.Api._xess_select(fake, item())['help'], note, card)
+            # No note while XeSS cannot start, and a failing card lookup never breaks the page.
+            fake = mock.Mock(_core=core, _settings={'xess_dir': str(root / 'nowhere')})
+            fake._card.return_value = ('Intel(R) Arc(TM) A770 Graphics', 16384)
+            self.assertNotIn(xess.text('arc_note', core.LANG), kzsf_web.Api._xess_select(fake, item())['help'])
+            fake = mock.Mock(_core=core, _settings={'xess_dir': str(root)})
+            fake._card.side_effect = OSError('no card')
+            self.assertNotIn(xess.text('arc_note', core.LANG), kzsf_web.Api._xess_select(fake, item())['help'])
+        # Auto does not pick XeSS on Arc (not tested there): FSR 3.1 as before.
+        self.assertEqual(core.auto_preset(('Intel(R) Arc(TM) A770 Graphics', 16384))[1], 'upscale')
 
 
 if __name__ == '__main__':
