@@ -15,3 +15,5 @@ Catch-up from upstream after that, batch by batch: gpu/CATCHUP.md.
 Catch-up B1 (2026-12-22): 612713d5 53af37af 282f6445 caeb240d 4c7b287f 3f21ee0b 259e815a 12927c1b
   d9cf41ba 7721a1ef 10393d2c 3a9f5726 ab1dd384 603cff43 524be7c1 a808e762 6752d8b1 c1b26558 f0ea8eb7
   de278985 0951d80f b2ad718f bf36bb1e f46a693c 1f1f4c6a (format.cpp) abe42da9 f3687cc4 312cfbae 05799981.
+Catch-up B2 (2026-12-22): e0cd957a 30d82c90 fec7684d 9ac8b23b 3ab91d2b.
+Catch-up B5a (2026-12-22): 2338a06f (without the iGPU budget floor) 359234bb c01ae7e6 1ac65aa7.

@@ -57,3 +57,36 @@ silently. Such picks are kept for one batch that bumps the versions once.
   push constants with the motion and scene-size words would pass 128 bytes), `8bafaa5a 340f0780`
   (new BufferResource/ImageResource fields and SharpFetchPostOp values: shader meta format).
   Shader gate: identical 9117, differs 0 (no shipped variant's SPIR-V changes).
+- B2 (GNM driver and command processor, one commit each so each can be reverted alone):
+  e0cd957a SampleId on the KHR barycentric path (`spirv_emit_context.cpp`), 30d82c90
+  sceGnmSetGsRingSizes / sceGnmSetupMipStatsReport (KZSF calls both; the mip stats buffer is now
+  zeroed: texture streaming input, so watch texture sharpness), fec7684d compute ring offset reset
+  on map, 9ac8b23b CLEAR_STATE defaults (`amdgpu/regs.cpp`), 3ab91d2b RELEASE_MEM interrupt
+  select (`amdgpu/pm4_cmds.h`: INT_SEL 3 raises no interrupt). Left out: a099dce8 (IsExecuteError
+  unused in OWL, conflicts), 2319a369 (KZSF never calls sceGnmComputeWaitSemaphore, conflicts).
+  Files: gnmdriver.cpp/.h, amdgpu/regs.cpp, amdgpu/pm4_cmds.h, spirv_emit_context.cpp.
+  Shader gate: identical 9117, differs 0. `--gpu amd` / `--gpu intel`: 9120 built, 0 faulted,
+  spirv-val 0 failed.
+- B3 (BlackPope215 fork AMD fixes, ShaderBinaryVersion 9): not on this branch. It is on
+  claude/14-shadps4 for 1.4 (needs an AMD tester round and a re-recorded shipped list).
+- B5a (VRAM / memory, the small part): 2338a06f sparse backing offsets in blocks (OWL had the
+  bug: `Backing::SubRange`/`CanMergeWith` count blocks, `EnsureResident` stored bytes, so merged
+  arenas could bind the wrong memory), texture cache GC mark floors (same marks for budgets of
+  4 GB and up), GDS access recorded in `bound_buffers`; its integrated-GPU 2 GB budget floor in
+  `vk_instance.cpp` is left out (policy change in the owl-131-lowvram area; image.cpp's part was
+  already in OWL). 359234bb slot_vector bounds check, c01ae7e6 read-fault probe within its page
+  (hand port to OWL's handler), 1ac65aa7 device-address flag on the sparse backing memory (hand
+  port). Not applicable: bcf083f0 (OWL's page manager has no EnsurePages), 098292a2 (OWL never had
+  the duplicate SynchronizeMemoryFromImage), 78a8a54d (OWL has no CMask path there).
+  Files: buffer_cache/buffer_cache.cpp, texture_cache/texture_cache.cpp, renderer_vulkan/
+  vk_rasterizer.cpp, common/slot_vector.h, page_manager.cpp. texture_cache.cpp's hunk sits next
+  to owl-131-lowvram's Low VRAM marks (textual neighbours, no semantic clash: those replace the
+  marks only in Low VRAM mode).
+  Shader gate: identical, differs 0 (no shader code).
+- B5b (garbage collector part 2: e6faa2e3 with its fixes 0918faa0 9c7b7382, plus eedf851a and
+  99e33b7e): deferred. 17 files, about 50 conflicting hunks in texture_cache/buffer_cache/
+  vk_rasterizer, the files owl-131-lowvram and owl-131-stall are changing now; port after those
+  land, as one batch with an 8 GB / 4 GB test (GOW3_VRAM_LIMIT).
+
+Note: `pipeline-binary-cache-test` fails its temp-folder save when run from a shell that sourced
+`msys2-env.sh`; run it from a plain shell (only the CLANG64 `bin` on PATH).
