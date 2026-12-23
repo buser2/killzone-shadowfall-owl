@@ -145,6 +145,10 @@ struct Values {
     std::atomic<bool> quick_menu_hint{true};  ///< startup reminder of that shortcut
     std::atomic<bool> trophy_popups{true};    ///< the pop-up when a trophy is earned (gow3_trophy.h)
     std::atomic<int> menu_combo{0};           ///< controller shortcut of the menu: 0 R3+L2, 1 L3+R3, 2 Back+Start, 3 none
+    /// OWL (src/runtime_owl_menu.c): an OWL tab in the game's own Options menus that opens the
+    /// OWL page (gow3_overlay.cpp OwlPage). Experimental: 0 off (default), 1 on (the launcher's toggle). Read when the game
+    /// first opens a menu file, so a change applies on the next launch. GOW3_OWL_MENU.
+    std::atomic<int> owl_menu{0};
     /// Set when the in-game menu changed the upscaler or frame generation: the launcher adopts
     /// gow3.ini's upscaler/frame_gen into its own settings next time and clears it.
     std::atomic<bool> upscaling_from_menu{false};
