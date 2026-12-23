@@ -11,6 +11,14 @@ Not tested (nobody has run these on real hardware): a PC where the launcher wind
 together with frame generation, Windows 10, a PC with 8 GB of RAM (not supported), The Divide. Everything
 measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller PCs were simulated.
 
+- Upscaler: **Intel XeSS works out of the box.** The zip ships Intel's own `libxess.dll` (from the XeSS SDK
+  3.0.2, XeSS super resolution 2.0.2.68, signed by Intel, unmodified) in `bin\`, with Intel's licence and
+  third-party notices in `licenses\` (`LICENSE-XeSS.txt`, `XeSS-third-party-programs.txt`). "Intel XeSS" in
+  the launcher's upscaler list is no longer greyed out; it still is, with the reason, when the file is
+  missing, cut short, or Microsoft's Visual C++ Redistributable (x64), which Intel's DLL needs, is not
+  installed. On an Intel Arc card the help suggests trying XeSS; Auto's pick does not change (XeSS is not
+  tested on Arc). No XeSS frame generation: Intel's SDK has it for DirectX 12 only (OWL runs on Vulkan).
+  Unit tests in `tests/test_xess.py`; design and licence notes in `owl-tools/research/XESS-DESIGN.md`.
 - Game: **the start of a level no longer stalls as long** (F2). The first frame of gameplay created the upload
   (staging) buffers on the spot; they are now filled during the loading screen. Same flights on an RTX 4090 +
   Ryzen 7 5800X3D, 1080p, 3 runs each: worst frame at the start of chapter 2 **766-825 ms before, 295-328 ms after**;

@@ -1147,13 +1147,20 @@ class Api:
         return (info['name'] if info['source'] == 'vulkan' and info['name'] else name, mb or 0)
 
     def _xess_select(self, item):
-        """OWL: "Intel XeSS" greyed out with the reason while Intel's libxess.dll is not in the XeSS folder
-        (kzsf_xess.py; nothing is downloaded), and the XeSS line under the upscaler help."""
+        """OWL: "Intel XeSS" greyed out with the reason while Intel's libxess.dll (shipped in bin\\) is
+        missing, damaged or cannot start (kzsf_xess.py), the XeSS line under the upscaler help, and a
+        note on Intel Arc cards (Auto's pick stays as it is: XeSS is not tested on Arc)."""
         c = self._core
         state = c.kzsf_xess.status(c.kzsf_xess.folder(c.PORT_DIR, self._settings))
         item['options'] = c.kzsf_xess.grey_options(item['options'], state, c.LANG)
         item['help'] = (item.get('help') or '') + ' ' + c.kzsf_xess.text('help', c.LANG) + ' ' + \
             c.kzsf_xess.describe(state, c.LANG) + '.'
+        try:
+            arc = state['ok'] and c.kzsf_xess.is_intel_arc(self._card()[0])
+        except Exception:  # the card name is a hint only: never break the settings page over it
+            arc = False
+        if arc:
+            item['help'] += ' ' + c.kzsf_xess.text('arc_note', c.LANG)
         return item
 
     def _suggested_method(self):
