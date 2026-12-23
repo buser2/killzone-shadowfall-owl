@@ -6,14 +6,6 @@ to build.
 
 ## OWL 1.3 (unreleased)
 
-- Upscaler (DLSS / FSR / XeSS, with or without frame generation): **motion vectors now include the
-  camera jitter** (#95). Killzone's velocity buffer leaves out the current frame's sub-pixel jitter; OWL
-  now adds it back before the upscaler reads it, so edges wobble less while the camera turns. On an
-  RTX 4090 in 4 paired turn recordings (frame generation on and off) the largest per-frame edge jump was
-  lower with the fix every time (for example 91 -> 25 px and 85 -> 39 px), but the turns did not repeat
-  exactly, so treat the size of the gain as rough. A still camera looks the same as before. Tested on
-  NVIDIA only. GOW3_VELOCITY_JITTER_FIX=0 brings back the old behaviour.
-
 - Launcher + game: **choose where the shader cache and the saves live** (Advanced > Storage). Pick a folder on another drive; OWL makes its own sub-folder in it (OWL-shader-cache / OWL-saves), copies your data, checks the copy and only then switches. The old folder is never deleted; a half-done move can be resumed; network folders, game folders and paths the game cannot read are refused; an unplugged drive falls back to the default folder with a visible warning. Nothing changes unless you choose a folder. Saves folder = saves, backups, screenshots, trophy progress.
 
 - Launcher: **Check my setup > Create support file.** One click builds ONE zip (OWL-support-DATE-TIME.zip, on the
