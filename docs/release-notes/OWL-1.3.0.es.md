@@ -90,6 +90,14 @@ en el tuyo.
 - **Crear archivo de ayuda** (Comprobar mi equipo): un zip para un problema en GitHub, hecho solo en tu PC, con vista
   previa, tu nombre de usuario de Windows sustituido, sin partidas ni archivos del juego.
 
+- **Un nuevo aspecto del launcher** (el anterior sigue a un clic: *Vista clásica*).
+- **Menos parpadeo con la generación de fotogramas (#95):** el escalador recibe de nuevo el jitter de la cámara. Medido
+  con DLSS en una RTX 4090: con generación de fotogramas la irregularidad de un giro pasó de 0,027 a 0,002. Solo NVIDIA.
+- **Intel XeSS**, **desactivado por defecto**; la DLL es de Intel y no viene con OWL (la opción aparece en gris).
+- **DualSense (todo desactivado por defecto):** gatillos adaptativos según el arma y luces de jugador con munición o
+  salud. Probado por USB; no por Bluetooth.
+- **Experimental, desactivado:** cámara en tercera persona y una pestaña OWL en las Opciones del juego.
+
 ### Arreglos
 - **El presupuesto de memoria de video ya no se pierde al salir desde el menú del juego** (Salir del juego, Aplicar y
   reiniciar, o cerrar el menú Insert tras un cambio): antes volvía a Auto en el siguiente inicio.
@@ -150,4 +158,4 @@ Usa el botón de actualización del launcher, o descarga el zip de abajo y extr�
 Tus ajustes, partidas guardadas y paquetes de texturas (la carpeta `user`) se conservan.
 
 ### Análisis de virus
-Análisis de VirusTotal del zip: https://www.virustotal.com/gui/file/fc14388b81fa1df0fad5f2a2e535cfb85c4956ea2992b3dd8ef3b5f5fa129aed
+Análisis de VirusTotal del zip: https://www.virustotal.com/gui/file/00bc755573564062738e87c22cd9a2a30216e41c99a6c1cba0fa140e293e2f8e

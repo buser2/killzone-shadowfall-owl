@@ -84,7 +84,18 @@ were only *simulated* (a big card made to behave like a small one). Please tell 
   the same, every shader passes the validator for NVIDIA, AMD and Intel profiles (9,120 each, none failed), and 8
   scripted game runs held 60 FPS. (Tested on NVIDIA in the game; AMD and Intel only through the validator.)
 - **Launcher safety:** sturdier settings and save files, privacy for shared files, DLC folders with long paths.
-
+- **A new launcher look** (with the old one one click away: *Classic view*). Same pages and settings.
+- **Less shimmer with frame generation (issue #95):** the upscaler now gets the camera jitter back in its motion
+  vectors. Measured on my RTX 4090 with DLSS: the unevenness of a camera turn with frame generation on went from
+  0.027 to 0.002 and the shimmer of a still image from 1.57 to 0.89; with frame generation off nothing changed.
+  Tested on NVIDIA only. Set `GOW3_VELOCITY_JITTER_FIX=0` to bring back the old behaviour.
+- **Intel XeSS** as an upscaler choice, **off by default**. Intel's DLL is not part of OWL: until you add it, the
+  option stays greyed out and says "not installed".
+- **DualSense extras (all off by default):** adaptive triggers that follow the weapon, and the player lights showing
+  your ammo or health. Checked with a connected DualSense over USB on my PC; Bluetooth and the Edge pad were not.
+- **Experimental, off by default: third-person camera** (a launcher toggle on Controls) and an **OWL tab in the
+  game's Options menu**. Both switch on and engage in the game (checked in the log); other weapon classes,
+  cutscenes, ziplines and the drone were not checked for the camera.
 ### Fixes
 - **The video memory budget is no longer lost after quitting from the in-game menu** (Exit game, Apply and restart,
   or closing the Insert menu after a change): it used to fall back to Auto at the next launch.
@@ -93,9 +104,9 @@ were only *simulated* (a big card made to behave like a small one). Please tell 
   find the cause. If it happens to you, please send your `game.log`.
 
 ### Known issues
-- Not fixed in this release: some visual problems (see issues #95, #116, #117 and #126), and issue #19.
+- Not fixed in this release: some visual problems (see issues #116, #117 and #126), and issue #19.
 - Bullet holes don't stay on walls. EU copies (CUSA00002) may still close at the campaign start.
-- Not tested: AMD and Intel graphics cards, Windows 10, real 4 GB, 6 GB or 8 GB cards, RTX 50 frame generation.
+- Not tested: AMD and Intel graphics cards, Windows 10, real 4 GB, 6 GB or 8 GB cards, RTX 50 frame generation, a DualSense over Bluetooth or the Edge pad, the third-person camera with other weapon classes, cutscenes, ziplines or the drone, the launcher .exe at a real 125 % screen scale, Steam Deck or Linux.
 
 ### How this release was tested, and what we fixed
 All numbers are from one PC (GeForce RTX 4090, Ryzen 7 5800X3D, 32 GB RAM, Windows 11). Where a smaller PC was
@@ -144,13 +155,9 @@ pause from level streaming.
 
 Thank you to everyone who sent a shader list or a log (including @akrasnobaev, issue #20), and to Lesca for the port this stands on.
 
-<!-- PENDING (merge only after its own game check; unproven items ship off by default or stay out):
-     DualSense deep integration, XeSS (off by default), in-game OWL menu, new launcher design,
-     third-person camera (experimental), bullet-mark/jitter fix. Add each as: problem found -> how tested -> result. -->
-
 ### Updating
 Use the launcher's update button, or download the zip below and extract it over your OWL folder.
 Your settings, saves and texture packs (the `user` folder) are kept.
 
 ### Virus scan
-VirusTotal scan of the zip: https://www.virustotal.com/gui/file/fc14388b81fa1df0fad5f2a2e535cfb85c4956ea2992b3dd8ef3b5f5fa129aed
+VirusTotal scan of the zip: https://www.virustotal.com/gui/file/00bc755573564062738e87c22cd9a2a30216e41c99a6c1cba0fa140e293e2f8e
