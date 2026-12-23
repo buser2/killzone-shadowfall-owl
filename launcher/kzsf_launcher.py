@@ -73,8 +73,8 @@ LOGS_DIR = USER_DIR / 'logs'
 UPDATE_DIR = USER_DIR / 'update'
 # FSR 4 shaders, downloaded by the launcher (kzsf_fsr4.py); the game reads GOW3_FSR4_DIR.
 FSR4_DIR = PORT_DIR / 'fsr4_shaders'
-# Intel XeSS: the player's own libxess.dll in 'xess' next to the port, or the 'xess_dir' setting
-# (kzsf_xess.py); the game reads GOW3_XESS_DIR. Never in the release zip (Intel's licence).
+# Intel XeSS: Intel's libxess.dll, shipped in bin\ (Intel's licence in licenses\, never in git), or the
+# 'xess_dir' setting (kzsf_xess.py); the game reads GOW3_XESS_DIR.
 KEEP_LOGS = 10
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -1835,7 +1835,7 @@ def game_env(settings, graphics, needs_update):
         # DLSS falls back to FSR 3.1 by itself when the card or the DLLs cannot run it.
         # FSR 4 falls back to FSR 3.1 the same way (no INT8 support, files missing: fsr4_problem).
         upscaler = {'dlss': 'dlss', 'fsr4': 'fsr4'}.get(method, 'fsr3')
-        # XeSS only with the player's libxess.dll (kzsf_xess.py); without it, FSR 3.1 as before.
+        # XeSS only when Intel's libxess.dll can start (kzsf_xess.py); without it, FSR 3.1 as before.
         xess = kzsf_xess.status(kzsf_xess.folder(PORT_DIR, settings)) if method == 'xess' else None
         if xess and xess['ok']:
             upscaler = 'xess'

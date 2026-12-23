@@ -25,6 +25,14 @@ to build.
 
 ## OWL 1.3 (unreleased)
 
+- Upscaler: **Intel XeSS works out of the box.** The zip ships Intel's own `libxess.dll` (from the XeSS SDK
+  3.0.2, XeSS super resolution 2.0.2.68, signed by Intel, unmodified) in `bin\`, with Intel's licence and
+  third-party notices in `licenses\` (`LICENSE-XeSS.txt`, `XeSS-third-party-programs.txt`). "Intel XeSS" in
+  the launcher's upscaler list is no longer greyed out; it still is, with the reason, when the file is
+  missing, cut short, or Microsoft's Visual C++ Redistributable (x64), which Intel's DLL needs, is not
+  installed. On an Intel Arc card the help suggests trying XeSS; Auto's pick does not change (XeSS is not
+  tested on Arc). No XeSS frame generation: Intel's SDK has it for DirectX 12 only (OWL runs on Vulkan).
+  Unit tests in `tests/test_xess.py`; design and licence notes in `owl-tools/research/XESS-DESIGN.md`.
 - Upscaler: **motion vectors now include the camera jitter** (#95). Killzone's velocity buffer leaves out
   the current frame's sub-pixel jitter; OWL now adds it back before the upscaler reads it. Measured with
   DLSS (performance) on an RTX 4090, scripted camera turns, 5-10 recorded takes per setting, medians,

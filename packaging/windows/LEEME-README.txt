@@ -56,8 +56,9 @@ Graphics preset (Graphics, at the top)
   option afterwards and the preset becomes Custom. The in-game menu (Insert) has the same presets.
 
 Resolution above 1080p (Graphics > Render resolution and Upscaling)
-  - AMD FSR 3.1 (any GPU), FSR 4 (Radeon RX 9000) or NVIDIA DLSS (GeForce RTX): HUD, menus and
-    videos are drawn sharp at the output resolution.
+  - AMD FSR 3.1 (any GPU), FSR 4 (Radeon RX 9000), NVIDIA DLSS (GeForce RTX) or Intel XeSS
+    (most recent GPUs; made for Intel Arc): HUD, menus and videos are drawn sharp at the output
+    resolution. XeSS is upscaling only (Intel's XeSS frame generation is for DirectX 12 only).
   - Quality "Full resolution (DLAA)" renders the 3D scene at the full output resolution (true
     4K at 4K); the other qualities render smaller and upscale.
 
@@ -148,7 +149,8 @@ Credits
   OWL fork and launcher: Buser. Original Killzone Shadow Fall port: Lesca.
   Based on gow3_pc / SpartanPort (Felipe Prado) and the bloodborne_pc lineage (deadinside28,
   Supermedo), with fixes from uncharted_pc (Supermedo) and iss_pc (HayatoG), and the shadPS4
-  graphics core (GPL-2.0 license). AMD FSR 3.1 and NVIDIA DLSS (licenses in licenses\).
+  graphics core (GPL-2.0 license). AMD FSR 3.1, NVIDIA DLSS and Intel XeSS (licenses in
+  licenses\; Intel's libxess.dll is shipped unmodified under Intel's license).
   Killzone is a trademark of Sony Interactive Entertainment; this project is not affiliated
   with or endorsed by Sony or Guerrilla Games.
 
@@ -209,8 +211,10 @@ Ajuste de gráficos (Gráficos, arriba de todo)
   opción después, pasa a Personalizado. El menú del juego (Insert) tiene los mismos ajustes.
 
 Resolución mayor a 1080p (Gráficos > Resolución de render y Escalado)
-  - AMD FSR 3.1 (cualquier GPU), FSR 4 (Radeon RX 9000) o NVIDIA DLSS (GeForce RTX): el HUD, los
-    menús y los videos se dibujan nítidos a la resolución de salida.
+  - AMD FSR 3.1 (cualquier GPU), FSR 4 (Radeon RX 9000), NVIDIA DLSS (GeForce RTX) o Intel XeSS
+    (la mayoría de las GPU recientes; hecho para Intel Arc): el HUD, los menús y los videos se
+    dibujan nítidos a la resolución de salida. XeSS es solo escalado (la generación de frames de
+    XeSS de Intel es solo para DirectX 12).
   - La calidad "Resolución completa (DLAA)" renderiza la escena 3D a la resolución de salida
     completa (4K real en 4K); las demás renderizan más chico y reescalan.
 
@@ -306,6 +310,7 @@ Créditos
   Fork OWL y launcher: Buser. Port original de Killzone Shadow Fall: Lesca.
   Basado en gow3_pc / SpartanPort (Felipe Prado) y la línea bloodborne_pc (deadinside28,
   Supermedo), con arreglos de uncharted_pc (Supermedo) e iss_pc (HayatoG), y el núcleo gráfico
-  de shadPS4 (licencia GPL-2.0). AMD FSR 3.1 y NVIDIA DLSS (licencias en licenses\).
+  de shadPS4 (licencia GPL-2.0). AMD FSR 3.1, NVIDIA DLSS e Intel XeSS (licencias en
+  licenses\; el libxess.dll de Intel va sin modificar, bajo la licencia de Intel).
   Killzone es una marca de Sony Interactive Entertainment; este proyecto no está afiliado ni
   respaldado por Sony ni por Guerrilla Games.

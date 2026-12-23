@@ -64,6 +64,23 @@ if [[ -f out/gow3_dlss.dll && -f out/nvngx_dlss.dll ]]; then
 else
     echo 'Note: DLSS not packaged (run packaging/windows/build_dlss_kzsf.sh first)' >&2
 fi
+# Intel XeSS super resolution: Intel's signed libxess.dll, unmodified (Intel Simplified Software License:
+# its text and Intel's third-party notices ship in licenses\), from a local copy of the XeSS SDK 3.0.2
+# (github.com/intel/xess, bin/ and the two .txt files at tag v3.0.2). Never in git; pinned by SHA-256.
+xess_cache=${XESS_CACHE:-out/xess}
+xess_sha=251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7
+if [[ -f $xess_cache/libxess.dll && -f $xess_cache/LICENSE.txt && -f $xess_cache/third-party-programs.txt ]]; then
+    if [[ $(sha256sum "$xess_cache/libxess.dll" | awk '{print $1}') != "$xess_sha" ]]; then
+        echo "$xess_cache/libxess.dll is not Intel's XeSS SDK 3.0.2 file (SHA-256 differs)" >&2
+        exit 1
+    fi
+    cp "$xess_cache/libxess.dll" "$dest/bin/"
+    mkdir -p "$dest/licenses"
+    cp "$xess_cache/LICENSE.txt" "$dest/licenses/LICENSE-XeSS.txt"
+    cp "$xess_cache/third-party-programs.txt" "$dest/licenses/XeSS-third-party-programs.txt"
+else
+    echo "Note: XeSS not packaged (libxess.dll, LICENSE.txt and third-party-programs.txt of the XeSS SDK 3.0.2 go in $xess_cache, or set XESS_CACHE)" >&2
+fi
 cp -r scripts "$dest/"
 # Build texture pack (launcher): the game-file reader and the pack builder (runs inside the launcher, --script).
 cp out/kz_texextract.exe "$dest/bin/"
