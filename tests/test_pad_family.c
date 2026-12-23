@@ -24,6 +24,13 @@ int gow3gpu_mouse_sample(float *dx, float *dy, uint32_t *buttons, int *wheel) {
     return 0;
 }
 int gow3gpu_adaptive_triggers(void) { return 0; }
+/* claude/14-dualsense moves the DualSense effects to src/runtime_pad_ds5.c, which runtime_pad.c then
+ * calls: weak stand-ins keep this test linking with or without it (the real ones win when linked). */
+__attribute__((weak)) void runtime_ds5_update(void *gamepad, int level, uint64_t now_us) {
+    (void)gamepad; (void)level; (void)now_us;
+}
+__attribute__((weak)) void runtime_ds5_note_r2(int held) { (void)held; }
+__attribute__((weak)) void runtime_ds5_game_light(uint32_t rgb) { (void)rgb; }
 void gow3gpu_quick_menu_open(void) {}
 void gow3gpu_button_maps(char *keys, uint64_t keys_size, char *pad, uint64_t pad_size) {
     (void)keys_size; (void)pad_size;
