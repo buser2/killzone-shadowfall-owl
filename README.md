@@ -148,7 +148,7 @@ time, so everyone gets fewer stutters.
 
 - **Frame generation (DLSS and FSR 3.1) adds no frames yet**: it caps the game a little under half
   the refresh rate. Turn it off until 1.3.
-- Bullet holes don't stay on walls (the impact debris shows). Being looked into for 1.3.
+- Bullet holes don't stay on walls (the impact debris shows). Still open in 1.3.
 - EU copies (CUSA00002) may still close at the campaign start: please send the game log.
 - The first time you reach an area, effects can appear a moment late while their shaders compile.
 - FSR 4 freezes for a few seconds the first time you enter a level.

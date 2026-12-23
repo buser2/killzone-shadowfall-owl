@@ -25,6 +25,14 @@ to build.
 
 ## OWL 1.3 (unreleased)
 
+- Upscaler: **motion vectors now include the camera jitter** (#95). Killzone's velocity buffer leaves out
+  the current frame's sub-pixel jitter; OWL now adds it back before the upscaler reads it. Measured with
+  DLSS (performance) on an RTX 4090, scripted camera turns, 5-10 recorded takes per setting, medians,
+  lower is better: with frame generation on, the unevenness of the turn went from 0.027 to 0.002 and the
+  shimmer of a still image from 1.57 to 0.89; with frame generation off no difference was measured
+  (0.027 vs 0.029 and 1.30 vs 1.32). Tested on NVIDIA only. GOW3_VELOCITY_JITTER_FIX=0 brings back the old
+  behaviour.
+
 - Launcher + game: **choose where the shader cache and the saves live** (Advanced > Storage). Pick a folder on another drive; OWL makes its own sub-folder in it (OWL-shader-cache / OWL-saves), copies your data, checks the copy and only then switches. The old folder is never deleted; a half-done move can be resumed; network folders, game folders and paths the game cannot read are refused; an unplugged drive falls back to the default folder with a visible warning. Nothing changes unless you choose a folder. Saves folder = saves, backups, screenshots, trophy progress.
 
 - Launcher: **Check my setup > Create support file.** One click builds ONE zip (OWL-support-DATE-TIME.zip, on the
@@ -637,8 +645,8 @@ Tested with clang 23.1.7 and CMake 4.5.1.
   runs slower than with it off. Seen at native 4K with DLSS on two RTX cards; turn frame generation
   off until it is fixed (planned for OWL 1.3). Above 60 FPS, Killzone runs at its own frame rate:
   there is no frame rate patch to apply (the old "120 FPS patch" line was a God of War III leftover).
-- Bullet holes don't stay on walls: the impact debris shows, the lasting marks don't. Being looked into
-  for OWL 1.3.
+- Bullet holes don't stay on walls: the impact debris shows, the lasting marks don't. Still open in
+  OWL 1.3.
 - EU copies (CUSA00002) may still close at the campaign start whatever the language. If yours does,
   please send the game log (launcher Logs button).
 
