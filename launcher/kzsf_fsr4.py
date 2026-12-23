@@ -5,6 +5,7 @@ release zip (packaging/windows/package_kzsf.sh), so the launcher downloads them 
 to the port, where the game reads them (GOW3_FSR4_DIR, gpu vk_fsr4.cpp).
 """
 from pathlib import Path
+import http.client
 import urllib.request
 
 COMMIT = 'ae8d628fae208813172446d1e49ed94150b04658'
@@ -35,9 +36,12 @@ def download(folder: Path, progress=None):
     for done, name in enumerate(todo, 1):
         part = folder / (name + '.part')
         request = urllib.request.Request(BASE + name, headers={'User-Agent': 'kzsf-launcher'})
-        with urllib.request.urlopen(request, timeout=60) as response, open(part, 'wb') as out:
-            while chunk := response.read(1 << 16):
-                out.write(chunk)
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response, open(part, 'wb') as out:
+                while chunk := response.read(1 << 16):
+                    out.write(chunk)
+        except http.client.HTTPException as error:  # a connection cut mid-file (IncompleteRead) is not an OSError
+            raise OSError(f'{name}: download interrupted ({type(error).__name__})') from error
         part.replace(folder / name)
         if progress:
             progress(done, len(todo))

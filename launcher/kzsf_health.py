@@ -177,6 +177,12 @@ TEXTS = {
         'names_bad': 'Tienen acentos u otros caracteres no ingleses: {what}. OWL está preparado para eso, pero '
                      'algunos programas y overlays no.',
         'names_fix': 'Si el juego no arranca, prueba con una carpeta sin acentos, por ejemplo C:\\Games\\KZ.',
+        'onedrive_title': 'OneDrive',
+        'onedrive_warn': 'La carpeta de datos de OWL está dentro de OneDrive: OneDrive sube la caché de shaders (varios GB) '
+                         'y puede tener abiertos los archivos de opciones y partidas mientras sincroniza; entonces no se '
+                         'guardan.',
+        'onedrive_fix': 'Mueve la carpeta de OWL fuera de OneDrive, por ejemplo a C:\\Games\\OWL, o pausa la '
+                        'sincronización mientras juegas.',
         'names_user': 'el usuario de Windows', 'names_owl': 'la carpeta de OWL', 'names_game': 'la carpeta del juego',
 
         'write_title': 'Carpeta de OWL',
@@ -248,10 +254,12 @@ TEXTS = {
         'warmup_title': 'Precompilación de shaders',
         'warmup_skip': 'Ahora hay poca memoria libre ({free} GB). La precompilación de shaders se omitirá, así que el juego puede '
                        'dar más tirones la primera vez que pases por cada zona. No impide que el juego funcione. Cerrar otros '
-                       'programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar.)',
+                       'programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar, después de usar unos 3 GB '
+                       'para arrancar.)',
         'warmup_light': 'Ahora hay algo poca memoria libre ({free} GB). La precompilación de shaders será más ligera, así que el '
                         'juego puede dar más tirones la primera vez que pases por algunas zonas. No impide que el juego '
-                        'funcione. Cerrar otros programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar.)',
+                        'funcione. Cerrar otros programas ayuda. (Es una instantánea: el juego vuelve a comprobarlo al iniciar, '
+                        'después de usar unos 3 GB para arrancar.)',
         'warmup_fix': 'Cierra otros programas (navegador, otros juegos) antes de jugar.',
         'memory_title': 'Memoria virtual de Windows',
         'memory_ok': 'Hay {free} GB libres de memoria virtual (RAM + archivo de paginación): suficiente.',
@@ -399,6 +407,11 @@ TEXTS = {
         'names_bad': 'These have accents or other non-English characters: {what}. OWL is built for that, but some '
                      'tools and overlays are not.',
         'names_fix': 'If the game will not start, try a folder without accents, for example C:\\Games\\KZ.',
+        'onedrive_title': 'OneDrive',
+        'onedrive_warn': "OWL's data folder is inside OneDrive: OneDrive uploads the shader cache (several GB) and can "
+                         'hold the options and save files open while it syncs, and then they are not saved.',
+        'onedrive_fix': 'Move the OWL folder out of OneDrive, for example to C:\\Games\\OWL, or pause syncing while you '
+                        'play.',
         'names_user': 'the Windows user name', 'names_owl': 'the OWL folder', 'names_game': 'the game folder',
 
         'write_title': 'OWL folder',
@@ -467,10 +480,12 @@ TEXTS = {
         'warmup_title': 'Shader warm-up',
         'warmup_skip': 'Free memory is low right now ({free} GB). The shader warm-up will be skipped, so the game may stutter '
                        'more the first time through each area. It will not stop the game from running. Closing other '
-                       'programs helps. (A snapshot: the game checks again when it starts.)',
+                       'programs helps. (A snapshot: the game checks again when it starts, after it has used about 3 GB to '
+                       'start up.)',
         'warmup_light': 'Free memory is a little low right now ({free} GB). The shader warm-up will run lighter, so the game '
                         'may stutter more the first time through some areas. It will not stop the game from running. '
-                        'Closing other programs helps. (A snapshot: the game checks again when it starts.)',
+                        'Closing other programs helps. (A snapshot: the game checks again when it starts, after it has used '
+                        'about 3 GB to start up.)',
         'warmup_fix': 'Close other programs (browser, other games) before playing.',
         'memory_title': 'Windows virtual memory',
         'memory_ok': '{free} GB of virtual memory (RAM + page file) free: enough.',
@@ -839,6 +854,24 @@ def check_writable(ctx):
     return ctx.check('write', OK, ctx.t('write_ok'))
 
 
+def in_onedrive(folder):
+    """True when the folder is inside a OneDrive folder (personal, or work or school: "OneDrive - Contoso")."""
+    path = os.path.normcase(os.path.abspath(str(folder)))
+    for name in ('OneDrive', 'OneDriveConsumer', 'OneDriveCommercial'):
+        root = os.environ.get(name)
+        if root and (path + os.sep).startswith(os.path.normcase(os.path.abspath(root)).rstrip(os.sep) + os.sep):
+            return True
+    return any(part.lower() == 'onedrive' or part.lower().startswith('onedrive - ')
+               for part in Path(os.path.abspath(str(folder))).parts)
+
+
+def check_onedrive(ctx):
+    """OWL's user folder (saves, options, shader caches) inside OneDrive: nothing when it is not."""
+    if not in_onedrive(ctx.core.USER_DIR):
+        return None
+    return ctx.check('onedrive', WARN, ctx.t('onedrive_warn'), ctx.t('onedrive_fix'), 'open_folder')
+
+
 def free_space(folder):
     path = Path(folder)
     while not path.exists() and path != path.parent:
@@ -863,6 +896,10 @@ def check_disk(ctx):
 # under 12000 MiB no warm-up, 12000..14000 the warm-up fills the driver cache but keeps nothing alive, above
 # 14000 (and more than 2500 MiB of free RAM) the old behaviour. Keep these numbers in step with the game.
 WARMUP_SKIP_MB, WARMUP_KEEP_MB, WARMUP_KEEP_RAM_MB = 12000, 14000, 2500
+# The game decides after its own start-up, when it has already taken about 3.2 GB of private memory (game.log
+# "Warm-up memory at the start: private 3192 MiB" on the RTX 4090 PC): the launcher's snapshot, taken before
+# the game runs, is that much too optimistic (owl-tools/research/AUDIT-1.3.md, E2).
+GAME_START_PRIVATE_MB = 3300
 
 
 def warmup_mode(commit_free, ram_free=None):
@@ -877,12 +914,17 @@ def warmup_mode(commit_free, ram_free=None):
 
 def warmup_state(core):
     """(mode, free GB) now, or None when the memory cannot be read (not Windows). A snapshot: the game checks
-    again when it starts."""
+    again when it starts. The mode counts what will be left once the game itself has started
+    (GAME_START_PRIVATE_MB); the GB shown is the free memory now, as Task Manager shows it."""
     import guest_memory
     status = guest_memory.memory_status()
     if not status:
         return None
-    return warmup_mode(status['commit_free'], status.get('ram_free')), round(status['commit_free'] / 1024, 1)
+    ram_free = status.get('ram_free')
+    at_warmup = max(status['commit_free'] - GAME_START_PRIVATE_MB, 0)
+    if ram_free is not None:
+        ram_free = max(ram_free - GAME_START_PRIVATE_MB, 0)
+    return warmup_mode(at_warmup, ram_free), round(status['commit_free'] / 1024, 1)
 
 
 def warmup_note(core):
@@ -1378,7 +1420,7 @@ def check_cpu(ctx):
 
 CHECKS = (check_version, check_files, check_lang, check_langs, check_savedlang, check_hooks, check_update_copy,
           check_dlc, check_dlcldr, check_path_length, check_names,
-          check_writable, check_gpu, check_vram, check_fsr, check_disk, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info)
+          check_writable, check_onedrive, check_gpu, check_vram, check_fsr, check_disk, check_memory, check_warmup, check_webview, check_layers, check_cpu, check_cpu_info)
 # The ones that can answer 'problem': the quiet pass before PLAY.
 PROBLEM_CHECKS = (check_version, check_files, check_update_copy, check_writable, check_gpu, check_disk)
 # play_warning also runs this one: its warning (never a problem) is shown before PLAY, once, and PLAY still works.

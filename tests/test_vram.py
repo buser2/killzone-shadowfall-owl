@@ -470,7 +470,8 @@ class WarmupTests(unittest.TestCase):
     def test_note_and_check_text(self):
         import guest_memory  # noqa: F401
         for lang, word in (('en', 'warm-up'), ('es', 'precompilación')):
-            for free, mode in ((11999, 'skip'), (12000, 'light'), (14001, None)):
+            start = health.GAME_START_PRIVATE_MB  # the launcher's snapshot is taken before the game's own start-up
+            for free, mode in ((11999 + start, 'skip'), (12000 + start, 'light'), (14001 + start, None)):
                 a, b = self.with_memory(free, lang=lang)
                 with a, b:
                     note = health.warmup_note(core)

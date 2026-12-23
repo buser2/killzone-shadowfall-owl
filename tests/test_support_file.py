@@ -288,6 +288,11 @@ class Contents(Base):
             self.assertNotIn(marker, blob)
         self.assertIn('window_size=1280x720', blob)
         self.assertIn('"language": "en"', blob)
+        # full folder paths outside the profile are personal too (AUDIT-1.3 C): the game folder reads
+        # <GAME_DIR>, any other folder path keeps only its last part
+        self.assertNotIn('D:\\Games', blob)
+        self.assertNotIn('D:\\\\Games', blob)
+        self.assertNotIn(str(Path(self.tmp) / 'Game'), blob)
 
     def test_shader_cache_counts_only(self):
         self.fill()

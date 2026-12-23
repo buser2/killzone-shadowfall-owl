@@ -1153,7 +1153,7 @@ def graphics_card():
             for i in range(32):
                 try:
                     with winreg.OpenKey(root, f'{i:04d}') as sub:
-                        mb = int(winreg.QueryValueEx(sub, 'HardwareInformation.qwMemorySize')[0]) // (1 << 20)
+                        mb = kzsf_vram.registry_mb(winreg.QueryValueEx(sub, 'HardwareInformation.qwMemorySize')[0])
                         name = str(winreg.QueryValueEx(sub, 'DriverDesc')[0])
                         if mb > best[1]:
                             best = (name, mb)
@@ -1401,9 +1401,56 @@ def keep_own_folders(settings):
 
 
 def write_launcher_file(settings):
+    from graphics_options import write_text_safe
     USER_DIR.mkdir(parents=True, exist_ok=True)
     data = keep_own_folders(settings)
-    LAUNCHER_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    write_text_safe(LAUNCHER_FILE, json.dumps(data, indent=2, ensure_ascii=False) + '\n')
+
+
+def read_launcher_file():
+    """launcher.json as a dict. A file saved by Notepad (byte order mark, or the "ANSI" code page) reads
+    as it is; one that is not settings (cut short, not JSON) is kept as launcher.broken-<time>.json
+    before the next save replaces it, and reads as {}. A file held for a moment (antivirus) is read
+    again, so the defaults are not saved over it."""
+    from graphics_options import read_text_any
+    text = None
+    for attempt in range(5):
+        try:
+            text = read_text_any(LAUNCHER_FILE)
+            break
+        except PermissionError:
+            time.sleep(0.1)
+        except OSError:
+            break
+    if text is None or not text.strip():
+        return {}
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        return data
+    copy = LAUNCHER_FILE.with_name(f"launcher.broken-{time.strftime('%Y%m%d-%H%M%S')}.json")
+    try:
+        if not copy.exists():
+            shutil.copyfile(LAUNCHER_FILE, copy)
+        print(f'Launcher: {LAUNCHER_FILE.name} could not be read as settings; kept as {copy.name}, defaults used')
+    except OSError:
+        pass
+    return {}
+
+
+def launcher_types(data):
+    """data with the folder settings of the wrong type left out (a hand-edited launcher.json): a number
+    as the game folder stopped the page."""
+    out = dict(data)
+    for key in ('game_dir', 'update_dir', 'language'):
+        if key in out and not isinstance(out[key], str):
+            out.pop(key)
+    if 'dlc_dirs' in out:
+        dirs = out['dlc_dirs']
+        out['dlc_dirs'] = [d for d in dirs if isinstance(d, str)] if isinstance(dirs, list) else []
+    return out
 
 
 def create_play_shortcut():
@@ -1427,11 +1474,8 @@ def create_play_shortcut():
 
 
 def load_launcher():
-    try:
-        data = json.loads(LAUNCHER_FILE.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        data = {}
-    settings = {**LAUNCHER_DEFAULTS, **(data if isinstance(data, dict) else {}), **passed_folders}
+    data = launcher_types(read_launcher_file())
+    settings = {**LAUNCHER_DEFAULTS, **data, **passed_folders}
     for key in ('key_map', 'pad_map'):
         if not isinstance(settings[key], dict):
             settings[key] = {}

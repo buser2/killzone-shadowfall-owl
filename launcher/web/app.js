@@ -110,7 +110,16 @@ function shown(item) {
 }
 
 async function setValue(key, value) {
-  const r = await api().set(key, value);
+  let r;
+  try {
+    r = await api().set(key, value);
+  } catch (e) {
+    // The options file could not be written (read-only folder, a file held by the antivirus): say so and
+    // draw the page again from the values the launcher has, instead of a control showing an unsaved choice.
+    message(T('save_failed'));
+    renderPage();
+    return;
+  }
   // A preset (or a change that makes it Custom) returns every value: redraw the page.
   if (r && typeof r === 'object' && r.values) {
     S.values = r.values;
@@ -137,8 +146,19 @@ function helpText(text) {
   return [el, more];
 }
 
+// The reason under a select whose chosen option is greyed out or tight on this graphics card
+// (kzsf_vram.option_state): written out, not only in the tooltip, so it is seen with the keyboard, a
+// controller or a screen reader too.
+function chosenReason(item) {
+  const chosen = (item.options || []).find(o => String(o[0]) === String(S.values[item.key]));
+  const st = (chosen && chosen[2]) || {};
+  return (st.off || st.warn) && st.why ? st.why : '';
+}
+
 function selectControl(item) {
-  const sel = h('select', { disabled: !!item.disabled, onchange: () => {
+  const reason = chosenReason(item);
+  const sel = h('select', { disabled: !!item.disabled, 'aria-label': item.label || null,
+                            'aria-describedby': reason ? `why-${item.key}` : null, onchange: () => {
     const opt = item.options[sel.selectedIndex];
     setValue(item.key, opt[0]);
   } }, item.options.map(([v, label, st]) => {
@@ -154,8 +174,8 @@ function selectControl(item) {
   return h('div.select', sel);
 }
 
-function toggleControl(key) {
-  const input = h('input', { type: 'checkbox', onchange: () => setValue(key, input.checked) });
+function toggleControl(key, label) {
+  const input = h('input', { type: 'checkbox', 'aria-label': label || null, onchange: () => setValue(key, input.checked) });
   const v = S.values[key];
   input.checked = v === true || v === '1' || v === 1;
   return h('label.switch', input, h('span'));
@@ -227,7 +247,7 @@ function row(item) {
     case 'select': control = selectControl(item); break;
     case 'toggle':
       control = [item.action ? h('button.btn.ghost', { onclick: () => action(item.action.id) }, item.action.label) : null,
-                 toggleControl(item.key)];
+                 toggleControl(item.key, item.label)];
       break;
     case 'slider': control = sliderControl(item); break;
     case 'color': control = colorControl(item); wide = true; break;
@@ -243,8 +263,10 @@ function row(item) {
       return h('div.row.wide', h('div', h('div.row-label', item.label), helpText(item.help)), h('div.control', control));
   }
   if (item.type === 'toggle') wide = true;
+  const reason = item.type === 'select' ? chosenReason(item) : '';
   return h(`div.row${wide ? '.wide' : ''}`, h('div', h('div.row-label', item.label), helpText(item.help),
-    item.vram_note ? h('div.vram-note', item.vram_note) : null), h('div.control', control));
+    item.vram_note ? h('div.vram-note', item.vram_note) : null,
+    reason ? h('div.vram-why', { id: `why-${item.key}`, role: 'note' }, reason) : null), h('div.control', control));
 }
 
 function card(section) {

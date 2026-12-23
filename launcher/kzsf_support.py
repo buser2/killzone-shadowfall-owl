@@ -19,7 +19,8 @@ What goes in (every file is listed in MANIFEST.txt, with what it is):
 What never goes in: saves, screenshots, game files, the trophy key, anything outside the OWL folder
 (only system facts are asked of Windows), anything under the player's documents. Every text goes through
 scrub() (kzsf_report.py): the Windows user name becomes <user> (C:\\Users\\<user>), the PC name <pc>,
-e-mail addresses, tokens and passwords go, and so do the names of OneDrive business folders.
+network addresses <ip> / <mac>; e-mail addresses, tokens and passwords go, and so do the names of OneDrive
+business folders.
 
 The page's hooks (kzsf_web.py Api.support_*, app.js supportCard) are all this module needs; the new
 launcher look can call the same four Api methods (support_prepare, support_show, support_create,
@@ -57,7 +58,7 @@ ZIP_PREFIX = 'OWL-support-'
 WARMUP_LINE = re.compile(r'(?i)(pipeline warm-up|shader warm-up|warm-up:|pipeline startup|warm-up progress)')
 WARMUP_DONE = re.compile(r'Pipeline warm-up: (\d+) of (\d+) pipelines')
 WARMUP_LINES = 14
-ONEDRIVE_ORG = re.compile(r'''(?i)(OneDrive - )[^\\/\r\n"'<>|:*?]+''')
+ONEDRIVE_ORG = kzsf_report.ONEDRIVE_ORG
 SETTINGS_KEYS_DROPPED = re.compile(r'(?i)(token|passw|secret|api[_-]?key|credential|cookie|nickname|room[_-]?code'
                                    r'|trophy_key|commid)')
 
@@ -74,7 +75,7 @@ TEXTS = {
         'in_title': 'Qué lleva:',
         'out_title': 'Qué NO lleva: tus partidas guardadas, capturas, archivos del juego, la clave de trofeos ni '
                      'nada fuera de la carpeta de OWL. Tu nombre de usuario de Windows y el nombre del PC se '
-                     'reemplazan por <user> y <pc>.',
+                     'reemplazan por <user> y <pc>, y las direcciones de red (IP) por <ip>.',
         'check': 'Compruébalo tú: «Ver qué se envía» abre la carpeta con los archivos exactos, para leerlos en '
                  'el Bloc de notas antes de crear el zip.',
         'steps_title': 'Después de crear el archivo:',
@@ -107,7 +108,8 @@ TEXTS = {
                  'sends it anywhere. You attach it to your GitHub issue yourself.',
         'in_title': 'What is in it:',
         'out_title': 'What is NOT in it: your saves, screenshots, game files, the trophy key, or anything outside '
-                     'the OWL folder. Your Windows user name and PC name are replaced by <user> and <pc>.',
+                     'the OWL folder. Your Windows user name and PC name are replaced by <user> and <pc>, and network '
+                     '(IP) addresses by <ip>.',
         'check': "Check it yourself: \"See what's sent\" opens the folder with the exact files, to read in "
                  'Notepad before the zip is made.',
         'steps_title': 'After the file is created:',
@@ -142,16 +144,17 @@ def texts(core):
 
 # -- redaction ------------------------------------------------------------------------------------
 
+# The folders of the file being made (collect() sets them): <OWL_DIR>, <USER_DIR>, <GAME_DIR>, <UPDATE_DIR>,
+# <DLC_DIR_n> (kzsf_report.folder_roots). Session.lock keeps one collect() at a time.
+_roots = []
+
+
 def redact(text):
-    """text without the Windows user name, the PC name, e-mail addresses, tokens, passwords and the
-    names of OneDrive business folders. C:\\Users\\name reads C:\\Users\\<user>; a profile folder elsewhere
-    reads %USERPROFILE%."""
-    home = str(Path.home())
-    if len(home) > 3 and not re.search(r'(?i)[\\/]Users[\\/]', home):  # C:\Users\name: scrub() writes <user>
-        for form in (home, home.replace('\\', '/'), home.replace('\\', '\\\\')):
-            text = re.sub(re.escape(form), lambda m: '%USERPROFILE%', text, flags=re.IGNORECASE)
-    text = kzsf_report.scrub(text)
-    return ONEDRIVE_ORG.sub(lambda m: m[1] + '<org>', text)
+    """text without the Windows user name, the PC name, e-mail addresses, tokens, passwords, network
+    addresses and the names of OneDrive business folders; the folders OWL knows read as placeholders and
+    every other absolute path keeps only its last part. C:\\Users\\name reads C:\\Users\\<user>; a profile
+    folder elsewhere reads %USERPROFILE%."""
+    return kzsf_report.scrub_all(text, _roots)
 
 
 def long_path(path):
@@ -422,6 +425,7 @@ def collect(core, settings, graphics, health=None, cap=LOG_CAP):
     health(core, settings, graphics) -> text defaults to the Check my setup report."""
     bundle = Bundle(cap)
     bundle.owl = str(core.OWL_VERSION)
+    _roots[:] = kzsf_report.folder_roots(core, settings)
     runs = sessions(core)
     latest_log = ''
 
@@ -490,7 +494,7 @@ How to share it (click only)
 What is NOT inside
   Your saves, screenshots, game files, the trophy key, and anything outside the OWL folder.
   Your Windows user name is replaced by <user> and your PC name by <pc>. E-mail addresses,
-  passwords and tokens are removed. Open MANIFEST.txt to see every file and what it is.
+  passwords, tokens and network (IP and MAC) addresses are removed. Open MANIFEST.txt to see every file and what it is.
   You can open every file in this zip with Notepad before you share it.
 {spanish}"""
 
@@ -513,7 +517,7 @@ def manifest_text(bundle, extra=()):
     if bundle.shortened:
         lines.append(f'This zip would have been over {human(ZIP_LIMIT)}, so the logs were cut to {human(bundle.cap)}.')
     lines += ['Every text is redacted: the Windows user name reads <user> (C:\\Users\\<user>), the PC name <pc>, '
-              'e-mail addresses, tokens and passwords are removed.', '',
+              'e-mail addresses, tokens, passwords and network (IP and MAC) addresses are removed.', '',
               'Files in this zip:', '']
     for name, what, kept in rows:
         size = f' [{human(sizes[name])}]' if name in sizes else ''
