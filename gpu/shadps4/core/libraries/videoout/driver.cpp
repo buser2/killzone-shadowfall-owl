@@ -820,6 +820,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
         Gow3Pacing::scene_free_flips.store(
             awaiting_scene ? Gow3Pacing::scene_free_flips.load(std::memory_order_relaxed) + 1 : 0,
             std::memory_order_relaxed);
+        Gow3Pacing::flips.fetch_add(1, std::memory_order_relaxed);
         pacer.Released(request.arrival, now, frame_period);
         if (Gow3Pacing::loading_uncapped) {
             // Shown at most 60 times a second: VSync and the display do not hold the game.

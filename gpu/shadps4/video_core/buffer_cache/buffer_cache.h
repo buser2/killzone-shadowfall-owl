@@ -230,6 +230,13 @@ private:
     u64 resident_device_bytes{};
     u64 resident_fallback_bytes{};
     u64 resident_report_mark{};
+    /// gow3 (arena_slab.h): the slab new arena blocks are carved from, its next free block and
+    /// free blocks, the slab size in blocks (0 = one allocation per EnsureResident, as before).
+    vk::DeviceMemory slab_memory{};
+    u64 slab_next{};
+    u64 slab_free{};
+    u64 slab_blocks{};
+    u64 arena_allocations{};
     std::map<u64, u64> resident_by_region; ///< guest address >> 28 -> arena block bytes
     std::map<std::string, u64> resident_by_tag; ///< ResidencyTag -> arena block bytes
     u32 block_size{};

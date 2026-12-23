@@ -17,6 +17,7 @@
 #include "common/alignment.h"
 #include "core/memory.h"
 #include "video_core/amdgpu/liverpool.h"
+#include "video_core/buffer_cache/arena_slab.h"
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/buffer_cache/memory_tracker.h"
@@ -138,6 +139,18 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
             std::printf("none");
         }
         std::printf(", usable types 0x%x\n", reqs.memoryTypeBits);
+    }
+    {
+        // gow3 (arena_slab.h): arena blocks from slabs of GOW3_ARENA_SLAB_MB (16; 0 = one
+        // allocation per request as before). Off in low-VRAM mode (GOW3_VRAM_BUDGET_MB), where
+        // a slab's unused tail is memory the budget does not have.
+        const char* env = std::getenv("GOW3_ARENA_SLAB_MB");
+        const u64 slab_mb = env ? std::strtoull(env, nullptr, 10) : 16;
+        slab_blocks = instance.GetUserVramBudget() != 0 ? 0 : (std::min<u64>(slab_mb, 256) << 20) >> block_shift;
+        if (slab_blocks != 0) {
+            std::printf("GPU: buffer arena blocks allocated in slabs of %llu MiB\n",
+                        (unsigned long long)((slab_blocks << block_shift) >> 20));
+        }
     }
 
     const u64 bda_pagetable_size =
@@ -587,54 +600,74 @@ void BufferCache::ReportResidency() const {
 }
 
 void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_block) {
-    u32 resident_blocks{};
-    IntervalList bind_ranges;
+    std::vector<ArenaSlab::Range> gaps;
     resident_ranges.ForEachGap(first_block, last_block + 1, [&](u64 start, u64 end) {
-        resident_blocks += end - start;
-        bind_ranges.Add({start, end});
+        gaps.push_back({start, end});
     });
 
-    if (bind_ranges.Empty()) {
+    if (gaps.empty()) {
         return;
     }
     Gow3Stats::Timer timer{Gow3Stats::t_resident};
+    u64 resident_blocks{};
+    for (const auto& gap : gaps) {
+        resident_blocks += gap.end - gap.start;
+    }
+    const ArenaSlab::Plan plan = ArenaSlab::Carve(gaps, slab_free, slab_blocks);
 
     // gow3 (upstream 1ac65aa7): the arenas have device addresses, so their sparse backing must
     // be allocated with device address support.
     const vk::MemoryAllocateFlagsInfo alloc_flags = {
         .flags = vk::MemoryAllocateFlagBits::eDeviceAddress,
     };
-    vk::MemoryAllocateInfo alloc_info = {
-        .pNext = &alloc_flags,
-        .allocationSize = resident_blocks << block_shift,
-        .memoryTypeIndex = arena_memory_type_index,
-    };
-    vk::DeviceMemory device_memory;
-    auto result = instance.GetDevice().allocateMemory(&alloc_info, nullptr, &device_memory);
-    bool fallback = false;
-    if (result == vk::Result::eErrorOutOfDeviceMemory && arena_fallback_type_index) {
-        if (resident_fallback_bytes == 0) {
-            std::printf("GPU: device memory exhausted (%llu MiB of buffer arena blocks): new "
-                        "blocks use system memory\n",
-                        (unsigned long long)(resident_device_bytes >> 20));
+    const auto allocate = [&](u64 blocks) {
+        vk::MemoryAllocateInfo alloc_info = {
+            .pNext = &alloc_flags,
+            .allocationSize = blocks << block_shift,
+            .memoryTypeIndex = arena_memory_type_index,
+        };
+        vk::DeviceMemory device_memory;
+        auto result = instance.GetDevice().allocateMemory(&alloc_info, nullptr, &device_memory);
+        bool fallback = false;
+        if (result == vk::Result::eErrorOutOfDeviceMemory && arena_fallback_type_index) {
+            if (resident_fallback_bytes == 0) {
+                std::printf("GPU: device memory exhausted (%llu MiB of buffer arena blocks): new "
+                            "blocks use system memory\n",
+                            (unsigned long long)(resident_device_bytes >> 20));
+            }
+            alloc_info.memoryTypeIndex = *arena_fallback_type_index;
+            result = instance.GetDevice().allocateMemory(&alloc_info, nullptr, &device_memory);
+            fallback = true;
         }
-        alloc_info.memoryTypeIndex = *arena_fallback_type_index;
-        result = instance.GetDevice().allocateMemory(&alloc_info, nullptr, &device_memory);
-        fallback = true;
+        if (result != vk::Result::eSuccess) {
+            std::printf("GPU: buffer arena allocation of %llu KiB failed (%s; %llu MiB device, %llu "
+                        "MiB system so far; memory type %u; process device usage %llu MiB of "
+                        "%llu MiB budget)\n",
+                        (unsigned long long)(alloc_info.allocationSize >> 10),
+                        vk::to_string(result).c_str(), (unsigned long long)(resident_device_bytes >> 20),
+                        (unsigned long long)(resident_fallback_bytes >> 20), alloc_info.memoryTypeIndex,
+                        (unsigned long long)(instance.GetDeviceMemoryUsage() >> 20),
+                        (unsigned long long)(instance.GetDeviceMemoryBudgetNow() >> 20));
+            std::fflush(stdout);
+        }
+        Vulkan::Check(result);
+        ++arena_allocations;
+        (fallback ? resident_fallback_bytes : resident_device_bytes) += alloc_info.allocationSize;
+        return device_memory;
+    };
+    // Memory of each plan slot and the block its free part starts at (slot 0: the current slab).
+    boost::container::small_vector<std::pair<vk::DeviceMemory, u64>, 4> slots;
+    slots.emplace_back(slab_memory, slab_next);
+    for (const u64 blocks : plan.allocations) {
+        slots.emplace_back(allocate(blocks), 0);
     }
-    if (result != vk::Result::eSuccess) {
-        std::printf("GPU: buffer arena allocation of %llu KiB failed (%s; %llu MiB device, %llu "
-                    "MiB system so far; memory type %u; process device usage %llu MiB of "
-                    "%llu MiB budget)\n",
-                    (unsigned long long)(alloc_info.allocationSize >> 10),
-                    vk::to_string(result).c_str(), (unsigned long long)(resident_device_bytes >> 20),
-                    (unsigned long long)(resident_fallback_bytes >> 20), alloc_info.memoryTypeIndex,
-                    (unsigned long long)(instance.GetDeviceMemoryUsage() >> 20),
-                    (unsigned long long)(instance.GetDeviceMemoryBudgetNow() >> 20));
-        std::fflush(stdout);
+    if (plan.allocations.empty()) {
+        slab_next += plan.used_from_current;
+    } else {
+        slab_memory = slots.back().first;
+        slab_next = plan.allocations.back() - plan.free_after;
     }
-    Vulkan::Check(result);
-    (fallback ? resident_fallback_bytes : resident_device_bytes) += alloc_info.allocationSize;
+    slab_free = plan.free_after;
     if (resident_device_bytes + resident_fallback_bytes >= resident_report_mark) {
         resident_report_mark = resident_device_bytes + resident_fallback_bytes + 256_MB;
         std::printf("GPU: buffer arena blocks %llu MiB in device memory, %llu MiB in system "
@@ -642,39 +675,40 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
                     (unsigned long long)(resident_device_bytes >> 20),
                     (unsigned long long)(resident_fallback_bytes >> 20),
                     (unsigned long long)(instance.GetDeviceMemoryUsage() >> 20));
+        std::printf("GPU: buffer arena allocations so far: %llu\n",
+                    (unsigned long long)arena_allocations);
     }
 
     boost::container::small_vector<vk::BufferCopy, 8> copies;
     const auto staging =
         staging_pool.Request(resident_blocks * sizeof(vk::DeviceAddress), MemoryType::HostUncached);
 
-    u64 memory_offset{};
     ArenaBinds* binds = BindsForArena(arena);
     auto* bda_addrs = reinterpret_cast<vk::DeviceAddress*>(staging.mapped);
     u64 offset = staging.offset;
-    for (const auto& range : bind_ranges) {
+    for (const auto& piece : plan.pieces) {
+        const auto& [memory, base] = slots[piece.slot];
         Backing backing;
-        backing.start = range.start;
-        backing.end = range.end;
-        backing.memory = device_memory;
-        backing.offset = memory_offset >> block_shift;
+        backing.start = piece.start;
+        backing.end = piece.end;
+        backing.memory = memory;
+        backing.offset = base + piece.offset;
         resident_ranges.Add(backing);
-        for (u64 block = range.start; block < range.end; ++block) {
+        for (u64 block = piece.start; block < piece.end; ++block) {
             resident_by_region[(block << block_shift) >> 28] += block_size;
         }
-        resident_by_tag[residency_tag] += (range.end - range.start) << block_shift;
+        resident_by_tag[residency_tag] += (piece.end - piece.start) << block_shift;
 
         LOG_INFO(Render, "Making range start={}, end={} resident", backing.start, backing.end);
 
         const auto& bind = binds->binds.emplace_back(vk::SparseMemoryBind{
-            .resourceOffset = (range.start << block_shift) - arena->cpu_addr,
-            .size = (range.end - range.start) << block_shift,
-            .memory = device_memory,
-            .memoryOffset = memory_offset,
+            .resourceOffset = (piece.start << block_shift) - arena->cpu_addr,
+            .size = (piece.end - piece.start) << block_shift,
+            .memory = memory,
+            .memoryOffset = backing.offset << block_shift,
         });
-        memory_offset += bind.size;
 
-        for (u32 block = 0; block < bind.size; block += block_size) {
+        for (u64 block = 0; block < bind.size; block += block_size) {
             *(bda_addrs++) = arena->BufferDeviceAddress() + bind.resourceOffset + block;
         }
         const u64 copy_size = (backing.end - backing.start) * sizeof(vk::DeviceAddress);
