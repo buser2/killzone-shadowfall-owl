@@ -155,6 +155,10 @@ struct Values {
     /// OWL page (gow3_overlay.cpp OwlPage). Experimental: 0 off (default), 1 on (the launcher's toggle). Read when the game
     /// first opens a menu file, so a change applies on the next launch. GOW3_OWL_MENU.
     std::atomic<int> owl_menu{0};
+    /// OWL (src/thirdperson_hook.h): over-the-shoulder camera, no wall collision. Experimental:
+    /// 0 off (default, nothing is installed), 1 on (the launcher's toggle). Read once at start.
+    /// GOW3_THIRD_PERSON.
+    std::atomic<int> third_person{0};
     /// Set when the in-game menu changed the upscaler or frame generation: the launcher adopts
     /// gow3.ini's upscaler/frame_gen into its own settings next time and clears it.
     std::atomic<bool> upscaling_from_menu{false};

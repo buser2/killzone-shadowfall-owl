@@ -1245,7 +1245,9 @@ static void install_free_camera(Segment *segments, uint64_t count, uint64_t size
         return;
     }
     uintptr_t visit = (uintptr_t)free_camera_visit;
-    if (gow3_third_person_settings(&third_person)) visit = install_third_person(segments, count, size, visit);
+    int wanted = gow3_third_person_settings(&third_person);
+    if (gow3gpu_third_person_enabled()) third_person.wanted = wanted = 1;  /* the launcher's toggle */
+    if (wanted) visit = install_third_person(segments, count, size, visit);
     unsigned char *stub = hook_page();
     if (!gow3_free_camera_build_stub(stub, (uintptr_t)stub, visit,
                                      (uintptr_t)(image + at + GOW3_FREE_CAMERA_LENGTH))) {
