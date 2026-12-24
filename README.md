@@ -82,12 +82,12 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 - **Trophies:** earn them in game with a PS4-style pop-up and chime (you can turn pop-ups off in the Insert menu). A new Trophies page in the launcher lists them by grade, with the date you earned each one. Trophy names and descriptions need your own trophy key, entered on the Trophies page (it links to where to find it). Without the key, trophies still unlock, but show as "Trophy #12" and so on instead of their real names.
 
 **Launcher**
-- A clearer launcher: *Display* and *Graphics* pages, short help on every option, the current setup
-  on the Home page, and HDR, Reflex and SMAA next to everything else.
+- A clearer launcher: *Graphics* and *Display & sound* pages, short help on every option, the current
+  setup on the Play page, and HDR, Reflex and SMAA next to everything else.
 - **Check my setup:** game files, version and region, paths, driver, video memory, disk space and
   more, each problem with a fix in plain words.
-- **Make bug report:** one zip with your logs, options and PC parts, without your Windows user or
-  PC name. **Benchmark results** from your last session, and **auto-undo** if new options break
+- **Create support file** (Help & setup): one zip with your logs, options and PC parts, without your
+  Windows user or PC name. **Benchmark results** from your last session, and **auto-undo** if new options break
   the game.
 - Frame rate limits of 30, 60, 120, 144, 240 or unlimited.
 - **RecompLauncher** can install, update and start OWL.
