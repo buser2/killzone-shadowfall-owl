@@ -79,7 +79,7 @@ work of Buser; the port underneath is Lesca's and the open-source projects it bu
 - **Photo mode (F8):** free camera, frozen world, no HUD.
 - **7.1 surround** for spatial sound on headphones (Windows Sonic, Dolby Atmos, DTS Headphone:X).
 - **DLC folders:** add your own extracted map packs, co-op packs and unlocks.
-- **Trophies page** in the launcher.
+- **Trophies:** earn them in game with a PS4-style pop-up and chime (you can turn pop-ups off in the Insert menu). A new Trophies page in the launcher lists them by grade, with the date you earned each one. Trophy names and descriptions need your own trophy key, entered on the Trophies page (it links to where to find it). Without the key, trophies still unlock, but show as "Trophy #12" and so on instead of their real names.
 
 **Launcher**
 - A clearer launcher: *Display* and *Graphics* pages, short help on every option, the current setup
