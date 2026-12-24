@@ -869,10 +869,32 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     // arrives and its slot allows, between vblanks, instead of on the next vblank tick.
     bool immediate_flips = frame_limit != 0;
 
+    // gow3 (OWL 1.3): while a game menu is open (main menu, pause menu, their Settings / Options
+    // and OWL tab: game_menu_open, src/probe.c) a session above 60 FPS runs the game at 60: faster,
+    // the game's tab strip hides or clips the labels of its tabs. The cap counts game frames, so
+    // frame generation still adds its frames; a lower limit and loading screens are left alone,
+    // and the player's limit (the menu's live one included) is back the moment the menu closes.
+    constexpr u32 menu_fps = Gow3Graphics::EngineFps;
+    const auto menu_capped = [&] {
+        const auto& s = Gow3Settings::Get();
+        return uncapped && s.cap_menu_fps.load(std::memory_order_relaxed) != 0 &&
+               s.game_menu_open.load(std::memory_order_relaxed) && !loading.Active();
+    };
+    bool was_menu_capped = false;
+
     while (!token.stop_requested()) {
         const bool lifted = Gow3Pacing::loading_uncapped;
-        if (const u32 limit = lifted ? 0 : current_limit();
-            limit != frame_limit || lifted != was_uncapped) {
+        const bool menu_cap = !lifted && menu_capped();
+        u32 wanted_limit = lifted ? 0 : current_limit();
+        if (menu_cap && (wanted_limit == 0 || wanted_limit > menu_fps)) {
+            wanted_limit = menu_fps;
+        }
+        if (menu_cap != was_menu_capped) {
+            was_menu_capped = menu_cap;
+            std::printf("Menu FPS cap: %s\n", menu_cap ? "on (a game menu is open: the game runs at 60 FPS)"
+                                                       : "off (the player's frame limit)");
+        }
+        if (const u32 limit = wanted_limit; limit != frame_limit || lifted != was_uncapped) {
             frame_limit = limit;
             was_uncapped = lifted;
             Vulkan::LowLatency::SetFrameLimit(frame_limit);

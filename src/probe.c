@@ -1197,12 +1197,33 @@ static DWORD WINAPI music_volume_thread(void *unused) {
     }
     return 0;
 }
+/* Game menus (the front end with Settings, the pause menu with Options, their OWL tab): the
+ * game's settings object holds a pointer at +0x798 while one is up and clears it when gameplay
+ * runs (measured: set in the main menu, cleared at Continue, set within 50 ms of the pause menu
+ * opening, cleared when it closes). The present thread caps the game at 60 FPS meanwhile
+ * (cap_menu_fps): above 60 the game's tab strip hides or clips the labels of its tabs. */
+static DWORD WINAPI game_menu_thread(void *unused) {
+    (void)unused;
+    const uintptr_t at = (uintptr_t)image + photo_settings_global + 0x798;
+    int open = 0;
+    for (;;) {
+        Sleep(50);
+        uintptr_t menu = 0;
+        const int now = cheat_read(at, &menu, 8) && menu != 0;
+        if (now != open) {
+            open = now;
+            gow3gpu_game_menu_open(open);
+        }
+    }
+    return 0;
+}
 #endif
 static void music_volume_start(void) {
 #ifdef _WIN32
     if (!music_volume_slot) return;
     gow3gpu_music_volume_register(music_volume_slot, 0x213c);
     CloseHandle(CreateThread(NULL, 0, music_volume_thread, NULL, 0, NULL));
+    if (photo_settings_global) CloseHandle(CreateThread(NULL, 0, game_menu_thread, NULL, 0, NULL));
 #endif
 }
 

@@ -93,6 +93,10 @@ void gow3gpu_quick_menu_open(void);
  * page under it goes back to Options). */
 int gow3gpu_owl_menu_enabled(void);
 void gow3gpu_owl_page_open(int page);
+/* A game menu (main menu, pause menu, their Settings / Options) is up (1) or gone (0), from
+ * src/probe.c's game_menu_thread: the present thread caps the game at 60 FPS meanwhile
+ * (cap_menu_fps / GOW3_CAP_MENU_FPS). */
+void gow3gpu_game_menu_open(int open);
 /* The experimental third-person camera (third_person / GOW3_THIRD_PERSON, src/thirdperson_hook.h). */
 int gow3gpu_third_person_enabled(void);
 int gow3gpu_owl_back_tap(void);
