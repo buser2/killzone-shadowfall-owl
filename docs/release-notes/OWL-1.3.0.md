@@ -108,6 +108,7 @@ On a normal 32 GB PC, the shader warm-up used to hold **28.4 GB** after preloadi
 ## 🧭 In-game menu
 
 - **New: an OWL tab inside the game's own Options menu, on by default.** It sits in the main menu's Settings and in the pause menu's Options, drawn in the game's style, with a page for every launcher setting that can change while you play. Changes apply live and are saved to `settings.ini` with every other key kept; a change that needs a restart says so, and **Apply and restart** does it. Don't want it? Turn off **"OWL tab in the game's Options"** under Controls > Controller > Controller settings. **Measured:** from the main menu's Settings and from the pause menu's Options, with a live change and Apply and restart. **Not tested:** a real keyboard and mouse across every page, and languages other than English.
+- **Menus run at 60 FPS even in 120+ FPS sessions,** so the menu tab labels (including the OWL tab) are always readable.
 - The **Insert menu** (OWL's overlay) is still there for everything, as before.
 
 ## 📷 Camera
@@ -137,7 +138,7 @@ These were already in OWL; they are easy to overlook.
 - **Shader pauses can still happen the first time you meet something new.** My runs went from hundreds of pauses to about one per flight, so it should feel much better. But my flights don't cover everything: no real combat (god mode), no menus, no multiplayer, no DLC, and only the default settings.
 - **The start of a level still has a short freeze**, about 0.2 seconds on my PC: the game uploads around a gigabyte of textures in its first frames. During play I measured 1 to 3 short slow moments per flight (25–35 ms frames).
 - **Lighting:** some players may still see small brightness pulses when enemies fire, and distant lights flickering in firefights. We noticed it ourselves during testing, haven't traced it yet, and it is on the list.
-- **The OWL tab's first label can be cut off when the game runs above 60 FPS.** The game's own tabs do the same. It is only cosmetic.
+- **If a menu label ever looks clipped,** check that the in-game frame limit is not Unlimited, and tell us.
 - **The third-person camera is experimental.** It is off by default for that reason.
 - **DualSense trigger feel** was checked for correctness, not for comfort over a long session. If a setting feels wrong, "Even" is the default.
 - **AMD and Intel graphics cards are not tested in the game.** The shader checks above ran on validator profiles for them, which is not the same thing.
@@ -224,7 +225,7 @@ Merry Christmas, and good hunting. 🦉
 ---
 
 ### Virus scan
-SHA-256 of the zip: `5a05e6aab4ab3e3a5fd8787910492cdc0cbd3b1b6898112b504d916a17624df5`
+SHA-256 of the zip: `3451fd41ab997c05d43f49b353b9f3af7d0b1ae6190bd661b9396f23cbdb809c`
 VirusTotal: [VIRUSTOTAL LINK: add after upload]
 
 <!--
