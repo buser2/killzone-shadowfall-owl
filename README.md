@@ -136,12 +136,14 @@ OWL runs on Windows PCs with a Vulkan 1.3 graphics card. So far it has been test
 ## Getting started
 
 1. Download the latest zip from [Releases](../../releases/latest) and unzip it anywhere outside
-   "Program Files".
+   "Program Files". (RecompLauncher can install and update OWL too, but it can take a little while
+   to show a new version; the Releases page always has the newest.)
 2. Open **Killzone Shadow Fall OWL.exe** and choose your dump's folder (the one holding `eboot.bin`).
 3. Leave the graphics preset on **Auto**, or pick one.
 4. Optional: *Graphics → AI texture pack → Build*. It downloads two free tools once (texconv, about
    1 MB, and Real-ESRGAN, about 45 MB) and runs in the background.
-5. Press **PLAY**. In game, **Insert** (or **R3 + L2** on a controller) opens the OWL menu.
+5. Press **PLAY**. In game, open the **OWL** tab in the main menu's Settings or the pause menu's
+   Options, or press **Insert** (**R3 + L2** on a controller) for the OWL menu.
 
 Your saves and settings live in `user\` next to the launcher, and updates never touch them.
 
@@ -173,10 +175,16 @@ time, so everyone gets fewer stutters.
 ## What's next
 
 1. **Real-hardware tests:** 4, 6 and 8 GB graphics cards, AMD and Intel, Windows 10, RTX 50 frame generation (3x/4x).
-2. **More shader coverage** from the lists players send.
-3. **Visual bugs:** the over-bright room, close-up NPC faces and a few lighting differences
-   (issues #95, #116, #117, #126).
-4. **Third-person camera.**
+2. **More shader and stutter work:** the rest of the freeze when a level starts, the shaders a level
+   builds in its first frames, and more coverage from the lists players send.
+3. **Updates from shadPS4 and AMD:** the remaining safe shadPS4 changes, AMD-focused shader fixes,
+   and FSR 4.1.2 (that needs a Radeon tester).
+4. **Visual bugs:** the over-bright room, close-up NPC faces, the lighting pulses when enemies fire
+   (Lesca's issues #116, #117, #126).
+5. **Real HDR with frame generation**, and real XeSS upscaling in play.
+6. **Sun shadow quality** and **controller extras** (touchpad swipes for pads without a touchpad).
+7. **Looking into:** a third-person camera (experimental), more bots and co-op (research only),
+   and Linux and Steam Deck once Windows is solid.
 
 ## Known issues
 
