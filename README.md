@@ -159,7 +159,7 @@ time, so everyone gets fewer stutters.
 
 1. **Real-hardware tests:** 4, 6 and 8 GB graphics cards, AMD and Intel, Windows 10, RTX 50 frame generation (3x/4x).
 2. **More shader coverage** from the lists players send.
-3. **Visual bugs:** bullet holes, the over-bright room, close-up NPC faces and a few lighting differences
+3. **Visual bugs:** the over-bright room, close-up NPC faces and a few lighting differences
    (issues #95, #116, #117, #126).
 4. **Third-person camera.**
 
@@ -167,7 +167,7 @@ time, so everyone gets fewer stutters.
 
 - Not fixed: the visual problems above, and issue #19 (the game closing right after the shader step on one
   PC; OWL 1.3 adds a log line to help find it).
-- Bullet holes don't stay on walls (the impact debris shows). Still open in 1.3.
+- Bullet marks: shots leave dark marks (decals, not see-through holes) that stay on walls and floors; tested on concrete for over a minute; on metal they can be faint or missing. One test, 1080p only.
 - Lighting: some players may still see small brightness pulses when enemies fire and distant lights flickering in firefights; not traced yet.
 - EU copies (CUSA00002) may still close at the campaign start: please send the game log.
 - The first time you reach an area, effects can appear a moment late while their shaders compile (fewer than before).

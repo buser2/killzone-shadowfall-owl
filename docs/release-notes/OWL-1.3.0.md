@@ -89,7 +89,7 @@ On a normal 32 GB PC, the shader warm-up used to hold **28.4 GB** after preloadi
   - **Trigger feel: Per weapon.** Pistols and snipers get a short click, shotguns and launchers a heavy wall, automatics a light pull that buzzes with each shot, and aiming (L2) a light pull. The default stays "Even (every weapon)".
   - **Player lights** under the touchpad can show your **ammo** or your **health**.
   - **Measured:** all 21 trigger and light commands were accepted by my real DualSense over USB, and in a chapter 2 run the game recognised the rifle and sent the ammo lights.
-  - **Not tested:** how it *feels* in the hand for a long session, Bluetooth, and the DualSense Edge.
+  - **Not tested:** how it *feels* in the hand for a long session, Bluetooth, and the DualSense Edge. **Known:** a sniper rifle may feel like a pistol or shotgun trigger, and a thrown grenade may briefly feel like a launcher. It is off by default.
 
 ## 🧰 Launcher
 
@@ -125,6 +125,7 @@ These were already in OWL; they are easy to overlook.
 
 ## 🔎 For the curious: diagnostics
 
+- **Bullet marks:** shots leave dark marks (decals, not see-through holes) that stay on walls and floors. **Measured:** 20 shots at a concrete wall and a floor, unchanged after 60 seconds. On a rusty metal plate the shots left no visible mark in that one test. One launch, one place, 1080p only; 4K and other surfaces are not tested. (Evidence: `owl-tools\research\BULLET-WALL-TEST.md`.)
 - **Issue #19 / the RecompLauncher "code 3" at launch:** the game log now names the file the game asked for when it stops, and a bad address no longer crashes the game. This is **not a fix yet**: I couldn't make it happen here, but your next log will tell us more.
 - The FPS line in `game.log` also shows the 99.9th percentile frame time, and the log starts with a CPU line.
 
@@ -136,7 +137,6 @@ These were already in OWL; they are easy to overlook.
 - **Shader pauses can still happen the first time you meet something new.** My runs went from hundreds of pauses to about one per flight, so it should feel much better. But my flights don't cover everything: no real combat (god mode), no menus, no multiplayer, no DLC, and only the default settings.
 - **The start of a level still has a short freeze**, about 0.2 seconds on my PC: the game uploads around a gigabyte of textures in its first frames. During play I measured 1 to 3 short slow moments per flight (25–35 ms frames).
 - **Lighting:** some players may still see small brightness pulses when enemies fire, and distant lights flickering in firefights. We noticed it ourselves during testing, haven't traced it yet, and it is on the list.
-- **Bullet holes on walls are still open.** In one test, a lasting impact mark stayed on the ground for at least 12 seconds, but marks on walls up close are still not confirmed.
 - **The third-person camera is experimental.** It is off by default for that reason.
 - **DualSense trigger feel** was checked for correctness, not for comfort over a long session. If a setting feels wrong, "Even" is the default.
 - **AMD and Intel graphics cards are not tested in the game.** The shader checks above ran on validator profiles for them, which is not the same thing.
@@ -261,7 +261,7 @@ VISIBLE TEXT, OTHER FIGURES
 - XeSS in game at 1.0x, same frame as B, no doubled edges, softer than DLAA: research\XESS-DESIGN.md section 9; xess14\run-1223-1318\check.log ("C XeSS ready: yes ... no fallback: yes"), C-lines.txt ("3840x2160 -> 3840x2160, quality 106 (1.0x)").
 - OWL tab: research\INGAME-OWL-MENU.md (main menu verified; pause menu "not reached").
 - Third-person: camera14\run-1223-1603\check.log last line; limits: research\THIRDPERSON-DESIGN.md end ("no wall collision ... Not tested: cutscenes, ziplines, climbing, OWL drone, deaths/respawns, other chapters, frame generation").
-- Bullet mark on ground >= 12 s: visual2\RESULT-1223.md lines ~93-97 (one launch; walls close range untested).
+- Bullet marks stay on concrete wall and floor for 60 s, none seen on a rusty metal plate: research\BULLET-WALL-TEST.md (20 shots, fresh extraction of the final zip; one launch, one place, 1080p).
 - Level start still ~0.2 s, ~1 GB upload, 1-3 hitch windows of 25-35 ms per flight: STALL-AND-STREAM-FIXES.md 11.3 (209-237 / 169-226 ms; "about 1,100 MB of image uploads"); research\STREAMING-HITCHES.md section 0 item 1 ("1-3 hitch windows per run are 25-35 ms frames").
 - 188 upstream commits on vendored paths: research\SHADPS4-CATCHUP-MAP.md line ~10. B3 = 1,778 variants: SHADPS4-CATCHUP-RESULTS.md line ~16.
 - 125 Lesca issues: research\LESCA-ISSUES.md header.
