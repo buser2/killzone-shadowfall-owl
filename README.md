@@ -97,6 +97,21 @@ The [changelog](CHANGELOG-OWL.md) has every change, with how each one was found 
 
 <p align="center"><img src="docs/images/owl/launcher-graphics.png" alt="The OWL launcher: Graphics page with the Ultra preset" width="800"></p>
 
+## Screenshots
+
+| | |
+|:---:|:---:|
+| <img src="docs/images/owl/gallery-vekta-city.jpg" alt="Vekta City from the free camera: white towers and a helipad in afternoon sun, no HUD" width="400"> | <img src="docs/images/owl/gallery-firefight.jpg" alt="A forest firefight frozen in photo mode, with Helghast soldiers in sun rays" width="400"> |
+| Vekta City, free camera (chapter 4) | A firefight frozen in photo mode (chapter 2) |
+| <img src="docs/images/owl/gallery-owl-tab.png" alt="The pause menu's OWL tab listing its nine pages, from Display to Check my setup" width="400"> | <img src="docs/images/owl/gallery-frame-generation.jpg" alt="A firefight with frame generation on; the OWL counter in the corner reads 120 FPS" width="400"> |
+| The OWL tab in the pause menu | Frame generation 2x: 60 rendered frames, 120 on screen |
+| <img src="docs/images/owl/gallery-button-prompts.png" alt="The main menu with PS4, Xbox, Nintendo, DualSense and keyboard button icons, and the launcher setting that picks them" width="400"> | <img src="docs/images/owl/gallery-photo-mode.jpg" alt="The same moment twice: the normal view with the HUD, and photo mode with the HUD hidden" width="400"> |
+| Button icons for PS4, Xbox, Nintendo, DualSense or keyboard | Photo mode (F8): time stops and the HUD goes away |
+| <img src="docs/images/owl/gallery-launcher-controller.png" alt="The launcher's Controls page with the DualSense options: adaptive triggers and player lights" width="400"> | <img src="docs/images/owl/gallery-launcher-xess.png" alt="The launcher's upscaler list opened: AMD FSR 3.1, AMD FSR 4, NVIDIA DLSS and Intel XeSS" width="400"> |
+| DualSense options in the launcher | New in 1.3: Intel XeSS joins FSR and DLSS |
+
+<sub>OWL 1.3.0 on a GeForce RTX 4090 at 2560x1440, Ultra, DLSS Full resolution (DLAA).</sub>
+
 ## What you need
 
 OWL runs on Windows PCs with a Vulkan 1.3 graphics card. So far it has been tested on one PC, so the table says honestly what was really tried.
