@@ -520,13 +520,17 @@ static uint32_t quick_menu_buttons(SDL_Gamepad *g, uint64_t now) {
  * (src/pad_family.h: PS4 for a DualShock 4, DualSense, Nintendo, Xbox for the others). */
 static int prompt_device;
 static int prompt_pad_set=OWL_PROMPTS_PS4;
+/* A Button prompts setting from the pad file (token prompts=0..5, kept until the next one), so a
+ * scripted run can switch sets live; -1: the setting's own. */
+static int injected_prompt_style=-1;
 static int far_from_center(uint8_t x, uint8_t y) { return x<64 || x>192 || y<64 || y>192; }
 
 /* The icons gameplay prompts show (the menu's Button prompts setting: 0 auto, 1 keyboard, 2 PS4,
  * 3 Xbox, 4 DualSense, 5 Nintendo): a GOW3_PROMPT_SET_* or -1 for the game's PS4 ones. Auto
  * follows the device last used, and a gamepad's own family. */
 int runtime_pad_prompt_set(void) {
-    const int chosen=owl_prompt_style_set(input.prompt_style);
+    const int injected=__atomic_load_n(&injected_prompt_style,__ATOMIC_RELAXED);
+    const int chosen=owl_prompt_style_set(injected>=0 ? injected : input.prompt_style);
     if (chosen!=-2) return chosen;
     const int device=__atomic_load_n(&prompt_device,__ATOMIC_RELAXED);
     if (device ? device==1 : !gamepad) return 0;
@@ -547,23 +551,76 @@ static int prompt_family(SDL_Gamepad *g) {
     return family;
 }
 
+/* The first key-map source pressing `ps`, 0 when none. */
+static int prompt_key_source(uint32_t ps) {
+    for (size_t i=0;i<key_map.count;++i) if (key_map.entries[i].ps==ps) return key_map.entries[i].source;
+    return 0;
+}
+static int prompt_key_name(int source, char *label, size_t size);
+/* Keys drawn together (gow3_prompt_art kind 6): the keys pressing each of `ps`, joined by '|';
+ * 0 when one is unbound, a mouse button or over 4 characters. */
+static int prompt_key_cluster(const uint32_t *ps, unsigned count, char *label, size_t size) {
+    size_t used=0;
+    for (unsigned i=0;i<count;++i) {
+        char part[16];
+        if (prompt_key_name(prompt_key_source(ps[i]),part,sizeof(part))!=1) return 0;
+        /* The arrow keys as arrows (prompt_art.h's characters 1 to 4). */
+        static const char *const arrows[4]={"UP","DOWN","LEFT","RIGHT"};
+        for (int a=0;a<4;++a) if (!strcmp(part,arrows[a])) part[0]=(char)(a+1), part[1]=0;
+        const size_t n=strlen(part);
+        if (n>4 || used+n+2>size) return 0;
+        if (i) label[used++]='|';
+        memcpy(label+used,part,n);
+        used+=n;
+    }
+    label[used]=0;
+    return 6;
+}
+
 /* The key or mouse button bound to a prompt icon (the game's EIconType, not the pad bits): 1 and
  * an upper-case label of up to 8 characters for a key, 2/3 for the left/right mouse button, 0
- * when it keeps the PS4 icon (unbound, a stick axis, a label the art cannot draw). */
+ * when it keeps the PS4 icon (unbound, a label the art cannot draw). Past the 16 buttons
+ * (OWL_ICON_*): the d-pad and move keys together (6, "W|A|S|D"), the mouse for the right stick (5). */
 static int prompt_key_binding(unsigned icon, char *label, size_t size) {
     /* EIconType 9 Select (the touchpad on PS4), 10/11 the stick presses (Left_Analog/Right_Analog). */
     static const uint32_t buttons[16]={BTN_TRIANGLE,BTN_CIRCLE,BTN_CROSS,BTN_SQUARE,
         BTN_L2,BTN_R2,BTN_L1,BTN_R1,BTN_OPTIONS,BTN_TOUCHPAD,BTN_L3,BTN_R3,BTN_UP,BTN_RIGHT,BTN_DOWN,BTN_LEFT};
-    if (!label || size<9 || icon>=16 || !buttons[icon]) return 0;
+    if (!label || size<9) return 0;
     label[0]=0;
+    if (icon==OWL_ICON_TOUCHPAD) icon=9;
+    if (icon>=16) {
+        static const uint32_t updown[2]={BTN_UP,BTN_DOWN}, leftright[2]={BTN_LEFT,BTN_RIGHT},
+            dpad[4]={BTN_UP,BTN_LEFT,BTN_DOWN,BTN_RIGHT}, move[4]={MOVE_FORWARD,MOVE_LEFT,MOVE_BACK,MOVE_RIGHT},
+            move_x[2]={MOVE_LEFT,MOVE_RIGHT}, move_y[2]={MOVE_FORWARD,MOVE_BACK};
+        load_button_maps();
+        switch (icon) {
+        case OWL_ICON_UPDOWN: return prompt_key_cluster(updown,2,label,size);
+        case OWL_ICON_LEFTRIGHT: return prompt_key_cluster(leftright,2,label,size);
+        case OWL_ICON_DPAD: return prompt_key_cluster(dpad,4,label,size);
+        case OWL_ICON_LSTICK: return prompt_key_cluster(move,4,label,size);
+        case OWL_ICON_AXIS: return prompt_key_cluster(move_x,2,label,size);
+        case OWL_ICON_AXIS+1: return prompt_key_cluster(move_y,2,label,size);
+        /* The mouse turns the camera (the right stick) on the keyboard. */
+        case OWL_ICON_RSTICK: case OWL_ICON_AXIS+2: case OWL_ICON_AXIS+3: return 5;
+        default: return 0;
+        }
+    }
+    if (!buttons[icon]) return 0;
     load_button_maps();
-    int source=0;
-    for (size_t i=0;i<key_map.count && !source;++i) if (key_map.entries[i].ps==buttons[icon]) source=key_map.entries[i].source;
+    int source=prompt_key_source(buttons[icon]);
     /* The keyboard reaches the touchpad as its clicks (Tab, Backspace by default). */
-    if (!source && buttons[icon]==BTN_TOUCHPAD)
-        for (size_t i=0;i<key_map.count && !source;++i) if (key_map.entries[i].ps==CLICK_LEFT) source=key_map.entries[i].source;
-    if (!source && buttons[icon]==BTN_TOUCHPAD)
-        for (size_t i=0;i<key_map.count && !source;++i) if (key_map.entries[i].ps==CLICK_RIGHT) source=key_map.entries[i].source;
+    if (!source && buttons[icon]==BTN_TOUCHPAD) source=prompt_key_source(CLICK_LEFT);
+    if (!source && buttons[icon]==BTN_TOUCHPAD) source=prompt_key_source(CLICK_RIGHT);
+    const int kind=prompt_key_name(source,label,size);
+    /* An arrow key is drawn as its arrow (prompt_art.h's characters 1 to 4), not as a word. */
+    static const char *const arrows[4]={"UP","DOWN","LEFT","RIGHT"};
+    for (int a=0;kind==1 && a<4;++a) if (!strcmp(label,arrows[a])) { label[0]=(char)(a+1); label[1]=0; }
+    return kind;
+}
+/* The label of a key-map source (see prompt_key_binding). */
+static int prompt_key_name(int source, char *label, size_t size) {
+    if (!label || size<9) return 0;
+    label[0]=0;
     if (source==(MOUSE_SOURCE|1)) return 2;
     if (source==(MOUSE_SOURCE|2)) return 3;
     static const struct { int source; const char *label; } mouse[]={
@@ -623,8 +680,29 @@ static int prompt_names_binding(unsigned icon, char *label, size_t size, const P
                                 const char *left_trigger, const char *right_trigger) {
     static const uint32_t buttons[16]={BTN_TRIANGLE,BTN_CIRCLE,BTN_CROSS,BTN_SQUARE,
         BTN_L2,BTN_R2,BTN_L1,BTN_R1,BTN_OPTIONS,BTN_TOUCHPAD,BTN_L3,BTN_R3,BTN_UP,BTN_RIGHT,BTN_DOWN,BTN_LEFT};
-    if (!label || size<6 || icon>=16) return 0;
+    if (!label || size<8) return 0;
     label[0]=0;
+    if (icon==OWL_ICON_TOUCHPAD) icon=9;
+    if (icon>=16) {
+        /* The sticks are the sticks; the d-pad pairs only while the d-pad presses the d-pad. */
+        static const char *const sticks[]={"LSTICKX","LSTICKY","RSTICKX","RSTICKY"};
+        const char *name=icon==OWL_ICON_LSTICK ? "LSTICK" : icon==OWL_ICON_RSTICK ? "RSTICK" :
+            icon>=OWL_ICON_AXIS && icon<OWL_ICON_AXIS+OWL_ICON_AXES ? sticks[icon-OWL_ICON_AXIS] : NULL;
+        if (!name) {
+            static const char *const pairs[3]={"UD","LR","UDLR"};
+            static const unsigned char want[3]={0x5,0xa,0xf}; /* d-pad icons 12 up 13 right 14 down 15 left */
+            if (icon<OWL_ICON_UPDOWN || icon>OWL_ICON_DPAD) return 0;
+            static const char *const dirs[4]={"UP","RIGHT","DOWN","LEFT"};
+            for (unsigned k=0;k<4;++k) {
+                char d[16];
+                if (!(want[icon-OWL_ICON_UPDOWN] & 1u<<k)) continue;
+                if (prompt_names_binding(12+k,d,sizeof(d),names,left_trigger,right_trigger)!=4 || strcmp(d,dirs[k])) return 0;
+            }
+            name=pairs[icon-OWL_ICON_UPDOWN];
+        }
+        memcpy(label,name,strlen(name)+1);
+        return 4;
+    }
     load_button_maps();
     const char *name=NULL;
     /* The triggers always press L2/R2 through their axes. */
@@ -670,9 +748,10 @@ int runtime_pad_prompt_nintendo_binding(unsigned icon, char *label, size_t size)
     return kind;
 }
 /* The DualSense set: the game's PS4 icons, but its Options button and touchpad drawn as the
- * DualSense's (EIconType 8 Start, 9 Select); the face buttons and the rest are the same. */
+ * DualSense's (EIconType 8 Start, 9 Select, the menus' touchpad image); the face buttons, sticks
+ * and d-pad look the same. */
 int runtime_pad_prompt_dualsense_binding(unsigned icon, char *label, size_t size) {
-    const char *name=icon==8 ? "OPT5" : icon==9 ? "TOUCH5" : NULL;
+    const char *name=icon==8 ? "OPT5" : icon==9 || icon==OWL_ICON_TOUCHPAD ? "TOUCH5" : NULL;
     if (!label || size<7 || !name) return 0;
     memcpy(label,name,strlen(name)+1);
     return 4;
@@ -1070,8 +1149,9 @@ static int free_camera_input_raw(float move[3], float look[4], float *speed, uns
 /* GOW3_PAD_FILE=<file>: scripted input for automated runs. The file holds whitespace-separated
  * tokens, re-read when it changes: button names (cross circle square triangle l1 r1 l2 r2 l3 r3
  * options touchpad touchpad_left touchpad_right up down left right) are held while listed;
- * touchpad is the left side; lx= ly= rx= ry= (0..255) override the sticks. An empty file
- * releases everything. */
+ * touchpad is the left side; lx= ly= rx= ry= (0..255) override the sticks; prompts=0..5 sets the
+ * Button prompts setting until the next prompts= (tests of the icon sets). An empty file releases
+ * everything else. */
 static struct { uint32_t buttons; int stick[4]; } injected={0,{-1,-1,-1,-1}};
 static int replay_armed;      /* 1 while a GOW3_PAD_REPLAY recording plays, 2 once it ended */
 static uint64_t replay_start; /* 0: (re)start at the next sample */
@@ -1102,6 +1182,10 @@ static void read_inject(void) {
         if (!strcmp(token,"replay") && replay_armed!=1) { replay_armed=1; replay_start=0; } /* GOW3_PAD_REPLAY */
         for (size_t i=0;i<sizeof(ps_names)/sizeof(*ps_names);++i) if (!strcmp(token,ps_names[i].name)) injected.buttons|=ps_names[i].ps;
         for (int i=0;i<4;++i) if (!strncmp(token,sticks[i],3)) { int v=atoi(token+3); injected.stick[i]=v<0 ? 0 : v>255 ? 255 : v; }
+        if (!strncmp(token,"prompts=",8) && token[8]>='0' && token[8]<='5' && !token[9]) {
+            __atomic_store_n(&injected_prompt_style,token[8]-'0',__ATOMIC_RELAXED);
+            printf("Runtime: pad file: Button prompts setting %c\n",token[8]);
+        }
     }
     fclose(f);
     printf("Runtime: pad file: buttons 0x%x sticks %d %d %d %d\n",injected.buttons,

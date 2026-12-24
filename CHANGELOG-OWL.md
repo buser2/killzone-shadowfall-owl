@@ -41,9 +41,17 @@ measured here was measured on one PC (RTX 4090, 32 GB RAM, Windows 11); smaller 
   limit, and frame generation that makes no frames no longer halves the FPS limit.
 - Game: **Low VRAM mode also applies on Auto for real 2-3 GB cards** (GOW3_LOW_VRAM_MODE=off means off); the
   texture cache counts what a reduced image keeps on the device. Simulated cards only.
-- Game + launcher: **button prompts follow the pad you use**: Nintendo and DualSense sets as well as DualShock 4,
-  Xbox and keyboard; Automatic picks by pad family (Steam pads use the Xbox set). The Controller page shows a
-  picture of your pad (our own vector art). Checked with test stand-ins and unit tests; not every real pad.
+- Game + launcher: **button prompts follow the pad you use.** Automatic picks by pad family (DualShock 4 = the game's own
+  PS4 icons, DualSense = the DualSense look, Switch and Switch 2 pads = Nintendo letters with A/B and X/Y where a
+  Nintendo pad prints them, Xbox, Steam Controller/Deck and other pads = the Xbox set). You can also force
+  Keyboard and mouse, PS4, Xbox, DualSense or Nintendo (launcher Controller page; in game Controls). All the PC art
+  is drawn by OWL in code (no copied images, no logos). Checked in game in every set: the main menu legend and
+  tabs, Options and its Controller tab, and the pause menu and its tabs. Also drawn now: the menus' small touchpad
+  image, the arrow keys as arrows on the keyboard, and the HUD's stick hints (not yet seen in game: the chapter 2
+  save shows none). A screen keeps the icons it was opened with until it is opened again after switching sets.
+  The Controller page shows a picture of your pad (our own vector art) and lights the button of the binding you
+  point at. Not tested: the touchpad-swipe tutorial hints and most real pads; checked with test stand-ins, unit tests
+  and in-game screenshots of every set.
 - Launcher: hardening of the settings files, saves, privacy of shared files and DLC folders with long paths; the
   shader warm-up note.
 - Game: **shadPS4 catch-up (safe set)**: 38 upstream video-core fixes (29 shader recompiler fixes, 5 command

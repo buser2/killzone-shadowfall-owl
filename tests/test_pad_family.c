@@ -132,6 +132,41 @@ static int family_of(uint16_t vendor, uint16_t product, const char *name) {
     return family;
 }
 
+/* A fake ImageMap in a small address space (src/prompt_hook.h gow3_prompt_prepare_menu). */
+enum { FAKE_BASE=0x10000, FAKE_SIZE=0x8000, FAKE_MAP=FAKE_BASE, FAKE_LIST=FAKE_BASE+0x100, FAKE_RESOURCE=FAKE_BASE+0x400,
+       FAKE_RENDER=FAKE_BASE+0x500, FAKE_STRINGS=FAKE_BASE+0x1000, FAKE_ITEMS=FAKE_BASE+0x4000 };
+static unsigned char fake[FAKE_SIZE];
+static int fake_read(uintptr_t address, void *out, size_t size) {
+    if (address<FAKE_BASE || address+size>FAKE_BASE+FAKE_SIZE) return 0;
+    memcpy(out,fake+(address-FAKE_BASE),size);
+    return 1;
+}
+static void fake_put(uintptr_t address, const void *data, size_t size) { memcpy(fake+(address-FAKE_BASE),data,size); }
+static unsigned fake_textures;
+static uint64_t fake_create(const uint32_t *pixels, unsigned width, unsigned height) {
+    (void)pixels; (void)width; (void)height;
+    return 0xabc000+(++fake_textures);
+}
+static void fake_map(const char *const *ids, const int32_t (*image_rects)[4], int count) {
+    memset(fake,0,sizeof(fake));
+    const uint64_t list=FAKE_LIST, resource=FAKE_RESOURCE, render=FAKE_RENDER;
+    const uint32_t dims[2]={256,256};
+    fake_put(FAKE_MAP+0x18,&count,4);
+    fake_put(FAKE_MAP+0x20,&list,8);
+    fake_put(FAKE_RESOURCE+0x18,&render,8);
+    fake_put(FAKE_RENDER+0x18,dims,8);
+    for (int i=0;i<count;++i) {
+        const uint64_t string=FAKE_STRINGS+(uint64_t)i*0x50, item=FAKE_ITEMS+(uint64_t)i*0x40;
+        const int32_t length=(int32_t)strlen(ids[i]);
+        fake_put(string+8,&length,4);
+        fake_put(string+0x10,ids[i],(size_t)length);
+        fake_put(item+0x18,&resource,8);
+        fake_put(item+0x20,image_rects[i],16);
+        const uint64_t entry[2]={string,item};
+        fake_put(list+(uint64_t)i*16,entry,16);
+    }
+}
+
 int main(void) {
     /* The table, without SDL objects. */
     CHECK(owl_pad_family(SDL_GAMEPAD_TYPE_PS4,0x054c,0x09cc,SDL_GAMEPAD_BUTTON_LABEL_CROSS)==OWL_PAD_PS4);
@@ -193,6 +228,47 @@ int main(void) {
     }
     { char tiny[4]; CHECK(runtime_pad_prompt_dualsense_binding(8,tiny,sizeof(tiny))==0); }
 
+    /* Past the 16 buttons (OWL_ICON_*): the d-pad pairs, the sticks moved and the touchpad image. */
+    static const struct { unsigned icon; const char *pad, *nintendo, *dualsense, *keys; int key_kind; } more[]={
+        {OWL_ICON_UPDOWN,"UD","UD",NULL,"\x01|\x02",6}, {OWL_ICON_LEFTRIGHT,"LR","LR",NULL,"\x03|\x04",6},
+        {OWL_ICON_DPAD,"UDLR","UDLR",NULL,"\x01|\x03|\x02|\x04",6}, {OWL_ICON_LSTICK,"LSTICK","LSTICK",NULL,"W|A|S|D",6},
+        {OWL_ICON_RSTICK,"RSTICK","RSTICK",NULL,"",5}, {OWL_ICON_TOUCHPAD,"VIEW","MINUS","TOUCH5","TAB",1},
+        {OWL_ICON_AXIS,"LSTICKX","LSTICKX",NULL,"A|D",6}, {OWL_ICON_AXIS+1,"LSTICKY","LSTICKY",NULL,"W|S",6},
+        {OWL_ICON_AXIS+2,"RSTICKX","RSTICKX",NULL,"",5}, {OWL_ICON_AXIS+3,"RSTICKY","RSTICKY",NULL,"",5},
+        {22,NULL,NULL,NULL,NULL,0}, {OWL_ICON_AXIS+OWL_ICON_AXES,NULL,NULL,NULL,NULL,0}, {OWL_ICONS,NULL,NULL,NULL,NULL,0}};
+    for (size_t i=0;i<sizeof(more)/sizeof(*more);++i) {
+        char label[24];
+        const unsigned icon=more[i].icon;
+        int kind=runtime_pad_prompt_xbox_binding(icon,label,sizeof(label));
+        CHECK(more[i].pad ? kind==4 && !strcmp(label,more[i].pad) : kind==0);
+        kind=runtime_pad_prompt_nintendo_binding(icon,label,sizeof(label));
+        CHECK(more[i].nintendo ? kind==4 && !strcmp(label,more[i].nintendo) : kind==0);
+        kind=runtime_pad_prompt_dualsense_binding(icon,label,sizeof(label));
+        CHECK(more[i].dualsense ? kind==4 && !strcmp(label,more[i].dualsense) : kind==0);
+        kind=runtime_pad_prompt_binding(icon,label,sizeof(label));
+        if (kind!=more[i].key_kind || (more[i].keys && kind!=5 && strcmp(label,more[i].keys)))
+            fprintf(stderr,"keys for icon %u: kind %d label %s\n",icon,kind,label);
+        CHECK(kind==more[i].key_kind && (!more[i].keys || kind==5 || !strcmp(label,more[i].keys)));
+    }
+    /* The d-pad on the arrow keys: each drawn as its arrow. */
+    {
+        static const char arrows[4]={1,4,2,3}; /* icons 12 up, 13 right, 14 down, 15 left */
+        for (unsigned k=0;k<4;++k) {
+            char label[24];
+            CHECK(runtime_pad_prompt_binding(12+k,label,sizeof(label))==1 && label[0]==arrows[k] && !label[1]);
+        }
+    }
+    /* A key group needs room for its label; a d-pad pair needs the d-pad on the d-pad. */
+    { char small[9]; CHECK(runtime_pad_prompt_binding(OWL_ICON_DPAD,small,9)==6 && runtime_pad_prompt_binding(OWL_ICON_DPAD,small,8)==0); }
+    {
+        const ButtonMap saved=pad_map;
+        for (size_t i=0;i<pad_map.count;++i) if (pad_map.entries[i].ps==BTN_UP) pad_map.entries[i].ps=BTN_TRIANGLE;
+        char label[24];
+        CHECK(runtime_pad_prompt_xbox_binding(OWL_ICON_UPDOWN,label,sizeof(label))==0);
+        CHECK(runtime_pad_prompt_xbox_binding(OWL_ICON_LEFTRIGHT,label,sizeof(label))==4 && !strcmp(label,"LR"));
+        pad_map=saved;
+    }
+
     /* The keyboard and Xbox art is what it was (built with clang -O2, like the game). */
     uint32_t *px=calloc(256*128,4);
     CHECK(px);
@@ -221,8 +297,67 @@ int main(void) {
         hashes[r][i]=fnv(px,256*128);
         for (unsigned j=0;j<i;++j) CHECK(hashes[r][j]!=hashes[r][i]);
     }
+    /* The art of the icons past the buttons: something drawn, each different, in every rectangle. */
+    static const struct { int kind; const char *label; } extra[]={
+        {4,"UD"}, {4,"LR"}, {4,"UDLR"}, {4,"LSTICK"}, {4,"RSTICK"}, {4,"LSTICKX"}, {4,"LSTICKY"}, {4,"RSTICKX"},
+        {4,"RSTICKY"}, {4,"SWIPEU"}, {4,"SWIPED"}, {4,"SWIPEL"}, {4,"SWIPER"}, {6,"W|A|S|D"}, {6,"A|D"},
+        {6,"\x01|\x03|\x02|\x04"}, {6,"PGUP|PGDN"}, {5,""}};
+    enum { EXTRA=sizeof(extra)/sizeof(*extra) };
+    unsigned extra_hashes[3][EXTRA];
+    for (unsigned r=0;r<3;++r) for (unsigned i=0;i<EXTRA;++i) {
+        memset(px,0,256*128*4);
+        CHECK(gow3_prompt_art(px,256,128,rects[r],extra[i].kind,extra[i].label)==1);
+        size_t lit=0;
+        for (size_t k=0;k<256*128;++k) lit+=px[k]>>24 ? 1 : 0;
+        if (lit<=50) fprintf(stderr,"little art: rect %u %s\n",r,extra[i].label);
+        CHECK(lit>50);
+        /* Nothing outside the rectangle. */
+        for (int y=0;y<128;++y) for (int x=0;x<256;++x)
+            if (x<rects[r][0] || x>=rects[r][2] || y<rects[r][1] || y>=rects[r][3]) CHECK(!(px[y*256+x]>>24));
+        extra_hashes[r][i]=fnv(px,256*128);
+        for (unsigned j=0;j<i;++j) CHECK(extra_hashes[r][j]!=extra_hashes[r][i]);
+    }
+    /* Labels the art refuses: unknown ways, a group of 3 or of 5-character keys, kind 7. */
+    static const struct { int kind; const char *label; } refused[]={
+        {4,"LSTICKZ"}, {4,"SWIPEX"}, {6,"A|B|C"}, {6,"SHIFT|A"}, {6,"A||B"}, {6,""}, {7,"A"}};
+    for (size_t i=0;i<sizeof(refused)/sizeof(*refused);++i)
+        CHECK(gow3_prompt_art(px,256,128,rects[0],refused[i].kind,refused[i].label)==0);
+    /* The menus' small touchpad image (21x18): pad buttons and short keys draw, a 4-letter key does
+     * not fit, nothing below 16 pixels. */
+    {
+        const int32_t small[4]={10,10,31,28}, tiny[4]={10,10,25,40};
+        CHECK(gow3_prompt_art(px,256,128,small,4,"VIEW")==1 && gow3_prompt_art(px,256,128,small,4,"TOUCH5")==1);
+        CHECK(gow3_prompt_art(px,256,128,small,1,"TAB")==1 && gow3_prompt_art(px,256,128,small,1,"BKSP")==0);
+        CHECK(gow3_prompt_art(px,256,128,tiny,4,"A")==0);
+    }
     free(px);
     CHECK(gow3_prompt_font_row('Z',0)==31);
+    CHECK(gow3_prompt_font_row(1,0)==4 && gow3_prompt_font_row(4,3)==31);
+    /* The menus' images (ImageMap ids) for the icons past the buttons. */
+    CHECK(gow3_prompt_legend_icon("updown")==OWL_ICON_UPDOWN && gow3_prompt_legend_icon("leftright")==OWL_ICON_LEFTRIGHT);
+    CHECK(gow3_prompt_legend_icon("leftrightupdown")==OWL_ICON_DPAD && gow3_prompt_legend_icon("LAnalog")==OWL_ICON_LSTICK);
+    CHECK(gow3_prompt_legend_icon("RAnalog")==OWL_ICON_RSTICK && gow3_prompt_legend_icon("capacitor")==OWL_ICON_TOUCHPAD);
+    CHECK(gow3_prompt_legend_icon("up")==12 && gow3_prompt_legend_icon("familylogo")==-1 && gow3_prompt_legend_icon("cursor")==-1);
+    /* A menu's ImageMap: the buttons and the touchpad get art; an image past the buttons that shares
+     * its rect with other images (Killzone's updown, LAnalog... with the cursor and logos) keeps it. */
+    {
+        static const char *const ids[]={"cross","updown","cursor","LAnalog","capacitor","leftright","familylogo"};
+        static const int32_t image_rects[][4]={{123,98,175,140},{123,186,155,228},{123,186,155,228},{123,186,155,228},
+                                               {228,0,249,18},{200,200,230,230},{0,230,20,250}};
+        fake_map(ids,image_rects,7);
+        static Gow3PromptMenu menu;
+        CHECK(gow3_prompt_prepare_menu(&menu,FAKE_MAP,fake_read,runtime_pad_prompt_xbox_binding,fake_create)==1);
+        if (menu.images!=3) fprintf(stderr,"menu images %u: %s / others %s\n",menu.images,menu.buttons,menu.others);
+        CHECK(menu.images==3 && menu.sheets==1 && menu.sheet[0].glyphs==3);
+        CHECK(strstr(menu.buttons,"cross@123,98") && strstr(menu.buttons,"capacitor@228,0") &&
+              strstr(menu.buttons,"leftright@200,200") && !strstr(menu.buttons,"updown") && !strstr(menu.buttons,"LAnalog"));
+        CHECK(strstr(menu.others,"cursor") && strstr(menu.others,"familylogo"));
+        const int32_t shared[4]={123,186,155,228}, pad[4]={228,0,249,18};
+        CHECK(!gow3_prompt_menu_image(&menu,FAKE_RENDER,shared) && gow3_prompt_menu_image(&menu,FAKE_RENDER,pad));
+        /* The DualSense set: its touchpad only (the face buttons stay the game's). */
+        CHECK(gow3_prompt_prepare_menu(&menu,FAKE_MAP,fake_read,runtime_pad_prompt_dualsense_binding,fake_create)==1);
+        CHECK(menu.images==1 && strstr(menu.buttons,"capacitor@228,0"));
+    }
 
     /* SDL's view of real pads' ids (virtual pads; GOW3_PROMPT_PAD unset). */
     setenv("SDL_VIDEODRIVER","dummy",1);

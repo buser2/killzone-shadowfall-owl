@@ -16,6 +16,14 @@ enum { OWL_PAD_GENERIC, OWL_PAD_XBOX, OWL_PAD_PS4, OWL_PAD_PS5, OWL_PAD_NINTENDO
 enum { OWL_PROMPTS_PS4 = -1, OWL_PROMPTS_KEYBOARD = 0, OWL_PROMPTS_XBOX = 1, OWL_PROMPTS_NINTENDO = 2,
        OWL_PROMPTS_DUALSENSE = 3 };
 
+/* Prompt icons past the game's 16 buttons (EIconType 0..15), which the prompt bindings
+ * (runtime_pad_prompt_*_binding) also draw: the menus' images of two or four d-pad directions
+ * (updown, leftright, leftrightupdown), of the sticks moved (LAnalog, RAnalog) and of the
+ * touchpad (capacitor), and the HUD atlas's stick axes (its entries with an axis, LeftX LeftY
+ * RightX RightY: OWL_ICON_AXIS + axis). Bits of a 32-bit mask (Gow3PromptAtlas.supported). */
+enum { OWL_ICON_UPDOWN = 16, OWL_ICON_LEFTRIGHT = 17, OWL_ICON_DPAD = 18, OWL_ICON_LSTICK = 19, OWL_ICON_RSTICK = 20,
+       OWL_ICON_TOUCHPAD = 21, OWL_ICON_AXIS = 24, OWL_ICON_AXES = 4, OWL_ICONS = 32 };
+
 /* The family of a pad from SDL's type (the real one under Steam Input), its USB/Bluetooth ids and
  * the label SDL gives its bottom face button. SDL 3.4 as shipped has no Switch 2 driver (it needs
  * libusb), so a Switch 2 Pro Controller may arrive as an unknown type: its ids still say Nintendo. */

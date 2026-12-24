@@ -1338,6 +1338,11 @@ static const char *const prompt_set_names[GOW3_PROMPT_SETS] = {"keyboard and mou
 _Static_assert(GOW3_PROMPT_SET_XBOX == OWL_PROMPTS_XBOX && GOW3_PROMPT_SET_NINTENDO == OWL_PROMPTS_NINTENDO &&
                GOW3_PROMPT_SET_DUALSENSE == OWL_PROMPTS_DUALSENSE && GOW3_PROMPT_SET_KEYBOARD == OWL_PROMPTS_KEYBOARD,
                "prompt sets of src/pad_family.h and src/prompt_hook.h");
+_Static_assert(GOW3_PROMPT_ICON_UPDOWN == OWL_ICON_UPDOWN && GOW3_PROMPT_ICON_LEFTRIGHT == OWL_ICON_LEFTRIGHT &&
+               GOW3_PROMPT_ICON_DPAD == OWL_ICON_DPAD && GOW3_PROMPT_ICON_LSTICK == OWL_ICON_LSTICK &&
+               GOW3_PROMPT_ICON_RSTICK == OWL_ICON_RSTICK && GOW3_PROMPT_ICON_TOUCHPAD == OWL_ICON_TOUCHPAD &&
+               GOW3_PROMPT_ICON_AXIS == OWL_ICON_AXIS && GOW3_PROMPT_ICON_AXES == OWL_ICON_AXES &&
+               GOW3_PROMPT_ICON_LIMIT == OWL_ICONS, "prompt icons of src/pad_family.h and src/prompt_hook.h");
 /* Sets made only once wanted. */
 #define PROMPT_LAZY(set) ((set) >= GOW3_PROMPT_SET_LAZY)
 /* The bindings' generation each slot's art was drawn for (Lesca issue #112: a rebind in the
@@ -1360,6 +1365,121 @@ static int prompt_read(uintptr_t address, void *out, size_t size) {
     memcpy(out, (const void *)address, size);
     return 1;
 #endif
+}
+
+/* GOW3_PROMPT_DUMP=<folder> (diagnostics, for drawing the art): each button atlas, button sheet
+ * and other legend texture is written once as its raw guest bytes (<tag>-<texture>-<w>x<h>-f<data
+ * format>-t<tile mode>-p<pitch>.bin) and its glyphs or ImageMap entries listed in prompts.txt. */
+static const char *prompt_dump_dir(void) {
+    static const char *dir;
+    static int once;
+    if (!once) {
+        dir = getenv("GOW3_PROMPT_DUMP");
+        if (dir && !*dir) dir = NULL;
+#ifdef _WIN32
+        if (dir) CreateDirectoryA(dir, NULL);
+#else
+        if (dir) { extern int mkdir(const char *, unsigned); mkdir(dir, 0755); }
+#endif
+        once = 1;
+    }
+    return dir;
+}
+static void prompt_dump_line(const char *line) {
+    const char *dir = prompt_dump_dir();
+    char path[600];
+    if (!dir) return;
+    snprintf(path, sizeof(path), "%s/prompts.txt", dir);
+    FILE *f = fopen(path, "a");
+    if (f) { fputs(line, f); fputc('\n', f); fclose(f); }
+}
+static void prompt_dump_texture(uint64_t texture, const char *tag) {
+    static uint64_t seen[64];
+    const char *dir = prompt_dump_dir();
+    if (!dir || !texture) return;
+    for (unsigned i = 0; i < 64; ++i) {
+        uint64_t expected = 0;
+        if (__atomic_compare_exchange_n(&seen[i], &expected, texture, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) break;
+        if (expected == texture || i == 63) return;
+    }
+    uint32_t dims[2] = {0, 0}, pitch = 0;
+    uint64_t srd[2] = {0, 0};
+    if (!prompt_read(texture + 0x18, dims, 8) || !prompt_read(texture + 0x8c, &pitch, 4) ||
+        !prompt_read(texture + 0x90, srd, 16) || !dims[0] || !dims[1] || dims[0] > 4096 || dims[1] > 4096) return;
+    const uintptr_t data = (uintptr_t)((srd[0] & UINT64_C(0x3fffffffff)) << 8);
+    const unsigned format = (unsigned)(srd[0] >> 52) & 63, tile = (unsigned)(srd[1] >> 52) & 31;
+    char path[700];
+    snprintf(path, sizeof(path), "%s/%s-%llx-%ux%u-f%u-t%u-p%u.bin", dir, tag, (unsigned long long)texture, dims[0],
+             dims[1], format, tile, pitch);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    /* Up to 4 bytes a pixel (more for a padded tiled layout is not needed to see the glyphs). */
+    const size_t total = (size_t)dims[0] * dims[1] * 4;
+    static unsigned char chunk[65536];
+    size_t written = 0;
+    while (written < total) {
+        const size_t n = total - written < sizeof(chunk) ? total - written : sizeof(chunk);
+        if (!prompt_read(data + written, chunk, n)) break;
+        fwrite(chunk, 1, n, f);
+        written += n;
+    }
+    fclose(f);
+    char line[800];
+    snprintf(line, sizeof(line), "texture %s %llx data %llx %ux%u format %u tile %u pitch %u srd %016llx %016llx bytes %zu",
+             tag, (unsigned long long)texture, (unsigned long long)data, dims[0], dims[1], format, tile, pitch,
+             (unsigned long long)srd[0], (unsigned long long)srd[1], written);
+    prompt_dump_line(line);
+}
+/* A glyph collection's entries (see src/prompt_hook.h). */
+static void prompt_dump_collection(unsigned slot, uintptr_t collection) {
+    if (!prompt_dump_dir()) return;
+    int32_t count = 0;
+    uint64_t entries = 0, source = 0;
+    if (!prompt_read(collection + 0x18, &count, 4) || count <= 0 || count > GOW3_PROMPT_GLYPHS ||
+        !prompt_read(collection + 0x20, &entries, 8) || !prompt_read(collection + 0x50, &source, 8)) return;
+    char line[256];
+    snprintf(line, sizeof(line), "atlas %u collection %llx texture %llx glyphs %d", slot, (unsigned long long)collection,
+             (unsigned long long)source, count);
+    prompt_dump_line(line);
+    for (int32_t i = 0; i < count; ++i) {
+        unsigned char item[0x30];
+        int32_t icon, axis, rect[4], orect[4] = {0, 0, 0, 0};
+        uint64_t object;
+        if (!prompt_read(entries + (uintptr_t)i * 0x30, item, sizeof(item))) break;
+        memcpy(&icon, item, 4);
+        memcpy(&axis, item + 4, 4);
+        memcpy(rect, item + 0x10, 16);
+        memcpy(&object, item + 0x28, 8);
+        if (object) prompt_read(object + 0x20, orect, 16);
+        snprintf(line, sizeof(line), "glyph %u.%d icon %d axis %d word8 %08x rect %d,%d-%d,%d object rect %d,%d-%d,%d",
+                 slot, i, icon, axis, *(const uint32_t *)(item + 8), rect[0], rect[1], rect[2], rect[3], orect[0], orect[1],
+                 orect[2], orect[3]);
+        prompt_dump_line(line);
+    }
+    prompt_dump_texture(source, "atlas");
+}
+/* An ImageMap's images (id, texture, rect). */
+static void prompt_dump_map(unsigned slot, uint64_t map) {
+    if (!prompt_dump_dir()) return;
+    int32_t count = 0;
+    uint64_t list = 0;
+    if (!prompt_read(map + 0x18, &count, 4) || count <= 0 || count > 256 || !prompt_read(map + 0x20, &list, 8)) return;
+    char line[256];
+    snprintf(line, sizeof(line), "imagemap %u map %llx images %d", slot, (unsigned long long)map, count);
+    prompt_dump_line(line);
+    for (int32_t i = 0; i < count; ++i) {
+        uint64_t item[2], resource = 0, render = 0;
+        char id[64];
+        int32_t rect[4] = {0, 0, 0, 0};
+        if (!prompt_read(list + (uintptr_t)i * 16, item, sizeof(item)) || !item[1] ||
+            !gow3_prompt_read_string(item[0], id, sizeof(id), prompt_read)) continue;
+        prompt_read(item[1] + 0x20, rect, sizeof(rect));
+        if (prompt_read(item[1] + 0x18, &resource, 8) && resource) prompt_read(resource + 0x18, &render, 8);
+        snprintf(line, sizeof(line), "image %u.%d %s texture %llx rect %d,%d-%d,%d icon %d", slot, i, id,
+                 (unsigned long long)render, rect[0], rect[1], rect[2], rect[3], gow3_prompt_legend_icon(id));
+        prompt_dump_line(line);
+        prompt_dump_texture(render, "sheet");
+    }
 }
 
 /* A game texture of our pixels, built as the generated font texture creator 0x31a540 does but
@@ -1526,6 +1646,7 @@ static ABI void prompt_lookup(uintptr_t collection, uint64_t unused1, uint64_t u
         }
     }
     if (slot == GOW3_PROMPT_ATLASES) return;
+    prompt_dump_collection(slot, collection);
     __atomic_store_n(&prompt_generations[slot], generation, __ATOMIC_RELEASE);
     for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
         if (PROMPT_LAZY(set)) continue; /* prompt_prepare_lazy, below and on later lookups */
@@ -1632,6 +1753,7 @@ static ABI void prompt_text_image(uintptr_t builder, uint64_t *texture, uint64_t
         uint64_t expected = 0;
         if (__atomic_compare_exchange_n(&prompt_menu_maps[i], &expected, map, 0, __ATOMIC_ACQ_REL,
                                         __ATOMIC_ACQUIRE)) {
+            prompt_dump_map(i, map);
             __atomic_store_n(&prompt_menu_generations[i], generation, __ATOMIC_RELEASE);
             for (unsigned set = 0; set < GOW3_PROMPT_SETS; ++set) {
                 if (PROMPT_LAZY(set)) continue;
@@ -1667,6 +1789,11 @@ static ABI void prompt_text_image(uintptr_t builder, uint64_t *texture, uint64_t
             printf("Button prompts: text image kept: texture %llx %ux%u rect %d,%d-%d,%d map %llx slot %u\n",
                    (unsigned long long)render, dims[0], dims[1], r[0], r[1], r[2], r[3], (unsigned long long)map, slot);
             fflush(stdout);
+            char line[200];
+            snprintf(line, sizeof(line), "kept texture %llx %ux%u rect %d,%d-%d,%d map %llx slot %u",
+                     (unsigned long long)render, dims[0], dims[1], r[0], r[1], r[2], r[3], (unsigned long long)map, slot);
+            prompt_dump_line(line);
+            prompt_dump_texture(render, "kept");
         }
         return;
     }
