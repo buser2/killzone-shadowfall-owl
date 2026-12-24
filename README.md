@@ -168,6 +168,7 @@ time, so everyone gets fewer stutters.
 - Not fixed: the visual problems above, and issue #19 (the game closing right after the shader step on one
   PC; OWL 1.3 adds a log line to help find it).
 - Bullet holes don't stay on walls (the impact debris shows). Still open in 1.3.
+- Lighting: some players may still see small brightness pulses when enemies fire and distant lights flickering in firefights; not traced yet.
 - EU copies (CUSA00002) may still close at the campaign start: please send the game log.
 - The first time you reach an area, effects can appear a moment late while their shaders compile (fewer than before).
 - HDR output is not possible together with frame generation yet.
