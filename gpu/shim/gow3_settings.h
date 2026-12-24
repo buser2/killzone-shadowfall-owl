@@ -79,6 +79,11 @@ struct Values {
     /// frame limit on loading screens. GOW3_FRAME_PACER, GOW3_FAST_LOADING.
     std::atomic<bool> frame_pacer{true};
     std::atomic<bool> fast_loading{true};
+    /// OWL 1.3: a session above 60 FPS runs the game at 60 while one of its menus is open
+    /// (game_menu_open, from src/probe.c): faster, the game's tab strip hides or clips the labels
+    /// of its tabs. Gameplay, loading screens and a lower limit are left alone. GOW3_CAP_MENU_FPS.
+    std::atomic<int> cap_menu_fps{1};
+    std::atomic<bool> game_menu_open{false};
     /// NVIDIA Reflex (VK_NV_low_latency2): 0 off, 1 on, 2 on with boost. GOW3_REFLEX.
     std::atomic<int> reflex{0};
     std::atomic<bool> reflex_supported{false};

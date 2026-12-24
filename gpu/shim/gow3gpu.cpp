@@ -463,6 +463,10 @@ extern "C" void gow3gpu_owl_page_open(int page) {
     Gow3Overlay::OpenOwlPage(page);
 }
 
+extern "C" void gow3gpu_game_menu_open(int open) {
+    Gow3Settings::Get().game_menu_open.store(open != 0, std::memory_order_relaxed);
+}
+
 extern "C" int gow3gpu_owl_back_tap(void) {
     return Gow3Overlay::TakeOwlBackTap() ? 1 : 0;
 }

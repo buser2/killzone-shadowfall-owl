@@ -109,6 +109,36 @@ int main() {
     CHECK(Gow3Settings::StartupTexts().at("vram_budget") == "8192");
     CHECK(Gow3Settings::StartupTexts().count("precompile") == 0);
 
+    // cap_menu_fps (60 FPS while a game menu is open): on by default, written by every save,
+    // off with 0 / off in the file, and GOW3_CAP_MENU_FPS overrides the file.
+    CHECK(Gow3Settings::Get().cap_menu_fps.load() == 1);
+    CHECK(Count(text, "cap_menu_fps=1\r\n") == 1);
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "cap_menu_fps=0\r\n";
+    }
+    Gow3Settings::Load();
+    CHECK(Gow3Settings::Get().cap_menu_fps.load() == 0);
+    Gow3Settings::Save();
+    CHECK(Count(ReadBinary(path), "cap_menu_fps=0\r\n") == 1);
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "cap_menu_fps=off\r\n";
+    }
+    Gow3Settings::Load();
+    CHECK(Gow3Settings::Get().cap_menu_fps.load() == 0);
+    _putenv_s("GOW3_CAP_MENU_FPS", "1");
+    Gow3Settings::Load();
+    CHECK(Gow3Settings::Get().cap_menu_fps.load() == 1);
+    _putenv_s("GOW3_CAP_MENU_FPS", "0");
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "cap_menu_fps=1\r\n";
+    }
+    Gow3Settings::Load();
+    CHECK(Gow3Settings::Get().cap_menu_fps.load() == 0);
+    _putenv_s("GOW3_CAP_MENU_FPS", "");
+
     std::remove(path);
     std::printf("settings save keys test: all passed\n");
     return 0;
