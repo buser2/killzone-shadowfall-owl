@@ -789,6 +789,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     u64 report_bytes = runtime_file_bytes_read();
     bool was_uncapped = false;
     bool awaiting_scene = false; // a loading screen started and no 3D scene came since
+    auto scene_at = std::chrono::steady_clock::time_point{}; // the last flip with a 3D scene
 
     // A request is about to be flipped: loading detection, statistics, then the flip.
     const auto show = [&](Request request) {
@@ -816,6 +817,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
         }
         if (request.draws >= loading.max_draws) {
             awaiting_scene = false;
+            scene_at = now;
         }
         Gow3Pacing::scene_free_flips.store(
             awaiting_scene ? Gow3Pacing::scene_free_flips.load(std::memory_order_relaxed) + 1 : 0,
@@ -874,11 +876,15 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
     // the game's tab strip hides or clips the labels of its tabs. The cap counts game frames, so
     // frame generation still adds its frames; a lower limit and loading screens are left alone,
     // and the player's limit (the menu's live one included) is back the moment the menu closes.
+    // Only with a 3D scene in the last second: every menu draws one (the main menu's backdrop, the
+    // paused level), while the game also flags its prerendered movies (the chapter 1 intro, a
+    // few draws a frame) as a menu view; those keep the player's limit.
     constexpr u32 menu_fps = Gow3Graphics::EngineFps;
     const auto menu_capped = [&] {
         const auto& s = Gow3Settings::Get();
         return uncapped && s.cap_menu_fps.load(std::memory_order_relaxed) != 0 &&
-               s.game_menu_open.load(std::memory_order_relaxed) && !loading.Active();
+               s.game_menu_open.load(std::memory_order_relaxed) && !loading.Active() &&
+               std::chrono::steady_clock::now() - scene_at < std::chrono::seconds(1);
     };
     bool was_menu_capped = false;
 
