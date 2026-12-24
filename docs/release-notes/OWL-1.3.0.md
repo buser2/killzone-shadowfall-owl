@@ -116,6 +116,13 @@ On a normal 32 GB PC, the shader warm-up used to hold **28.4 GB** after preloadi
   - the camera **can go through walls** (no collision yet);
   - not tested in cutscenes, ziplines, climbing, with the OWL drone, after deaths, in other chapters or with frame generation.
 
+## 🎬 Fun tools you might have missed
+
+These were already in OWL; they are easy to overlook.
+- **Photo mode (F8):** a free camera with the world frozen and the HUD hidden. Press F8 again to go back. On a pad, hold **L1** and press **Back/View** (**Share** on a DualSense); a pad that has a touchpad also uses it. *The pad way comes from the code, I haven't re-tested it in this build.*
+- **Free camera (F9 / F10):** F9 detaches the camera so you can fly around; F10 puts it back where the game's camera is.
+- **Cheats for fun and testing** (launcher > Cheats): god mode, infinite ammo, no reload, unlimited sprint, continuous Tactical Echo, and unlock all chapters.
+
 ## 🔎 For the curious: diagnostics
 
 - **Issue #19 / the RecompLauncher "code 3" at launch:** the game log now names the file the game asked for when it stops, and a bad address no longer crashes the game. This is **not a fix yet**: I couldn't make it happen here, but your next log will tell us more.
