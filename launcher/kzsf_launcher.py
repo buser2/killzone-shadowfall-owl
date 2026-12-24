@@ -103,7 +103,8 @@ TEXTS = {
         'free_camera': 'Cámara libre', 'free_camera_help': 'En el juego: F9 la activa o desactiva, F10 vuelve al '
         'jugador. WASD mover, Q / E bajar / subir, ratón o flechas mirar, Shift más rápido, Ctrl más lento. Con '
         'mando: sticks, L1 / R1 bajar / subir, R2 más rápido, L2 más lento (actívala desde el menú > Cheats). El '
-        'jugador queda quieto mientras tanto.',
+        'jugador queda quieto mientras tanto. Modo foto: F8 (congela el mundo y oculta el HUD; F8 otra vez para '
+        'volver).',
         'play': 'JUGAR', 'playing': 'EN JUEGO', 'preparing': 'Iniciando…',
         'game_folder': 'Carpeta del juego',
         'game_folder_help': f'La carpeta de tu dump de PS4 (versión {GAME_VERSION}; {TITLE_ID}, la probada, o '
@@ -429,7 +430,8 @@ TEXTS = {
         'progress is unchanged.',
         'free_camera': 'Free camera', 'free_camera_help': 'In game: F9 toggles it, F10 returns to the player. WASD '
         'move, Q / E down / up, mouse or arrows look, Shift faster, Ctrl slower. Gamepad: sticks, L1 / R1 down / '
-        'up, R2 faster, L2 slower (turn it on from the menu > Cheats). The player stands still meanwhile.',
+        'up, R2 faster, L2 slower (turn it on from the menu > Cheats). The player stands still meanwhile. '
+        'Photo mode: F8 (freezes the world and hides the HUD; F8 again to go back).',
         'play': 'PLAY', 'playing': 'IN GAME', 'preparing': 'Starting…',
         'game_folder': 'Game folder',
         'game_folder_help': f'The folder of your PS4 dump (version {GAME_VERSION}; {TITLE_ID}, the tested one, or '
