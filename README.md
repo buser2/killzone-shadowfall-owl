@@ -108,7 +108,7 @@ OWL runs on Windows PCs with a Vulkan 1.3 graphics card. So far it has been test
 | Graphics card | Vulkan 1.3, 6 GB of video memory. *4 GB: simulated only, experimental.* | Vulkan 1.3, 8 GB of video memory. *Simulated; not yet confirmed on a real 8 GB card.* | 12 GB or more. *Tested on a GeForce RTX 4090 only.* |
 | Processor | 6 cores / 12 threads (about Ryzen 5 3600 or Core i5-10400). *Estimate.* 4-core processors are not recommended; reports welcome. | 8 cores. *Estimate.* | Ryzen 7 5800X3D or faster. *Tested (the only processor tried).* |
 | Memory (RAM) | 16 GB, Windows page file on automatic. *8 GB not tested.* | 16 GB | 32 GB. *Tested.* |
-| Disk space | About 55 GB for the game dump, plus OWL and its shader cache (size: to measure) | same | plus the AI texture pack (size: to measure) |
+| Disk space | About 55 GB for the game dump, plus OWL (about 0.4 GB) and its shader cache (about 19 GB on disk, in about 33,000 files, once the full shipped list has been built; measured on one PC; it can live on another drive: Advanced > Storage) | same | plus the AI texture pack (size: to measure) |
 | System | Windows 10 (1903+) 64-bit. *Not tested on Windows 10.* | Windows 11 64-bit | Windows 11 64-bit |
 | Game | Your own dump of Killzone Shadow Fall, version 01.81 (US, CUSA00190). Other versions and regions are untested. | | |
 
